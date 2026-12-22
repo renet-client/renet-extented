@@ -3676,7 +3676,7 @@ public:
 		VkApplicationInfo VKAppInfo = {};
 		VKAppInfo.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
 		VKAppInfo.pNext = nullptr;
-		VKAppInfo.pApplicationName = "DDNet";
+		VKAppInfo.pApplicationName = "ReNet Extented";
 		VKAppInfo.applicationVersion = 1;
 		VKAppInfo.pEngineName = "DDNet-Vulkan";
 		VKAppInfo.engineVersion = 1;

@@ -461,6 +461,10 @@ impl Client {
                     // send input
                     self.send_input(gc);
                 }
+
+                if gc.check_fast_input(self) {
+                    repredict = true;
+                }
             }
 
             // only do sane predictions

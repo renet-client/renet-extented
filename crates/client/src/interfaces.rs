@@ -52,6 +52,10 @@ pub trait GameClient {
     );
     /// `OnPredict`.
     fn on_predict(&mut self, _client: &mut Client) {}
+    /// `CheckNewInput`: detects mid-tick input changes for fast-input reprediction.
+    fn check_fast_input(&mut self, _client: &mut Client) -> bool {
+        false
+    }
     /// `OnActivateEditor`.
     fn on_activate_editor(&mut self, _client: &mut Client) {}
 

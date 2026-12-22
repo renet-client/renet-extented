@@ -223,7 +223,7 @@ fn main() {
     } else if target_os == "android" {
         b.define("CONF_FAMILY_UNIX", None)
             .define("CONF_PLATFORM_ANDROID", None)
-            .define("ANDROID_PACKAGE_NAME", "\"de.shareui.renet\"")
+            .define("ANDROID_PACKAGE_NAME", "\"de.shareui.renet_e\"")
             .include(res_dir.join("ddnet-libs/sdl/include/android"))
             .include(res_dir.join("ddnet-libs/vulkan/include"));
     } else {

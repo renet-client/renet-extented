@@ -29,8 +29,9 @@ pub const SETTINGS_CONTROLS: i32 = 5;
 pub const SETTINGS_GRAPHICS: i32 = 6;
 pub const SETTINGS_SOUND: i32 = 7;
 pub const SETTINGS_DDNET: i32 = 8;
-pub const SETTINGS_ASSETS: i32 = 9;
-pub const SETTINGS_CREDITS: i32 = 10;
+pub const SETTINGS_EXTENTED: i32 = 9;
+pub const SETTINGS_ASSETS: i32 = 10;
+pub const SETTINGS_CREDITS: i32 = 11;
 
 /// `CONFIG_FILE`.
 const CONFIG_FILE: &str = "settings_ddnet.cfg";
@@ -62,6 +63,7 @@ pub struct SettingsState {
     pub(super) appearance: super::settings_appearance::AppearanceState,
     pub(super) controls: super::settings_controls::ControlsState,
     pub(super) assets: super::settings_assets::AssetsState,
+    pub(super) extented: renet_extented::ExtentedUiState,
 }
 
 impl Default for SettingsState {
@@ -88,6 +90,7 @@ impl Default for SettingsState {
             appearance: Default::default(),
             controls: Default::default(),
             assets: Default::default(),
+            extented: Default::default(),
         }
     }
 }
@@ -190,6 +193,7 @@ impl Menus {
             localize("Graphics"),
             localize("Sound"),
             localize("DDNet"),
+            localize("Extented"),
             localize("Assets"),
             localize("Credits"),
         ];
@@ -232,6 +236,7 @@ impl Menus {
             SETTINGS_SOUND => POS_SETTINGS_SOUND,
             SETTINGS_DDNET => POS_SETTINGS_DDNET,
             SETTINGS_ASSETS => POS_SETTINGS_ASSETS,
+            SETTINGS_EXTENTED => POS_SETTINGS_EXTENTED,
             SETTINGS_CREDITS => POS_SETTINGS_CREDITS,
             _ => panic!("ui_settings_page invalid"),
         };
@@ -253,6 +258,7 @@ impl Menus {
             SETTINGS_CONTROLS => self.render_settings_controls(ui, ctx, main_view),
             SETTINGS_ASSETS => self.render_settings_assets(ui, ctx, main_view),
             SETTINGS_DDNET => self.render_settings_ddnet(ui, ctx, main_view),
+            SETTINGS_EXTENTED => self.render_settings_extented(ui, ctx, main_view),
             SETTINGS_CREDITS => self.render_settings_credits(ui, ctx, main_view),
             // the remaining tabs are ported with their own files
             _ => {}
@@ -1314,7 +1320,7 @@ impl Menus {
         main_view: UiRect,
     ) {
         const RENET_CREDITS: &str =
-            "ReNet: DDNet client rewritten in Rust by shareui and vcvkk.\n\n";
+            "ReNet Extented: Extented client by shareui based on ReNet\nReNet: DDNet client rewritten in Rust by shareui and vcvkk.\n\n";
         const CREDITS: &str = "\n\
 Help and code by eeeee, HMH, east, CookieMichal, Learath2, \
 Savander, laxa, Tobii, BeaR, Wohoo, nuborn, timakro, Shiki, \
@@ -1481,6 +1487,144 @@ Based on DDRace by the DDRace developers,";
 
         scroll.end(ui);
         self.settings.credits_scroll = scroll;
+    }
+
+    fn render_settings_extented(
+        &mut self,
+        ui: &mut UiCtx<'_>,
+        ctx: &mut Ctx<'_>,
+        main_view: UiRect,
+    ) {
+        struct Host<'a, 'b> {
+            menus: &'a mut Menus,
+            ctx: &'a mut Ctx<'b>,
+            font_changed: bool,
+        }
+
+        impl renet_extented::ExtentedUiHost for Host<'_, '_> {
+            fn localize(&self, key: &str) -> String {
+                localize(key)
+            }
+
+            fn tab_button(
+                &self,
+                ui: &mut UiCtx<'_>,
+                id: UiId,
+                text: &str,
+                checked: bool,
+                rect: &UiRect,
+                corners: i32,
+            ) -> bool {
+                self.menus.do_button_menu_tab(
+                    ui, id, text, checked, rect, corners, None, None, None, None, 4.0,
+                ) != 0
+            }
+
+            fn checkbox(
+                &self,
+                ui: &mut UiCtx<'_>,
+                id: UiId,
+                text: &str,
+                value: &mut i32,
+                rect: &mut UiRect,
+                line_size: f32,
+            ) -> bool {
+                self.menus
+                    .do_button_checkbox_auto_vmargin_and_set(ui, id, text, value, rect, line_size)
+                    != 0
+            }
+
+            fn on_font_changed(&mut self, ui: &mut UiCtx<'_>, font_name: &str) {
+                ui.text.set_custom_face(ui.gfx, font_name);
+                self.font_changed = true;
+            }
+
+            fn on_font_size_changed(&mut self, ui: &mut UiCtx<'_>, font_size_pct: i32) {
+                ui.text.set_font_scale(ui.gfx, font_size_pct as f32 / 100.0);
+                self.font_changed = true;
+            }
+
+            fn open_fonts_dir(&self) {
+                self.ctx
+                    .client
+                    .storage
+                    .create_folder("fonts", renet_engine::storage::TYPE_SAVE);
+                let path = self
+                    .ctx
+                    .client
+                    .storage
+                    .get_complete_path(renet_engine::storage::TYPE_SAVE, "fonts");
+                if !path.is_empty() {
+                    self.ctx.client.view_file(&path);
+                }
+            }
+
+            fn save_config(&self, cfg: &renet_extented::ExtentedConfig) {
+                cfg.save(&self.ctx.client.storage);
+            }
+
+            fn prediction_margin(&self) -> i32 {
+                self.ctx.config().cl_prediction_margin
+            }
+
+            fn set_prediction_margin(&mut self, value: i32) {
+                self.ctx.client.config_mut().cl_prediction_margin = value;
+            }
+
+            fn sub_tick_aiming(&self) -> i32 {
+                self.ctx.config().cl_sub_tick_aiming
+            }
+
+            fn set_sub_tick_aiming(&mut self, value: i32) {
+                self.ctx.client.config_mut().cl_sub_tick_aiming = value;
+            }
+
+            fn color_picker_line(
+                &mut self,
+                ui: &mut UiCtx<'_>,
+                reset_id: UiId,
+                value_id: UiId,
+                rect: &UiRect,
+                label: &str,
+                value: &mut u32,
+                default_color: ColorRgba,
+            ) {
+                let mut r = *rect;
+                self.menus.do_line_color_picker(
+                    ui,
+                    reset_id,
+                    rect.h,
+                    13.0,
+                    0.0,
+                    &mut r,
+                    label,
+                    value,
+                    value_id,
+                    default_color,
+                    false,
+                    None,
+                    false,
+                );
+            }
+        }
+
+        let mut st = std::mem::take(&mut self.settings.extented);
+        let mut ext_cfg = std::mem::take(&mut ctx.gs.extented);
+        let mut host = Host {
+            menus: self,
+            ctx,
+            font_changed: false,
+        };
+        renet_extented::render_settings_extented(ui, main_view, &mut st, &mut ext_cfg, &mut host);
+        let font_changed = host.font_changed;
+        host.ctx.gs.extented = ext_cfg;
+        if font_changed {
+            ui.on_window_resize();
+            host.ctx
+                .cmds
+                .push_top(|gc, client| client.on_window_resize(gc));
+        }
+        self.settings.extented = st;
     }
 }
 

@@ -137,8 +137,8 @@ fn main() {
             .define("ANDROID_STL", "c++_static")
             .define("CARGO_NDK_TARGET", triple)
             .define("CARGO_NDK_API", api)
-            .define("ANDROID_PACKAGE_NAME", "de.shareui.renet")
-            .define("ANDROID_PACKAGE_NAME_JNI", "de_shareui_renet");
+            .define("ANDROID_PACKAGE_NAME", "de.shareui.renet_e")
+            .define("ANDROID_PACKAGE_NAME_JNI", "de_shareui_renet_1e");
     } else if target_os == "linux" {
         cfg.define("CMAKE_BUILD_WITH_INSTALL_RPATH", "ON")
             .define("CMAKE_INSTALL_RPATH", "$ORIGIN");

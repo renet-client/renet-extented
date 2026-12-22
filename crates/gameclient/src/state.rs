@@ -368,6 +368,8 @@ pub struct ClientData {
     pub spec_char_present: bool,
     pub spec_char: renet_game::vmath::Vec2,
 
+    /// Extended improved antiping state (`m_TcAntiPingImproved`).
+    pub improved_antiping: renet_extented::ImprovedAntiPingClientState,
     /// 0.7 skin (`m_aSixup`).
     pub sixup: [ClientSixup; NUM_DUMMIES],
 }
@@ -438,6 +440,7 @@ impl ClientData {
             pred_tick: Box::new([0; 200]),
             spec_char_present: false,
             spec_char: Default::default(),
+            improved_antiping: renet_extented::ImprovedAntiPingClientState::default(),
             sixup: Default::default(),
         }
     }
@@ -525,6 +528,7 @@ impl ClientData {
         self.pred_tick.fill(0);
         self.spec_char_present = false;
         self.spec_char = Default::default();
+        self.improved_antiping = renet_extented::ImprovedAntiPingClientState::default();
 
         for info in &mut self.sixup {
             info.reset();
@@ -802,6 +806,14 @@ pub struct GameState {
     pub game_world: GameWorld,
     pub predicted_world: GameWorld,
     pub prev_predicted_world: GameWorld,
+    pub regular_predicted_world: GameWorld,
+    pub extra_predicted_world: GameWorld,
+    pub pred_smoothing_world: GameWorld,
+    pub is_local_frozen: bool,
+    pub smooth_tick: i32,
+    pub smooth_intra_tick: f32,
+    pub antiping_prev_game_tick: i32,
+    pub fast_inputs: [NetObjPlayerInput; NUM_DUMMIES],
 
     pub map_best_time_seconds: i32,
     pub map_best_time_millis: i32,
@@ -883,6 +895,8 @@ pub struct GameState {
     /// The game type of the server info (`Client()->GetServerInfo().m_aGameType`)
     /// seen by `DetectServerMode`.
     pub server_game_type: String,
+    pub extented: renet_extented::ExtentedConfig,
+    pub jump_height_hold: bool,
 }
 
 impl GameState {
@@ -920,6 +934,14 @@ impl GameState {
             game_world: GameWorld::new(1),
             predicted_world: GameWorld::new(1),
             prev_predicted_world: GameWorld::new(1),
+            regular_predicted_world: GameWorld::new(1),
+            extra_predicted_world: GameWorld::new(1),
+            pred_smoothing_world: GameWorld::new(1),
+            is_local_frozen: false,
+            smooth_tick: 0,
+            smooth_intra_tick: 0.0,
+            antiping_prev_game_tick: 0,
+            fast_inputs: [NetObjPlayerInput::default(); NUM_DUMMIES],
             map_best_time_seconds: finish_time::UNSET,
             map_best_time_millis: 0,
             map_description: String::new(),
@@ -973,6 +995,8 @@ impl GameState {
             asset_arrows: String::from("default"),
             assets_initialized: false,
             server_game_type: String::new(),
+            extented: renet_extented::ExtentedConfig::default(),
+            jump_height_hold: false,
         }
     }
 }

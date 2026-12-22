@@ -34,6 +34,7 @@ renet-render = { path = "../render" }
 renet-sound = { path = "../sound" }
 renet-ui = { path = "../ui" }
 renet-editor = { path = "../editor" }
+renet-extented = { path = "../extented" }
 bytemuck = { version = "1", features = ["derive"] }
 log = "0.4"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }

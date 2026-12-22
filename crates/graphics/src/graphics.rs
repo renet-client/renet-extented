@@ -2769,7 +2769,7 @@ impl Graphics {
         }
 
         let mut init = BackendInit {
-            name: "DDNet Client".to_string(),
+            name: "ReNet Extented".to_string(),
             screen: self.config.gfx_screen,
             width: self.config.gfx_screen_width,
             height: self.config.gfx_screen_height,

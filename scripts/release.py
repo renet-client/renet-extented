@@ -453,6 +453,9 @@ def buildTarget(triple, osName, version, env, cargoArgs, includeServer):
 
         copyTreeClean(resDir / "data", stageDir / "data")
         copyTreeClean(rootDir / "data/languages", stageDir / "data/languages")
+        fontsSrc = rootDir / "data/fonts"
+        if fontsSrc.is_dir():
+            shutil.copytree(fontsSrc, stageDir / "data/fonts", dirs_exist_ok=True)
 
         for cfgFile, dstName in [
             (resDir / "storage.cfg", "storage.cfg"),

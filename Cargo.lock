@@ -673,6 +673,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "renet-extented"
+version = "20.4.0"
+dependencies = [
+ "renet-engine",
+ "renet-game",
+ "renet-graphics",
+ "renet-net",
+ "renet-protocol",
+ "renet-text",
+ "renet-ui",
+]
+
+[[package]]
 name = "renet-game"
 version = "20.4.0"
 dependencies = [
@@ -694,6 +707,7 @@ dependencies = [
  "renet-demo",
  "renet-editor",
  "renet-engine",
+ "renet-extented",
  "renet-game",
  "renet-graphics",
  "renet-image",

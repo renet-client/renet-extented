@@ -54,7 +54,7 @@ fn main() {
             .include(&res_src)
             .define("CONF_FAMILY_UNIX", None)
             .define("CONF_PLATFORM_ANDROID", None)
-            .define("ANDROID_PACKAGE_NAME", "\"de.shareui.renet\"")
+            .define("ANDROID_PACKAGE_NAME", "\"de.shareui.renet_e\"")
             .file(res_src.join("engine/external/md5/md5.c"));
         c.compile("renet_sdl_android_c");
 
@@ -67,7 +67,7 @@ fn main() {
             .include(res_dir.join("ddnet-libs/sdl/include/android"))
             .define("CONF_FAMILY_UNIX", None)
             .define("CONF_PLATFORM_ANDROID", None)
-            .define("ANDROID_PACKAGE_NAME", "\"de.shareui.renet\"")
+            .define("ANDROID_PACKAGE_NAME", "\"de.shareui.renet_e\"")
             .file(&shim);
         for rel in [
             "android/android_main.cpp",

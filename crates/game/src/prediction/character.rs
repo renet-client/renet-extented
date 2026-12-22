@@ -71,6 +71,8 @@ pub struct Character {
     pub last_weapon_switch_tick: i32,
     pub last_tune_zone_tick: i32,
     pub interfering: bool,
+    pub freeze_accumulation: i32,
+    pub alive_accumulation: i32,
 }
 
 impl Character {
@@ -1824,6 +1826,7 @@ impl GameWorld {
 
     /// `DDRaceTick`.
     fn chr_ddrace_tick(&mut self, ctx: &mut WorldCtx<'_>, i: usize) {
+        let delay_ticks = self.world_config.unfreeze_lag_delay_ticks;
         let c = self.chr_mut(i);
         c.input = c.saved_input;
         if c.core.live_frozen && !c.can_move_in_freeze && !c.core.super_ && !c.core.invincible {
@@ -1831,6 +1834,7 @@ impl GameWorld {
             c.input.jump = 0;
             // Hook and weapons are possible in live freeze
         }
+        let mut unfreeze_now = false;
         if c.freeze_time > 0 {
             c.freeze_time -= 1;
             if !c.can_move_in_freeze {
@@ -1839,8 +1843,16 @@ impl GameWorld {
                 c.input.hook = 0;
             }
             if c.freeze_time == 1 {
-                self.chr_unfreeze(i);
+                unfreeze_now = true;
             }
+            if delay_ticks > 0 {
+                c.alive_accumulation = (c.alive_accumulation - 1).min(0).max(-delay_ticks);
+            }
+        } else if delay_ticks > 0 {
+            c.alive_accumulation = (c.alive_accumulation + 1).max(1).min(delay_ticks);
+        }
+        if unfreeze_now {
+            self.chr_unfreeze(i);
         }
 
         self.chr_handle_tune_layer(ctx, i);
@@ -1867,7 +1879,20 @@ impl GameWorld {
             || col.get_front_collision_at(pos.x + d, pos.y + d) == TILE_DEATH
             || col.get_front_collision_at(pos.x - d, pos.y - d) == TILE_DEATH
             || col.get_front_collision_at(pos.x - d, pos.y + d) == TILE_DEATH;
-        self.chr_mut(i).core.is_in_freeze = in_freeze;
+        let freeze_time = {
+            let c = self.chr_mut(i);
+            c.core.is_in_freeze = in_freeze;
+            c.freeze_time
+        };
+        if delay_ticks > 0 {
+            let grounded = self.chr_is_grounded(ctx, EntityId(i));
+            let c = self.chr_mut(i);
+            if in_freeze && grounded {
+                c.freeze_accumulation = (c.freeze_accumulation + 1).min(delay_ticks);
+            } else {
+                c.freeze_accumulation = c.freeze_accumulation.min(freeze_time);
+            }
+        }
     }
 
     /// `DDRacePostCoreTick`.

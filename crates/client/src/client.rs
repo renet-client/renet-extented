@@ -313,6 +313,7 @@ pub struct Client {
     // time
     pub(crate) game_time: [SmoothTime; NUM_DUMMIES],
     pub(crate) predicted_time: SmoothTime,
+    pub(crate) prediction_margin_override: Option<i32>,
 
     // input
     pub(crate) inputs: Box<[[InputEntry; INPUT_HISTORY]; NUM_DUMMIES]>,
@@ -536,6 +537,7 @@ impl Client {
             ddnet_info_task: None,
             game_time: [SmoothTime::default(); 2],
             predicted_time: SmoothTime::default(),
+            prediction_margin_override: None,
             inputs: Box::new([[InputEntry::default(); INPUT_HISTORY]; NUM_DUMMIES]),
             current_input: [0; 2],
             last_dummy: false,
@@ -1841,10 +1843,25 @@ impl Client {
     /// `PredictionMargin()`.
     pub fn prediction_margin(&self) -> i32 {
         if self.server_capabilities.sync_weapon_input {
-            self.config().cl_prediction_margin
+            self.prediction_margin_override
+                .unwrap_or_else(|| self.config().cl_prediction_margin)
         } else {
             10
         }
+    }
+
+    /// Overrides the dynamic prediction margin (e.g. while frozen).
+    pub fn set_prediction_margin_override(&mut self, margin: Option<i32>) {
+        self.prediction_margin_override = margin;
+    }
+
+    /// Returns `(game_time, predicted_time)` sampled at the current instant.
+    pub fn smooth_times_now(&self) -> (i64, i64) {
+        let now = time_get();
+        (
+            self.game_time[self.cl_dummy()].get(now),
+            self.predicted_time.get(now),
+        )
     }
 
     /// `GetPredictionTime()` in ms.

@@ -112,7 +112,7 @@ fn write_android_log(level: Level, system: &str, line: &str) {
         CString::new(s.replace('\0', ""))
             .unwrap_or_else(|_| CString::new("").expect("empty CString"))
     };
-    let tag = clean(&format!("de.shareui.renet/{system}"));
+    let tag = clean(&format!("de.shareui.renet_e/{system}"));
     let msg = clean(line);
     // SAFETY: valid NUL-terminated strings for __android_log_write.
     unsafe {

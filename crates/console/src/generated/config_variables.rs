@@ -175,7 +175,7 @@ config_variables! {
     str dummy7_skin_feet ClDummy7SkinFeet "standard" 97 8195 "Dummy skin feet";
     str dummy7_skin_eyes ClDummy7SkinEyes "standard" 97 8195 "Dummy skin eyes";
     int ui_page UiPage 6 6 13 3 "Interface page";
-    int ui_settings_page UiSettingsPage 0 0 10 3 "Interface settings page";
+    int ui_settings_page UiSettingsPage 0 0 11 3 "Interface settings page";
     int ui_toolbox_page UiToolboxPage 0 0 2 3 "Toolbox page";
     str ui_server_address UiServerAddress "localhost:8303" 1024 8195 "Interface server address";
     int ui_mousesens UiMousesens 200 1 100000 3 "Mouse sensitivity for menus/editor";

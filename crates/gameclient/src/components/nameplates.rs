@@ -63,6 +63,10 @@ struct NamePlateData {
     show_hook_strong_weak_id: bool,
     hook_strong_weak_id: i32,
     font_size_hook_strong_weak: f32,
+    show_country_flag: bool,
+    country_flag_texture: renet_graphics::TextureHandle,
+    show_ping_circle: bool,
+    ping: i32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -74,6 +78,8 @@ enum Direction {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum PartKind {
+    CountryFlag,
+    PingCircle,
     NewLine,
     Direction(Direction),
     ClientId { separate_line: bool },
@@ -377,6 +383,27 @@ impl Part {
                 self.color = Self::strong_weak_color(d.hook_strong_weak_state);
                 self.color.a = d.color.a;
             }
+            PartKind::CountryFlag => {
+                self.visible = d.show_country_flag && d.country_flag_texture.is_valid();
+                if !self.visible {
+                    return;
+                }
+                self.texture = d.country_flag_texture;
+                self.color = ColorRgba::new(1.0, 1.0, 1.0, d.color.a);
+                // standard country flag aspect ratio is 128x64 (2:1)
+                self.size = Vec2::new(d.font_size * 2.0, d.font_size);
+            }
+            PartKind::PingCircle => {
+                let radius = d.font_size / 3.0;
+                self.size = Vec2::new(radius, radius) * 1.5;
+                self.visible = d.show_ping_circle;
+                if !self.visible {
+                    return;
+                }
+                let mut color = renet_render::render_tools::RenderTools::ping_text_color(d.ping);
+                color.a = d.color.a;
+                self.color = color;
+            }
             _ => {}
         }
     }
@@ -432,6 +459,30 @@ impl Part {
                 gfx.quads_end();
                 gfx.quads_set_rotation(0.0);
             }
+            PartKind::CountryFlag => {
+                if self.texture.is_valid() {
+                    let item = [QuadItem::new(
+                        pos.x - self.size.x / 2.0,
+                        pos.y - self.size.y / 2.0,
+                        self.size.x,
+                        self.size.y,
+                    )];
+                    gfx.texture_set(self.texture);
+                    gfx.quads_set_rotation(0.0);
+                    gfx.quads_set_subset(0.0, 0.0, 1.0, 1.0);
+                    gfx.quads_begin();
+                    gfx.set_color(self.color);
+                    gfx.quads_draw_tl(&item);
+                    gfx.quads_end();
+                }
+            }
+            PartKind::PingCircle => {
+                gfx.texture_clear();
+                gfx.quads_begin();
+                gfx.set_color(self.color);
+                gfx.draw_circle(pos.x, pos.y, self.size.x / 1.5, 24);
+                gfx.quads_end();
+            }
             _ => {}
         }
     }
@@ -457,6 +508,8 @@ impl NamePlate {
             Direction(self::Direction::Up),
             Direction(self::Direction::Right),
             NewLine,
+            CountryFlag,
+            PingCircle,
             FriendMark,
             ClientId {
                 separate_line: false,
@@ -579,6 +632,29 @@ impl NamePlates {
         let Some(text) = ctx.media.text.clone() else {
             return;
         };
+        let cid = info.client_id;
+        let scoreboard_active = crate::components::scoreboard::is_active(ctx);
+        let ext_country = ctx.gs.extented.nameplate_country != 0;
+        let ext_ping = ctx.gs.extented.nameplate_ping_circle != 0;
+        let is_local_id = ctx.gs.local_ids.contains(&cid);
+        let client_country = ctx.gs.clients[cid as usize].country;
+        let country_flag_texture = if ext_country
+            && !is_local_id
+            && client_country != renet_protocol::system::country_code::DEFAULT
+        {
+            let flag = ctx
+                .comps
+                .country_flags()
+                .get_by_country_code(client_country);
+            if flag.country_code != renet_protocol::system::country_code::DEFAULT {
+                flag.texture
+            } else {
+                Default::default()
+            }
+        } else {
+            Default::default()
+        };
+
         let mut text = text.borrow_mut();
         let mut gfx = ctx.media.graphics.borrow_mut();
 
@@ -593,7 +669,6 @@ impl NamePlates {
         }
 
         let cfg = ctx.client.config();
-        let cid = info.client_id;
         let client_data = &ctx.gs.clients[cid as usize];
         let other_team = is_other_team(ctx.gs, cid);
         let local = info.local != 0;
@@ -633,6 +708,10 @@ impl NamePlates {
             show_hook_strong_weak_id: false,
             hook_strong_weak_id: 0,
             font_size_hook_strong_weak: 18.0 + 20.0 * cfg.cl_nameplates_strong_size as f32 / 100.0,
+            show_country_flag: ext_country && !is_local_id && country_flag_texture.is_valid(),
+            country_flag_texture,
+            show_ping_circle: (show_name && ext_ping) || (scoreboard_active && !local),
+            ping: info.latency,
         };
 
         let dummy = ctx.client.cl_dummy();
@@ -776,12 +855,17 @@ impl Component for NamePlates {
         if st != ClientState::Online && st != ClientState::DemoPlayback {
             return;
         }
+        let scoreboard_active = crate::components::scoreboard::is_active(ctx);
         let cfg = ctx.config();
         let mut show_direction = cfg.cl_show_direction;
         if renet_video::is_current() {
             show_direction = cfg.cl_video_show_direction;
         }
-        if cfg.cl_nameplates == 0 && cfg.cl_nameplates_own == 0 && show_direction == 0 {
+        if cfg.cl_nameplates == 0
+            && cfg.cl_nameplates_own == 0
+            && show_direction == 0
+            && !scoreboard_active
+        {
             return;
         }
 
@@ -888,6 +972,29 @@ pub fn render_name_plate_preview(
         clan = "Clan Name".to_owned();
     }
 
+    let ext_country = ctx.gs.extented.nameplate_country != 0;
+    let ext_ping = ctx.gs.extented.nameplate_ping_circle != 0;
+    let preview_country = if dummy == 0 {
+        cfg.player_country
+    } else {
+        cfg.dummy_country
+    };
+    let country_flag_texture = if ext_country
+        && preview_country != renet_protocol::system::country_code::DEFAULT
+    {
+        let flag = ctx
+            .comps
+            .country_flags()
+            .get_by_country_code(preview_country);
+        if flag.country_code != renet_protocol::system::country_code::DEFAULT {
+            flag.texture
+        } else {
+            Default::default()
+        }
+    } else {
+        Default::default()
+    };
+
     let mut d = NamePlateData {
         in_game: false,
         color,
@@ -916,6 +1023,10 @@ pub fn render_name_plate_preview(
         show_hook_strong_weak_id: cfg.cl_nameplates_strong == 2,
         hook_strong_weak_id: dummy,
         font_size_hook_strong_weak,
+        show_country_flag: ext_country && country_flag_texture.is_valid(),
+        country_flag_texture,
+        show_ping_circle: show_name && ext_ping,
+        ping: (1 + dummy) * 25,
     };
     if dummy == cfg.cl_dummy {
         d.hook_strong_weak_state = HookStrongWeakState::Neutral;

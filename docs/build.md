@@ -52,7 +52,7 @@ Build and optionally install/launch an Android `arm64-v8a` APK:
 
 ```sh
 python3 scripts/dev.py -a          # build debug APK
-python3 scripts/dev.py -a -i -r    # build, adb install -r, and launch de.shareui.renet/.ClientActivity
+python3 scripts/dev.py -a -i -r    # build, adb install -r, and launch de.shareui.renet_e/.ClientActivity
 python3 scripts/dev.py -a --no-server --release
 ```
 

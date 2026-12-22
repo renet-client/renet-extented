@@ -54,7 +54,7 @@ pub const PAGE_NETWORK: i32 = 16;
 pub const PAGE_GHOST: i32 = 17;
 
 pub const SETTINGS_LANGUAGE: usize = 0;
-pub const SETTINGS_LENGTH: usize = 11;
+pub const SETTINGS_LENGTH: usize = 12;
 
 pub const BIG_TAB_INTERNET: usize = 1;
 pub const BIG_TAB_LAN: usize = 2;

@@ -9,8 +9,8 @@ from pathlib import Path
 androidTarget = "aarch64-linux-android"
 androidAbi = "arm64-v8a"
 androidApi = "24"
-androidPackage = "de.shareui.renet"
-androidActivity = "de.shareui.renet/.ClientActivity"
+androidPackage = "de.shareui.renet_e"
+androidActivity = "de.shareui.renet_e/.ClientActivity"
 
 
 def copyTreeFiltered(src, dst, ignoreNames=()):
@@ -40,6 +40,10 @@ def stageAssets(rootDir, resDir, assetsRoot):
     langSrc = rootDir / "data/languages"
     if langSrc.is_dir():
         copyTreeFiltered(langSrc, dataDst / "languages")
+
+    fontsSrc = rootDir / "data/fonts"
+    if fontsSrc.is_dir():
+        shutil.copytree(fontsSrc, dataDst / "fonts", dirs_exist_ok=True)
 
     relPaths = []
     for walkRoot, _, files in os.walk(dataDst):

@@ -38,6 +38,7 @@ pub struct Controls {
     pub input_direction_left: [i32; NUM_DUMMIES],
     pub input_direction_right: [i32; NUM_DUMMIES],
     pub show_hook_coll: [i32; NUM_DUMMIES],
+    pub fast_input: renet_extented::FastInputState,
 }
 
 impl Default for Controls {
@@ -58,6 +59,7 @@ impl Default for Controls {
             input_direction_left: [0; NUM_DUMMIES],
             input_direction_right: [0; NUM_DUMMIES],
             show_hook_coll: [0; NUM_DUMMIES],
+            fast_input: renet_extented::FastInputState::default(),
         }
     }
 }
@@ -274,7 +276,8 @@ impl Controls {
         let d = ctx.dummy();
         let chat_active = ctx.comps.chat().is_active();
         let menus_active = ctx.comps.menus().is_active();
-        let scoreboard_active = crate::components::scoreboard::is_active(ctx);
+        let scoreboard_active = crate::components::scoreboard::is_active(ctx)
+            || ctx.gs.extented.nameplate_ping_circle != 0;
         let cam_spec = ctx.comps.camera().cam_type() == super::camera::CAMTYPE_SPEC;
         let cap_any_flag = ctx.client.server_cap_any_player_flag();
         let now = time_get();
@@ -381,6 +384,8 @@ impl Controls {
                 self.mouse_pos_on_action[d] = Vec2::new(0.0, 0.0);
             }
 
+            self.fast_input.reset_actions();
+
             if self.input_data[d].target_x == 0 && self.input_data[d].target_y == 0 {
                 self.input_data[d].target_x = 1;
                 self.mouse_pos[d].x = 1.0;
@@ -478,6 +483,21 @@ impl Controls {
         self.last_send_time = env.now;
         copy_input(data, &self.input_data[d]);
         std::mem::size_of::<NetObjPlayerInput>() as i32
+    }
+
+    /// Detects mid-tick input changes and updates buffered fast-input state.
+    pub fn check_new_input(&mut self, ctx: &Ctx<'_>) -> bool {
+        let d = ctx.dummy();
+        self.fast_input.check_new_input(
+            d,
+            &self.input_data,
+            &self.input_direction_left,
+            &self.input_direction_right,
+            &self.mouse_pos,
+            &self.last_data,
+            ctx.gs.extented.fast_input_repredict_hook != 0,
+            ctx.config().cl_sub_tick_aiming != 0,
+        )
     }
 }
 

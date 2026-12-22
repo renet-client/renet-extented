@@ -1,0 +1,16 @@
+[package]
+name = "renet-extented"
+description = "Extended client features built on top of ReNet"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+renet-engine = { path = "../engine" }
+renet-game = { path = "../game" }
+renet-graphics = { path = "../graphics" }
+renet-net = { path = "../net" }
+renet-protocol = { path = "../protocol" }
+renet-text = { path = "../text" }
+renet-ui = { path = "../ui" }

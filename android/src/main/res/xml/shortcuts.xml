@@ -6,8 +6,8 @@
 		android:shortcutShortLabel="@string/shortcut_play_vulkan_short">
 		<intent
 			android:action="android.intent.action.VIEW"
-			android:targetPackage="de.shareui.renet"
-			android:targetClass="de.shareui.renet.ClientActivity">
+			android:targetPackage="de.shareui.renet_e"
+			android:targetClass="de.shareui.renet_e.ClientActivity">
 			<extra
 				android:name="gfx-backend"
 				android:value="Vulkan" />

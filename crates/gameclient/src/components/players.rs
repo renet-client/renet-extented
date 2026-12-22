@@ -1049,36 +1049,54 @@ impl Players {
             let is_sit = inactive && !in_air && stationary;
 
             if player.weapon == WEAPON_HAMMER {
-                let mut gfx = ctx.media.graphics.borrow_mut();
-                // static position for hammer
-                weapon_position = position + Vec2::new(state.attach.x, state.attach.y);
-                weapon_position.y += w.offsety;
-                if dir.x < 0.0 {
-                    weapon_position.x -= w.offsetx;
+                let gun = &weapons[WEAPON_GUN as usize];
+                let pose = renet_extented::compute_hammer_pose(renet_extented::HammerPoseInput {
+                    mode: ctx.gs.extented.hammer_mode,
+                    pos_x: position.x,
+                    pos_y: position.y,
+                    dir_x: dir.x,
+                    dir_y: dir.y,
+                    aim_angle: ang,
+                    attach_x: state.attach.x,
+                    attach_y: state.attach.y,
+                    attach_angle: state.attach.angle,
+                    offset_x: w.offsetx,
+                    offset_y: w.offsety,
+                    gun_offset_x: gun.offsetx,
+                    gun_offset_y: gun.offsety,
+                    is_sit,
+                    inactive,
+                    last_attack_time,
+                    attack_ticks_passed,
+                });
+                weapon_position = Vec2::new(pose.x, pose.y);
+                {
+                    let mut gfx = ctx.media.graphics.borrow_mut();
+                    gfx.quads_set_rotation(pose.rotation);
+                    gfx.render_quad_container_as_sprite(
+                        self.weapon_emote_quad_container_index,
+                        quad_offset,
+                        weapon_position.x,
+                        weapon_position.y,
+                        1.0,
+                        1.0,
+                    );
                 }
-                if is_sit {
-                    weapon_position.y += 3.0;
+                if pose.draw_hand {
+                    let mut gfx = ctx.media.graphics.borrow_mut();
+                    gfx.set_color_rgba(1.0, 1.0, 1.0, 1.0);
+                    gfx.quads_set_rotation(0.0);
+                    self.render_hand(
+                        ctx,
+                        &mut gfx,
+                        &render_info,
+                        Vec2::new(pose.hand_x, pose.hand_y),
+                        dir,
+                        -3.0 * PI / 4.0,
+                        Vec2::new(-15.0, 4.0),
+                        alpha,
+                    );
                 }
-
-                // if active and attack is under way, bash stuffs
-                if !inactive || last_attack_time * hammer_animation_time_scale < 1.0 {
-                    if dir.x < 0.0 {
-                        gfx.quads_set_rotation(-PI / 2.0 - state.attach.angle * PI * 2.0);
-                    } else {
-                        gfx.quads_set_rotation(-PI / 2.0 + state.attach.angle * PI * 2.0);
-                    }
-                } else {
-                    gfx.quads_set_rotation(if dir.x < 0.0 { 100.0 } else { 500.0 });
-                }
-
-                gfx.render_quad_container_as_sprite(
-                    self.weapon_emote_quad_container_index,
-                    quad_offset,
-                    weapon_position.x,
-                    weapon_position.y,
-                    1.0,
-                    1.0,
-                );
             } else if player.weapon == WEAPON_NINJA {
                 weapon_position = position;
                 weapon_position.y += w.offsety;
@@ -1578,6 +1596,10 @@ impl Component for Players {
                     ri.color_feet = ColorRgba::new(1.0, 1.0, 1.0, 1.0);
                 }
             }
+            if ctx.gs.extented.white_feet != 0 && ri.custom_colored_skin {
+                ri.colorable_render_skin.feet = ninja.original_render_skin.feet;
+                ri.colorable_render_skin.feet_outline = ninja.original_render_skin.feet_outline;
+            }
             render_infos.push(ri);
         }
 
@@ -1698,6 +1720,9 @@ impl Component for Players {
                 let c = &ctx.gs.clients[render_last_id as usize];
                 (c.render_prev, c.render_cur)
             };
+            if render_last_id == local_client_id {
+                render_jump_height_line(ctx, &screen_rect, render_last_id);
+            }
             self.render_hook_coll_line(ctx, &screen_rect, &prev, &cur, render_last_id);
             self.render_player(
                 ctx,
@@ -1709,5 +1734,140 @@ impl Component for Players {
                 0.0,
             );
         }
+    }
+}
+
+fn render_jump_height_line(ctx: &mut Ctx<'_>, screen_rect: &ScreenRect, client_id: i32) {
+    let ext = ctx.gs.extented.clone();
+    if (ext.jump_height == 0 && !ctx.gs.jump_height_hold) || ext.jump_height_alpha <= 0 {
+        return;
+    }
+    let pos = ctx.gs.clients[client_id as usize].render_pos;
+    let grounded = ctx.gs.collision.is_on_ground(pos, PHYSICAL_SIZE);
+    let (tune_zone, jumped) = if let Some(pc) = ctx.gs.predicted_world.character(client_id) {
+        (pc.overridden_tune_zone(), pc.core.jumped)
+    } else {
+        (
+            ctx.gs.collision.is_tune(ctx.gs.collision.get_map_index(pos)),
+            ctx.gs.clients[client_id as usize].render_cur.character_core.jumped,
+        )
+    };
+    let tuning = ctx
+        .gs
+        .tuning_list
+        .get(tune_zone as usize)
+        .copied()
+        .unwrap_or(ctx.gs.tuning_list[0]);
+    let gravity = tuning.gravity.get();
+    let impulse = if grounded {
+        tuning.ground_jump_impulse.get()
+    } else if ext.jump_height_hide_no_jump == 0 || (jumped & 2) == 0 {
+        tuning.air_jump_impulse.get()
+    } else {
+        return;
+    };
+
+    let apex_y = if ext.jump_height_ceiling_stop != 0 {
+        renet_extented::compute_jump_apex_y(pos.y, impulse, gravity, |y, vy| {
+            let mut sim_pos = Vec2::new(pos.x, y);
+            let mut sim_vel = Vec2::new(0.0, vy);
+            ctx.gs.collision.move_box(
+                &mut sim_pos,
+                &mut sim_vel,
+                Vec2::new(PHYSICAL_SIZE, PHYSICAL_SIZE),
+                Vec2::default(),
+                None,
+            );
+            (sim_pos.y, sim_vel.y)
+        })
+    } else {
+        renet_extented::compute_jump_apex_y(pos.y, impulse, gravity, |y, vy| (y + vy, vy))
+    };
+    let Some(apex_y) = apex_y else {
+        return;
+    };
+
+    if (pos.y - apex_y).abs() <= 0.5 {
+        return;
+    }
+    let half_box = PHYSICAL_SIZE * 0.5;
+    let half_bar = 22.0f32;
+    let min_y = pos.y.min(apex_y) - half_box;
+    let max_y = pos.y.max(apex_y) + half_box;
+    if pos.x + half_bar < screen_rect.top_left.x
+        || pos.x - half_bar > screen_rect.bottom_right.x
+        || max_y < screen_rect.top_left.y
+        || min_y > screen_rect.bottom_right.y
+    {
+        return;
+    }
+
+    let color = with_alpha(
+        hsl(ext.jump_height_color, false),
+        ext.jump_height_alpha as f32 / 100.0,
+    );
+    let size = ext.jump_height_size;
+    let zoom = ctx.comps.camera().zoom;
+    let mut gfx = ctx.media.graphics.borrow_mut();
+    gfx.texture_clear();
+
+    let (x0, x1) = (pos.x - half_box, pos.x + half_box);
+    let (y0, y1) = (apex_y - half_box, apex_y + half_box);
+    let segments = [
+        (pos.x, pos.y, pos.x, apex_y),
+        (pos.x - half_bar, apex_y, pos.x + half_bar, apex_y),
+        (x0, y0, x1, y0),
+        (x0, y1, x1, y1),
+        (x0, y0, x0, y1),
+        (x1, y0, x1, y1),
+    ];
+
+    if size > 0 {
+        let half_w = renet_extented::jump_line_width(size) * zoom;
+        let quads: Vec<FreeformItem> = segments
+            .iter()
+            .map(|&(sx0, sy0, sx1, sy1)| axis_segment_quad(sx0, sy0, sx1, sy1, half_w))
+            .collect();
+        gfx.quads_begin();
+        gfx.set_color(color);
+        gfx.quads_draw_freeform(&quads);
+        gfx.quads_end();
+    } else {
+        let lines: Vec<LineItem> = segments
+            .iter()
+            .map(|&(sx0, sy0, sx1, sy1)| LineItem::new(sx0, sy0, sx1, sy1))
+            .collect();
+        gfx.lines_begin();
+        gfx.set_color(color);
+        gfx.lines_draw(&lines);
+        gfx.lines_end();
+    }
+}
+
+fn axis_segment_quad(x0: f32, y0: f32, x1: f32, y1: f32, half_w: f32) -> FreeformItem {
+    if (y0 - y1).abs() < 1e-4 {
+        let (lx, rx) = (x0.min(x1) - half_w, x0.max(x1) + half_w);
+        FreeformItem::new(
+            lx,
+            y0 - half_w,
+            rx,
+            y0 - half_w,
+            lx,
+            y0 + half_w,
+            rx,
+            y0 + half_w,
+        )
+    } else {
+        let (ty, by) = (y0.min(y1), y0.max(y1));
+        FreeformItem::new(
+            x0 - half_w,
+            ty,
+            x0 + half_w,
+            ty,
+            x0 - half_w,
+            by,
+            x0 + half_w,
+            by,
+        )
     }
 }

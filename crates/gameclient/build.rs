@@ -41,9 +41,11 @@ fn main() {
     let out_dir = PathBuf::from(env::var_os("OUT_DIR").unwrap());
     let root = manifest.parent().unwrap().parent().unwrap();
     let lang_dir = root.join("data/languages");
+    let fonts_dir = root.join("data/fonts");
 
     println!("cargo::rerun-if-env-changed=RENET_PREFER_BUNDLED_LIBS");
     println!("cargo::rerun-if-changed={}", lang_dir.display());
+    println!("cargo::rerun-if-changed={}", fonts_dir.display());
 
     let mut entries: Vec<(String, PathBuf)> = Vec::new();
     if let Ok(rd) = fs::read_dir(&lang_dir) {
@@ -144,6 +146,7 @@ fn main() {
         let target_data = profile_dir.join("data");
         copy_dir_filtered(&res_dir.join("data"), &target_data, Some("languages"));
         copy_dir_filtered(&lang_dir, &target_data.join("languages"), None);
+        copy_dir_filtered(&fonts_dir, &target_data.join("fonts"), None);
         let target_arch = env::var("CARGO_CFG_TARGET_ARCH").unwrap_or_default();
         let prefer_bundled = env::var("RENET_PREFER_BUNDLED_LIBS").is_ok_and(|v| v == "1");
         if target_os == "linux" && prefer_bundled {

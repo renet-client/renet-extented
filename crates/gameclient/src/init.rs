@@ -45,6 +45,8 @@ pub fn on_init(gc: &mut GameClient, client: &mut Client) {
             );
         }
 
+        ctx.gs.extented = renet_extented::ExtentedConfig::load(&ctx.client.storage);
+
         if let Some(text) = ctx.media.text.clone() {
             let storage = crate::text_storage::TextStorage(ctx.client.storage.clone());
             if !text.borrow_mut().load_fonts(&storage) {
@@ -55,9 +57,14 @@ pub fn on_init(gc: &mut GameClient, client: &mut Client) {
                     ),
                 ));
             }
+            let extra_fonts = renet_extented::discover_extra_font_files(&ctx.client.storage);
+            text.borrow_mut().load_extra_fonts(&storage, &extra_fonts);
             let lang = ctx.config().cl_languagefile.clone();
             let mut g = ctx.media.graphics.borrow_mut();
-            text.borrow_mut().set_font_language_variant(&mut g, &lang);
+            let mut tr = text.borrow_mut();
+            tr.set_font_language_variant(&mut g, &lang);
+            tr.set_custom_face(&mut g, &ctx.gs.extented.custom_font);
+            tr.set_font_scale(&mut g, ctx.gs.extented.font_size as f32 / 100.0);
         }
 
         let caption = localize("Loading DDNet Client");

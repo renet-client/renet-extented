@@ -74,6 +74,7 @@ pub struct WorldConfig {
     pub no_weak_hook_and_bounce: bool,
     pub predict_events: bool,
     pub old_laser: bool,
+    pub unfreeze_lag_delay_ticks: i32,
 }
 
 /// A slab index of an entity in its world.
@@ -1318,7 +1319,18 @@ impl GameWorld {
         // this world gets a fresh flag shared with `from` (m_pParent->m_pChild = this)
         self.is_valid_copy = Arc::new(AtomicBool::new(false));
         from.child = Some(self.is_valid_copy.clone());
+        self.copy_world_body(from);
+        self.is_valid_copy.store(true, Ordering::Relaxed);
+    }
 
+    /// `CopyWorldClean`: replaces this world's state without parent-child invalidation.
+    pub fn copy_world_clean(&mut self, from: &GameWorld) {
+        self.is_valid_copy.store(false, Ordering::Relaxed);
+        self.has_parent = false;
+        self.copy_world_body(from);
+    }
+
+    fn copy_world_body(&mut self, from: &GameWorld) {
         self.game_tick = from.game_tick;
         self.world_config = from.world_config;
         self.teams = from.teams;
@@ -1355,7 +1367,6 @@ impl GameWorld {
                 }
             }
         }
-        self.is_valid_copy.store(true, Ordering::Relaxed);
     }
 
     // ---------------------------------------------------------------------

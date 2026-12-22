@@ -1,4 +1,4 @@
-package de.shareui.renet
+package de.shareui.renet_e
 
 import android.app.Activity
 import android.content.ClipData

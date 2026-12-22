@@ -724,6 +724,11 @@ pub fn on_reset(ctx: &mut Ctx<'_>) {
     gs.game_world.world_config.infinite_ammo = true;
     gs.predicted_world.copy_world(&mut gs.game_world);
     gs.prev_predicted_world.copy_world(&mut gs.predicted_world);
+    gs.regular_predicted_world.copy_world_clean(&gs.game_world);
+    gs.extra_predicted_world.copy_world_clean(&gs.game_world);
+    gs.pred_smoothing_world.copy_world_clean(&gs.game_world);
+    gs.is_local_frozen = false;
+    gs.antiping_prev_game_tick = 0;
 
     gs.snap_entities.clear();
 
@@ -1642,6 +1647,83 @@ pub fn chat_store_save(ctx: &mut Ctx<'_>, text: &str) {
     let _ = file.write_all(csv_line(&columns).as_bytes());
 }
 
+fn register_extented_commands(ctx: &mut Ctx<'_>) {
+    ctx.register(
+        renet_extented::CMD_JUMP_HEIGHT_HOLD_NAME,
+        "",
+        CFGFLAG_CLIENT,
+        "Show jump height indicator while held",
+        |_, r| {
+            let on = r.get_integer(0) != 0;
+            Some(Box::new(move |ctx: &mut Ctx<'_>| {
+                ctx.gs.jump_height_hold = on;
+            }))
+        },
+    );
+
+    for spec in renet_extented::EXTENTED_COMMANDS {
+        let name = spec.name;
+        let kind = spec.kind;
+        ctx.register(name, spec.console_params(), CFGFLAG_CLIENT, spec.help, move |_, r| {
+            let arg = if r.num_arguments() > 0 {
+                Some(match kind {
+                    renet_extented::CommandValueKind::Text => r.get_string(0).to_owned(),
+                    _ => r.get_integer(0).to_string(),
+                })
+            } else {
+                None
+            };
+            Some(Box::new(move |ctx: &mut Ctx<'_>| {
+                apply_extented_console_command(ctx, name, kind, arg.as_deref());
+            }))
+        });
+    }
+}
+
+fn apply_extented_console_command(
+    ctx: &mut Ctx<'_>,
+    name: &'static str,
+    kind: renet_extented::CommandValueKind,
+    arg: Option<&str>,
+) {
+    let Some(raw) = arg else {
+        let val = ctx.gs.extented.get_value_string(name).unwrap_or_default();
+        let line = format!(
+            "{name}: {val} ({})",
+            renet_extented::format_console_domain(kind)
+        );
+        ctx.client.console.print(
+            renet_console::OUTPUT_LEVEL_STANDARD,
+            "extented",
+            &crate::util::str_copy(&line, 256),
+            renet_console::CONSOLE_DEFAULT_COLOR,
+        );
+        return;
+    };
+    if let Err(err) = ctx.gs.extented.apply_key_value(name, raw) {
+        ctx.client.console.print(
+            renet_console::OUTPUT_LEVEL_STANDARD,
+            "extented",
+            &crate::util::str_copy(&err, 256),
+            renet_console::CONSOLE_DEFAULT_COLOR,
+        );
+        return;
+    }
+    ctx.gs.extented.save(&ctx.client.storage);
+    if (name == "re_custom_font" || name == "re_font_size")
+        && let Some(text) = ctx.media.text.clone()
+    {
+        let mut g = ctx.media.graphics.borrow_mut();
+        let mut tr = text.borrow_mut();
+        if name == "re_custom_font" {
+            tr.set_custom_face(&mut g, &ctx.gs.extented.custom_font);
+        } else {
+            tr.set_font_scale(&mut g, ctx.gs.extented.font_size as f32 / 100.0);
+        }
+        ctx.cmds.push_top(|gc, client| client.on_window_resize(gc));
+    }
+}
+
 impl EngineGameClient for GameClient {
     fn on_console_init(&mut self, client: &mut Client) {
         let mut ctx = self.ctx(client);
@@ -1856,6 +1938,8 @@ impl EngineGameClient for GameClient {
                 }) as _
             })
         });
+
+        register_extented_commands(&mut ctx);
 
         ctx.chain("cl_dummy", |_, r| {
             (r.num_arguments() > 0).then(|| {
@@ -2113,6 +2197,7 @@ impl EngineGameClient for GameClient {
             cmds,
         };
         ctx.for_all(|c, ctx| c.on_shutdown(ctx));
+        ctx.gs.extented.save(&ctx.client.storage);
         with_local_server(&mut ctx, |ls, ctx| ls.kill_server(ctx.client));
     }
 
@@ -2149,6 +2234,18 @@ impl EngineGameClient for GameClient {
     fn on_predict(&mut self, client: &mut Client) {
         self.process_pending(client);
         crate::prediction::on_predict(&mut self.ctx(client));
+    }
+
+    fn check_fast_input(&mut self, client: &mut Client) -> bool {
+        if self.gs.extented.fast_input == 0 {
+            return false;
+        }
+        let ctx = self.ctx(client);
+        let mut controls = ctx.comps.controls.take().expect("controls busy");
+        let changed = controls.check_new_input(&ctx);
+        ctx.gs.fast_inputs = controls.fast_input.inputs;
+        ctx.comps.controls = Some(controls);
+        changed
     }
 
     fn on_activate_editor(&mut self, client: &mut Client) {
@@ -2321,5 +2418,128 @@ impl EngineGameClient for GameClient {
         conn: usize,
     ) -> Result<Snapshot, i32> {
         crate::sixup_snapshot::on_demo_rec_snap7(&mut self.ctx(client), from, conn)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+    use std::sync::Arc;
+
+    use renet_client::{Client, GameClient as EngineGameClient, HeadlessInput};
+    use renet_console::config::ConfigManager;
+    use renet_console::{CFGFLAG_CLIENT, CLIENT_ID_UNSPECIFIED, Console};
+    use renet_engine::storage::Storage;
+
+    use super::GameClient;
+    use crate::headless::{NullBackend, SharedGraphics, SharedSound};
+    use crate::text_storage::TextStorage;
+
+    #[test]
+    fn re_console_commands_update_extented_config_and_save() {
+        let tmp = std::env::temp_dir().join(format!(
+            "renet_ext_cmd_test_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).expect("mkdir temp");
+        let tmp_str = tmp.to_str().expect("utf8 path");
+        let mut raw_storage = Storage::default();
+        assert!(raw_storage.add_path(tmp_str));
+        let storage = Arc::new(raw_storage);
+        let mut console = Console::new(CFGFLAG_CLIENT);
+        let config_manager = ConfigManager::init(&mut console);
+        let graphics = Rc::new(RefCell::new(renet_graphics::Graphics::new(
+            renet_graphics::GfxConfig::default(),
+            Box::new(NullBackend),
+            Some(Box::new(TextStorage(storage.clone()))),
+        )));
+        let sound = Rc::new(RefCell::new(renet_sound::Sound::new(
+            Box::new(renet_sound::device::NullBackend),
+            None,
+        )));
+        let engine_text = Rc::new(RefCell::new(None));
+        let mut client = Client::new(
+            console,
+            config_manager,
+            storage,
+            Box::new(SharedGraphics::new(graphics.clone(), engine_text.clone())),
+            Box::new(SharedSound {
+                sound,
+                device: false,
+            }),
+            Box::new(HeadlessInput::default()),
+        );
+        let media = crate::Media {
+            graphics,
+            text: None,
+            create_text: false,
+            sound: Rc::new(RefCell::new(renet_sound::Sound::new(
+                Box::new(renet_sound::device::NullBackend),
+                None,
+            ))),
+            render_tools: RefCell::new(None),
+            ui: RefCell::new(renet_ui::Ui::new()),
+            engine_text,
+        };
+        let mut game = GameClient::new(media);
+        client.register_commands();
+        GameClient::on_console_init(&mut game, &mut client);
+
+        client.console.execute_line("re_fast_input 1", CLIENT_ID_UNSPECIFIED, false);
+        client.console.execute_line("re_fast_input_amount 35", CLIENT_ID_UNSPECIFIED, false);
+        client.console.execute_line("re_hammer_mode 2", CLIENT_ID_UNSPECIFIED, false);
+        client.console.execute_line("re_custom_font Inter", CLIENT_ID_UNSPECIFIED, false);
+        client.console.execute_line_stroked(true, "+re_jump_height", CLIENT_ID_UNSPECIFIED, false);
+        game.process_pending(&mut client);
+
+        assert_eq!(game.gs.extented.fast_input, 1);
+        assert_eq!(game.gs.extented.fast_input_amount, 35);
+        assert_eq!(game.gs.extented.hammer_mode, 2);
+        assert_eq!(game.gs.extented.custom_font, "Inter");
+        assert!(game.gs.jump_height_hold);
+
+        client.console.execute_line_stroked(false, "+re_jump_height", CLIENT_ID_UNSPECIFIED, false);
+        game.process_pending(&mut client);
+        assert!(!game.gs.jump_height_hold);
+
+        // Verify toggling cursor off while scoreboard is active and always-cursor is enabled.
+        client.console.execute_line("bind lalt toggle_scoreboard_cursor", CLIENT_ID_UNSPECIFIED, false);
+        client.console.execute_line("re_scoreboard_always_cursor 1", CLIENT_ID_UNSPECIFIED, false);
+        client.console.execute_line_stroked(true, "+scoreboard", CLIENT_ID_UNSPECIFIED, false);
+        game.process_pending(&mut client);
+        {
+            let mut ctx = game.ctx(&mut client);
+            ctx.with_component(crate::component::ComponentId::Menus, |c, _ctx| {
+                let m = c
+                    .as_any_mut()
+                    .downcast_mut::<crate::components::menus::Menus>()
+                    .expect("menus");
+                m.menu_active = false;
+            });
+            ctx.with_component(crate::component::ComponentId::Scoreboard, |c, ctx| {
+                let sb = c
+                    .as_any_mut()
+                    .downcast_mut::<crate::components::scoreboard::Scoreboard>()
+                    .expect("scoreboard");
+                sb.force_auto_unlock_for_test(ctx);
+            });
+            assert!(ctx.comps.scoreboard().is_mouse_unlocked());
+            let event = renet_client::input::InputEvent {
+                key: renet_console::keys::KEY_LALT,
+                flags: renet_client::input::FLAG_PRESS,
+                input_count: 0,
+                text: String::new(),
+            };
+            super::on_input(&mut ctx, &event);
+            assert!(!ctx.comps.scoreboard().is_mouse_unlocked());
+        }
+
+        let saved = std::fs::read_to_string(tmp.join(renet_extented::EXTENTED_CONFIG_FILE))
+            .expect("saved cfg");
+        assert!(saved.contains("re_fast_input 1"));
+        assert!(saved.contains("re_hammer_mode 2"));
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 }

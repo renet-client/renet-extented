@@ -321,6 +321,7 @@ struct PlayerElement {
 /// `CScoreboard`.
 pub struct Scoreboard {
     active: bool,
+    was_active: bool,
     dead_tee_texture: TextureHandle,
     last_mouse_pos: Option<GVec2>,
     mouse_unlocked: bool,
@@ -382,6 +383,7 @@ impl Scoreboard {
     pub fn new() -> Self {
         Scoreboard {
             active: false,
+            was_active: false,
             dead_tee_texture: TextureHandle::default(),
             last_mouse_pos: None,
             mouse_unlocked: false,
@@ -450,6 +452,30 @@ impl Scoreboard {
         self.headline_name.reset(&mut gfx, &mut text);
         self.headline_clan.reset(&mut gfx, &mut text);
         self.headline_ping.reset(&mut gfx, &mut text);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn is_mouse_unlocked(&self) -> bool {
+        self.mouse_unlocked
+    }
+
+    #[cfg(test)]
+    pub(crate) fn force_auto_unlock_for_test(&mut self, ctx: &mut Ctx<'_>) {
+        self.sync_always_cursor(ctx);
+    }
+
+    fn sync_always_cursor(&mut self, ctx: &mut Ctx<'_>) {
+        if !self.was_active {
+            self.was_active = true;
+            if ctx.gs.extented.scoreboard_always_cursor != 0
+                && !self.mouse_unlocked
+                && !ctx.comps.menus().is_active()
+                && !ctx.comps.chat().is_active()
+                && ctx.client.state() != ClientState::DemoPlayback
+            {
+                self.toggle_scoreboard_cursor(ctx);
+            }
+        }
     }
 
     /// `ConToggleScoreboardCursor`.
@@ -1558,7 +1584,12 @@ impl Scoreboard {
     }
 
     /// `RenderMouseHint`.
-    fn render_mouse_hint(ui: &mut UiCtx<'_>, ctx: &mut Ctx<'_>, mouse_hint: UiRect) {
+    fn render_mouse_hint(
+        ui: &mut UiCtx<'_>,
+        ctx: &mut Ctx<'_>,
+        mouse_hint: UiRect,
+        mouse_unlocked: bool,
+    ) {
         const FONT_SIZE: f32 = 11.0;
         const PILL_PADDING_X: f32 = 8.0;
         const PILL_PADDING_Y: f32 = 5.0;
@@ -1576,6 +1607,8 @@ impl Scoreboard {
 
         let hint = if key.is_empty() {
             localize("not bound")
+        } else if mouse_unlocked {
+            localize("Hide cursor")
         } else {
             localize("Show cursor")
         };
@@ -2031,7 +2064,7 @@ impl Scoreboard {
         }
         self.render_spectators(ui, ctx, spectators);
 
-        if !self.mouse_unlocked {
+        if !self.mouse_unlocked || ctx.gs.extented.scoreboard_always_cursor != 0 {
             const MOUSE_HINT_SIZE: f32 = 26.0;
             let mouse_hint = UiRect::new(
                 spectators.x,
@@ -2039,7 +2072,7 @@ impl Scoreboard {
                 SCOREBOARD_SMALL_WIDTH,
                 MOUSE_HINT_SIZE,
             );
-            Self::render_mouse_hint(ui, ctx, mouse_hint);
+            Self::render_mouse_hint(ui, ctx, mouse_hint, self.mouse_unlocked);
         }
 
         Self::render_recording_notification(ui, ctx, (screen.w / 7.0) * 4.0 + 10.0);
@@ -2134,6 +2167,7 @@ impl Component for Scoreboard {
 
     fn on_reset(&mut self, _ctx: &mut Ctx<'_>) {
         self.active = false;
+        self.was_active = false;
         self.mouse_unlocked = false;
         self.last_mouse_pos = None;
     }
@@ -2178,7 +2212,26 @@ impl Component for Scoreboard {
             return true;
         }
 
-        is_active_state(self.active, ctx) && self.mouse_unlocked
+        if is_active_state(self.active, ctx) && self.mouse_unlocked {
+            if (renet_console::keys::KEY_FIRST..renet_console::keys::KEY_LAST).contains(&event.key)
+            {
+                let mods = renet_console::binds::modifier_mask(|k| {
+                    ctx.client.input.key_is_pressed(k)
+                });
+                let mask = mods & !renet_console::binds::modifier_mask_of_key(event.key);
+                let binds = ctx.comps.binds().shared.borrow();
+                let is_cursor_toggle = binds.get(event.key, mask).contains("toggle_scoreboard_cursor")
+                    || binds
+                        .get(event.key, renet_console::binds::key_modifier::NONE)
+                        .contains("toggle_scoreboard_cursor");
+                if is_cursor_toggle {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        false
     }
 
     fn on_render(&mut self, ctx: &mut Ctx<'_>) {
@@ -2192,8 +2245,11 @@ impl Component for Scoreboard {
             if self.mouse_unlocked {
                 self.lock_mouse_ctx(ctx);
             }
+            self.was_active = false;
             return;
         }
+
+        self.sync_always_cursor(ctx);
 
         // if the score board is active, then we should clear the motd message as well
         // (done before the UI takes the graphics; the original clears it
