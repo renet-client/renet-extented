@@ -39,6 +39,8 @@ pub(super) fn render_visuals_tab(
     changed |= super::visuals_extra::render_tee_tail_box(ui, scroll, &mut left, state, cfg, host);
     changed |= render_nameplates_box(ui, scroll, &mut right, state, cfg, host);
     changed |= render_emote_wheel_box(ui, scroll, &mut right, state, cfg, host);
+    changed |=
+        super::visuals_extra::render_detailed_votes_box(ui, scroll, &mut right, state, cfg, host);
     changed |= super::visuals_extra::render_outlines_box(ui, scroll, &mut right, state, cfg, host);
     changed |=
         super::visuals_extra::render_cursor_draw_box(ui, scroll, &mut right, state, cfg, host);

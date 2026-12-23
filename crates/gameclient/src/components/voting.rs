@@ -223,7 +223,11 @@ impl Voting {
             return;
         }
 
-        let view = UiRect::new(0.0, 60.0, 120.0, 38.0);
+        let show_counts = ctx.gs.extented.detailed_votes_counts != 0;
+        let enhanced_bar = ctx.gs.extented.detailed_votes_bar != 0;
+        let view_h = renet_extented::vote_panel_height(enhanced_bar);
+        let view = UiRect::new(0.0, 60.0, 120.0, view_h);
+        let vote_panel = view;
         view.draw(ui.gfx, ColorRgba::new(0.0, 0.0, 0.0, 0.4), Corners::R, 3.0);
         let view = view.margin(3.0);
 
@@ -259,7 +263,7 @@ impl Voting {
         ui.do_label(&left_column, &self.description, 6.0, TEXTALIGN_ML, &props);
 
         let (_, view) = view.h_split_top(3.0);
-        let (row, view) = view.h_split_top(6.0);
+        let (row, _) = view.h_split_top(6.0);
         let buf = format!(
             "{} {}",
             crate::localization::localize("Reason:"),
@@ -269,8 +273,20 @@ impl Voting {
         ui.do_label(&row, &buf, 6.0, TEXTALIGN_ML, &props);
 
         let (_, view) = view.h_split_top(3.0);
-        let (row, view) = view.h_split_top(4.0);
-        self.render_bars(ui, row);
+        let bar_h = if enhanced_bar {
+            renet_extented::VOTE_BAR_ENHANCED_HEIGHT
+        } else {
+            renet_extented::VOTE_BAR_BASE_HEIGHT
+        };
+        let (row, view) = view.h_split_top(bar_h);
+        let breakdown = renet_extented::DetailedVoteBreakdown::from_counts(
+            self.yes, self.no, self.pass, self.total,
+        );
+        if enhanced_bar {
+            renet_extented::render_enhanced_vote_bar(ui, row, &breakdown);
+        } else {
+            self.render_bars(ui, row);
+        }
 
         let (_, view) = view.h_split_top(3.0);
         let (row, _) = view.h_split_top(6.0);
@@ -295,6 +311,10 @@ impl Voting {
         ui.label(&right_column, &buf, 6.0, TEXTALIGN_MR);
 
         ui.text.set_text_color(DEFAULT_TEXT_COLOR);
+
+        if show_counts {
+            renet_extented::render_vote_counts_panel(ui, vote_panel, &breakdown);
+        }
     }
 
     /// `RenderBars(Bars)`.

@@ -3,6 +3,7 @@
 pub mod anti_latency;
 pub mod antiping_smoothing;
 pub mod cursor_draw;
+pub mod detailed_votes;
 pub mod emote_wheel;
 pub mod fast_input;
 pub mod fonts;
@@ -25,6 +26,10 @@ pub use anti_latency::{
 };
 pub use antiping_smoothing::{ImprovedAntiPingClientState, update_improved_antiping_client};
 pub use cursor_draw::{CursorDrawMode, CursorDrawState};
+pub use detailed_votes::{
+    DetailedVoteBreakdown, VOTE_BAR_BASE_HEIGHT, VOTE_BAR_ENHANCED_HEIGHT,
+    render_enhanced_vote_bar, render_vote_counts_panel, vote_panel_height,
+};
 pub use emote_wheel::{
     EMOTE_WHEEL_ANIM_ONE_BY_ONE, EMOTE_WHEEL_ANIM_STANDARD, EMOTE_WHEEL_NUM_EMOTICONS,
     EMOTE_WHEEL_NUM_EYES, EmoteWheelAnimator, EmoteWheelFrame,

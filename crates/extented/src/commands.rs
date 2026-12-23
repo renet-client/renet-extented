@@ -1155,6 +1155,18 @@ pub const CMD_HAMMER_HIT_SIZE: ExtCommandSpec = ExtCommandSpec {
     },
     help: "Scale percentage of procedural hammer hit effects",
 };
+pub const CMD_DETAILED_VOTES_COUNTS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_detailed_votes_counts",
+    legacy_name: "re_detailed_votes_counts",
+    kind: CommandValueKind::Bool,
+    help: "Show yes, unvoted/total, and no counts below the HUD vote panel",
+};
+pub const CMD_DETAILED_VOTES_BAR: ExtCommandSpec = ExtCommandSpec {
+    name: "re_detailed_votes_bar",
+    legacy_name: "re_detailed_votes_bar",
+    kind: CommandValueKind::Bool,
+    help: "Show enhanced HUD vote progress bar with yes and no percentages",
+};
 
 /// Hold/clear console command names for cursor drawing.
 pub const CMD_BG_DRAW_HOLD_NAME: &str = "+re_bg_draw";
@@ -1373,6 +1385,8 @@ pub const EXTENTED_COMMANDS: &[ExtCommandSpec] = &[
     CMD_HAMMER_HIT_COLOR_MODE,
     CMD_HAMMER_HIT_COLOR,
     CMD_HAMMER_HIT_SIZE,
+    CMD_DETAILED_VOTES_COUNTS,
+    CMD_DETAILED_VOTES_BAR,
 ];
 
 #[cfg(test)]

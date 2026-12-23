@@ -14,7 +14,8 @@ use super::widgets::{
 use super::{ExtentedUiHost, ExtentedUiState};
 use crate::commands::{
     CMD_BG_DRAW_CLEAR_NAME, CMD_BG_DRAW_COLOR, CMD_BG_DRAW_FADE_TIME, CMD_BG_DRAW_MAX_ITEMS,
-    CMD_BG_DRAW_WIDTH, CMD_FROZEN_TEES, CMD_FROZEN_TEES_LAYOUT, CMD_FROZEN_TEES_MAX_ROWS,
+    CMD_BG_DRAW_WIDTH, CMD_DETAILED_VOTES_BAR, CMD_DETAILED_VOTES_COUNTS, CMD_FROZEN_TEES,
+    CMD_FROZEN_TEES_LAYOUT, CMD_FROZEN_TEES_MAX_ROWS,
     CMD_FROZEN_TEES_SIZE, CMD_FROZEN_TEES_SKINS, CMD_FROZEN_TEES_TEAM_ONLY, CMD_FROZEN_TEES_TEXT,
     CMD_HAMMER_HIT, CMD_HAMMER_HIT_COLOR, CMD_HAMMER_HIT_COLOR_MODE, CMD_HAMMER_HIT_SIZE,
     CMD_HAMMER_HIT_STYLE,
@@ -123,6 +124,8 @@ pub(super) struct VisualsExtraUiState {
     pub hammer_hit_color_mode: ExtDropDownState,
     pub hammer_hit_color: ExtColorPickerState,
     pub hammer_hit_size: ExtSliderState,
+    pub detailed_votes_counts_id: UiId,
+    pub detailed_votes_bar_id: UiId,
 }
 
 impl Default for VisualsExtraUiState {
@@ -187,6 +190,8 @@ impl Default for VisualsExtraUiState {
             hammer_hit_color_mode: ExtDropDownState::default(),
             hammer_hit_color: ExtColorPickerState::default(),
             hammer_hit_size: ExtSliderState::default(),
+            detailed_votes_counts_id: UiId::new_unique(),
+            detailed_votes_bar_id: UiId::new_unique(),
         }
     }
 }
@@ -1444,6 +1449,53 @@ pub(super) fn render_hammer_hit_box(
         0,
         "%",
         &CMD_HAMMER_HIT_SIZE,
+    );
+    changed
+}
+
+pub(super) fn render_detailed_votes_box(
+    ui: &mut UiCtx<'_>,
+    scroll: &mut ScrollRegion,
+    col: &mut UiRect,
+    state: &mut ExtentedUiState,
+    cfg: &mut ExtentedConfig,
+    host: &mut dyn ExtentedUiHost,
+) -> bool {
+    let (mut area, clipped) = begin_section_box(
+        ui,
+        scroll,
+        col,
+        &host.localize("Detailed votes"),
+        2,
+        SectionBoxOptions::default(),
+        host,
+    );
+    if clipped {
+        return false;
+    }
+
+    let r1 = next_row(&mut area);
+    let mut changed = ext_checkbox(
+        ui,
+        host,
+        state.visuals_extra.detailed_votes_counts_id,
+        &host.localize("Voter count"),
+        &mut cfg.detailed_votes_counts,
+        &r1,
+        ROW_HEIGHT,
+        &CMD_DETAILED_VOTES_COUNTS,
+    );
+
+    let r2 = next_row(&mut area);
+    changed |= ext_checkbox(
+        ui,
+        host,
+        state.visuals_extra.detailed_votes_bar_id,
+        &host.localize("Enhanced vote bar"),
+        &mut cfg.detailed_votes_bar,
+        &r2,
+        ROW_HEIGHT,
+        &CMD_DETAILED_VOTES_BAR,
     );
     changed
 }

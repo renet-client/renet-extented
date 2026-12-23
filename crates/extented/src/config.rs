@@ -170,6 +170,8 @@ pub struct ExtentedConfig {
     pub hammer_hit_color_mode: i32,
     pub hammer_hit_color: u32,
     pub hammer_hit_size: i32,
+    pub detailed_votes_counts: i32,
+    pub detailed_votes_bar: i32,
 }
 
 impl Default for ExtentedConfig {
@@ -322,6 +324,8 @@ impl Default for ExtentedConfig {
             hammer_hit_color_mode: 0,
             hammer_hit_color: DEFAULT_HAMMER_HIT_COLOR,
             hammer_hit_size: 100,
+            detailed_votes_counts: 0,
+            detailed_votes_bar: 0,
         }
     }
 }
@@ -560,6 +564,8 @@ impl ExtentedConfig {
             "re_hammer_hit_style" => self.hammer_hit_style = val.clamp(0, 4),
             "re_hammer_hit_color_mode" => self.hammer_hit_color_mode = val.clamp(0, 2),
             "re_hammer_hit_size" => self.hammer_hit_size = val.clamp(50, 200),
+            "re_detailed_votes_counts" => self.detailed_votes_counts = i32::from(val != 0),
+            "re_detailed_votes_bar" => self.detailed_votes_bar = i32::from(val != 0),
             _ => unreachable!(),
         }
         Ok(())
@@ -714,6 +720,8 @@ impl ExtentedConfig {
             "re_hammer_hit_color_mode" => self.hammer_hit_color_mode,
             "re_hammer_hit_color" => return Some(self.hammer_hit_color.to_string()),
             "re_hammer_hit_size" => self.hammer_hit_size,
+            "re_detailed_votes_counts" => self.detailed_votes_counts,
+            "re_detailed_votes_bar" => self.detailed_votes_bar,
             "re_player_indicator_alive_color" => {
                 return Some(self.player_indicator_alive_color.to_string());
             }
@@ -876,7 +884,9 @@ re_hammer_hit {}\n\
 re_hammer_hit_style {}\n\
 re_hammer_hit_color_mode {}\n\
 re_hammer_hit_color {}\n\
-re_hammer_hit_size {}\n",
+re_hammer_hit_size {}\n\
+re_detailed_votes_counts {}\n\
+re_detailed_votes_bar {}\n",
             escape_quotes(&self.custom_font),
             self.font_size.clamp(70, 150),
             self.hammer_mode.clamp(0, 2),
@@ -1024,6 +1034,8 @@ re_hammer_hit_size {}\n",
             self.hammer_hit_color_mode.clamp(0, 2),
             self.hammer_hit_color & 0x00FF_FFFF,
             self.hammer_hit_size.clamp(50, 200),
+            i32::from(self.detailed_votes_counts != 0),
+            i32::from(self.detailed_votes_bar != 0),
         )
     }
 
@@ -1469,6 +1481,8 @@ mod tests {
             hammer_hit_color_mode: 2,
             hammer_hit_color: 444_555,
             hammer_hit_size: 145,
+            detailed_votes_counts: 1,
+            detailed_votes_bar: 1,
             ..ExtentedConfig::default()
         };
         let mut parsed = ExtentedConfig::default();
