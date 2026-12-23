@@ -1,6 +1,8 @@
 //! `CControls` (`components/controls.{h,cpp}`): the local input state, the
 //! console commands that change it (`+left`, `+fire`, ...) and `SnapInput`.
 
+mod gores;
+
 use renet_client::{CONN_DUMMY, CONN_MAIN, ClientState};
 use renet_console::{CFGFLAG_CLIENT, Config};
 use renet_game::vmath::*;
@@ -39,6 +41,7 @@ pub struct Controls {
     pub input_direction_right: [i32; NUM_DUMMIES],
     pub show_hook_coll: [i32; NUM_DUMMIES],
     pub fast_input: renet_extented::FastInputState,
+    pub gores: [renet_extented::features::gores::GoresState; NUM_DUMMIES],
 }
 
 impl Default for Controls {
@@ -60,6 +63,7 @@ impl Default for Controls {
             input_direction_right: [0; NUM_DUMMIES],
             show_hook_coll: [0; NUM_DUMMIES],
             fast_input: renet_extented::FastInputState::default(),
+            gores: std::array::from_fn(|_| Default::default()),
         }
     }
 }
@@ -103,6 +107,7 @@ impl Controls {
         self.last_data[dummy].fire &= INPUT_STATE_MASK;
         self.last_data[dummy].jump = 0;
         self.input_data[dummy] = self.last_data[dummy];
+        self.gores[dummy].reset(&self.input_data[dummy]);
 
         self.input_direction_left[dummy] = 0;
         self.input_direction_right[dummy] = 0;
@@ -111,6 +116,9 @@ impl Controls {
     /// `OnPlayerDeath`.
     pub fn on_player_death(&mut self) {
         self.ammo_count = [0; NUM_WEAPONS as usize];
+        for i in 0..NUM_DUMMIES {
+            self.gores[i].cancel_hit(&self.input_data[i]);
+        }
     }
 
     /// `ConKeyInputState`.
@@ -289,8 +297,10 @@ impl Controls {
         let spec_info = snap.spec_info;
         let bug_ddrace_input = ctx.gs.game_info.bug_ddrace_input;
         let cfg = ctx.client.config().clone();
+        let gores_settings = (&ctx.gs.extented).into();
+        let gores_env = gores::input_env(ctx, !chat_active && !menus_active);
         let dummy_input = &mut ctx.gs.dummy_input;
-        self.snap_input_with(
+        let (size, fire) = self.snap_input_with_gores(
             &cfg,
             d,
             SnapInputEnv {
@@ -306,9 +316,15 @@ impl Controls {
                 spec_id: spec_info.spectator_id,
                 bug_ddrace_input,
             },
+            gores_settings,
+            gores_env,
             dummy_input,
             data,
-        )
+        );
+        if fire {
+            self.record_gores_shot(ctx, gores_env.tick, data);
+        }
+        size
     }
 
     /// `SnapInput` over explicit inputs (see [`SnapInputEnv`]).
@@ -488,9 +504,16 @@ impl Controls {
     /// Detects mid-tick input changes and updates buffered fast-input state.
     pub fn check_new_input(&mut self, ctx: &Ctx<'_>) -> bool {
         let d = ctx.dummy();
+        let mut input_data = self.input_data;
+        input_data[1 - d] = ctx.gs.dummy_input;
+        input_data[d] = self.gores[d].prediction_input(
+            &input_data[d],
+            ctx.gs.extented.gores_mode != 0,
+            gores::character(ctx),
+        );
         self.fast_input.check_new_input(
             d,
-            &self.input_data,
+            &input_data,
             &self.input_direction_left,
             &self.input_direction_right,
             &self.mouse_pos,
@@ -605,7 +628,12 @@ impl Component for Controls {
                     return None;
                 }
                 Some(Box::new(move |ctx: &mut Ctx<'_>| {
-                    ctx.comps.controls().input_data[dummy].wanted_weapon = value;
+                    let character = gores::character(ctx);
+                    let controls = ctx.comps.controls();
+                    if character.is_some_and(|character| character.weapons[(value - 1) as usize]) {
+                        controls.gores[dummy].select_weapon(value - 1);
+                    }
+                    controls.input_data[dummy].wanted_weapon = value;
                 }))
             });
         }

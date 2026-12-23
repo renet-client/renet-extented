@@ -1114,9 +1114,13 @@ pub fn on_dummy_swap(ctx: &mut Ctx<'_>) {
         controls.input_data[player_or_dummy].hook = 0;
     }
     let prev_dummy_fire = ctx.gs.dummy_input.fire;
+    let previous_dummy_input = ctx.gs.dummy_input;
     let controls = ctx.comps.controls();
     ctx.gs.dummy_input = controls.input_data[1 - cl_dummy];
     controls.input_data[cl_dummy].fire = prev_dummy_fire;
+    ctx.gs.dummy_input = controls.gores[1 - cl_dummy].suspend(&ctx.gs.dummy_input);
+    controls.gores[cl_dummy].resume(&controls.input_data[cl_dummy], &previous_dummy_input);
+    controls.fast_input.inputs[1 - cl_dummy] = ctx.gs.dummy_input;
     ctx.gs.is_dummy_swapping = 1;
 }
 
@@ -1136,12 +1140,14 @@ pub fn on_snap_input(ctx: &mut Ctx<'_>, data: &mut [i32], dummy: bool, force: bo
     let cfg = ctx.client.config();
     let gs = &mut *ctx.gs;
     if cfg.cl_dummy_hammer == 0 {
+        let gores_return = ctx.comps.controls().gores[1 - d].take_suspended_send();
         if gs.dummy_fire != 0 {
             gs.dummy_input.fire = (gs.hammer_input.fire.wrapping_add(1)) & !1;
             gs.dummy_fire = 0;
         }
 
         if !force
+            && !gores_return
             && (gs.dummy_input.direction == 0
                 && gs.dummy_input.jump == 0
                 && gs.dummy_input.hook == 0)
@@ -2087,6 +2093,9 @@ impl EngineGameClient for GameClient {
     }
 
     fn on_dummy_disconnect(&mut self, client: &mut Client) {
+        if let Some(controls) = &mut self.comps.controls {
+            controls.gores[1].reset(&controls.input_data[1]);
+        }
         let gs = &mut self.gs;
         gs.local_ids[1] = -1;
         gs.ddrace_msg_sent[1] = false;

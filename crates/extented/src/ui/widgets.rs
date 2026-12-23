@@ -3,8 +3,8 @@
 use renet_graphics::{ColorRgba, Corners, Vec2};
 use renet_text::TEXTALIGN_ML;
 use renet_ui::{
-    BUTTONFLAG_NONE, DropDownState, LINEAR_SCROLLBAR_SCALE, LabelProperties, LineInput,
-    ScrollRegion, UiCtx, UiId, UiRect,
+    BUTTONFLAG_LEFT, BUTTONFLAG_NONE, DropDownState, LINEAR_SCROLLBAR_SCALE, LabelProperties,
+    LineInput, ScrollRegion, UiCtx, UiId, UiRect, font_icon,
 };
 
 use super::ExtentedUiHost;
@@ -12,12 +12,38 @@ use crate::commands::{CommandHint, format_command_tooltip};
 
 pub const ROW_HEIGHT: f32 = 20.0;
 pub(super) const HEADING_HEIGHT: f32 = 22.0;
+const HEADING_FONT_SIZE: f32 = 18.0;
 pub(super) const HEADING_GAP: f32 = 6.0;
 pub(super) const ROW_GAP: f32 = 5.0;
 pub(super) const BOX_PAD_X: f32 = 10.0;
 pub(super) const BOX_PAD_Y: f32 = 8.0;
 pub(super) const SECTION_GAP: f32 = 14.0;
 pub(super) const COLUMN_GAP: f32 = 22.0;
+
+#[derive(Default)]
+pub(super) struct SectionBoxOptions<'a> {
+    pub red: bool,
+    pub help: Option<SectionBoxHelp<'a>>,
+}
+
+pub(super) struct SectionBoxHelp<'a> {
+    pub button: &'a renet_ui::ButtonContainer,
+    pub text: &'a str,
+}
+
+impl SectionBoxOptions<'_> {
+    fn background_color(&self) -> ColorRgba {
+        let red_channel = if self.red { 0.5 } else { 0.0 };
+        ColorRgba::new(red_channel, 0.0, 0.0, 0.25)
+    }
+}
+
+struct SectionBoxLayout {
+    box_rect: UiRect,
+    heading: UiRect,
+    help: Option<UiRect>,
+    content: UiRect,
+}
 
 /// Persistent IDs for an extended slider row (track + hoverable label).
 pub struct ExtSliderState {
@@ -88,7 +114,27 @@ pub(super) fn begin_section_box(
     col: &mut UiRect,
     title: &str,
     num_rows: usize,
+    options: SectionBoxOptions<'_>,
+    host: &mut dyn ExtentedUiHost,
 ) -> (UiRect, bool) {
+    let layout = section_box_layout(col, num_rows, &options);
+    scroll.add_rect(&layout.box_rect, false);
+    if scroll.rect_clipped(&layout.box_rect) {
+        return (UiRect::default(), true);
+    }
+
+    layout
+        .box_rect
+        .draw(ui.gfx, options.background_color(), Corners::ALL, 10.0);
+    render_section_heading(ui, title, &layout, options.help, host);
+    (layout.content, false)
+}
+
+fn section_box_layout(
+    col: &mut UiRect,
+    num_rows: usize,
+    options: &SectionBoxOptions<'_>,
+) -> SectionBoxLayout {
     let rows_h = if num_rows == 0 {
         0.0
     } else {
@@ -98,17 +144,57 @@ pub(super) fn begin_section_box(
     let (box_rect, rest) = col.h_split_top(box_h);
     *col = rest.h_split_top(SECTION_GAP).1;
 
-    scroll.add_rect(&box_rect, false);
-    let clipped = scroll.rect_clipped(&box_rect);
-    if clipped {
-        return (UiRect::default(), true);
-    }
-
-    box_rect.draw(ui.gfx, ColorRgba::new(0.0, 0.0, 0.0, 0.25), Corners::ALL, 10.0);
     let inner = box_rect.margin_xy(Vec2::new(BOX_PAD_X, BOX_PAD_Y));
     let (heading, rest) = inner.h_split_top(HEADING_HEIGHT);
-    ui.do_label(&heading, title, 18.0, TEXTALIGN_ML, &LabelProperties::default());
-    (rest.h_split_top(HEADING_GAP).1, false)
+    let (heading, help) = if options.help.is_some() {
+        let (heading, help) = heading.v_split_right(HEADING_FONT_SIZE);
+        let help = help.h_margin((HEADING_HEIGHT - HEADING_FONT_SIZE) / 2.0);
+        (heading.v_split_right(HEADING_GAP).0, Some(help))
+    } else {
+        (heading, None)
+    };
+    SectionBoxLayout {
+        box_rect,
+        heading,
+        help,
+        content: rest.h_split_top(HEADING_GAP).1,
+    }
+}
+
+fn render_section_heading(
+    ui: &mut UiCtx<'_>,
+    title: &str,
+    layout: &SectionBoxLayout,
+    help: Option<SectionBoxHelp<'_>>,
+    host: &mut dyn ExtentedUiHost,
+) {
+    let mut props = LabelProperties::default();
+    if help.is_some() {
+        props.max_width = layout.heading.w;
+        props.stop_at_end = true;
+    }
+    ui.do_label(
+        &layout.heading,
+        title,
+        HEADING_FONT_SIZE,
+        TEXTALIGN_ML,
+        &props,
+    );
+    if let (Some(help), Some(help_rect)) = (help, layout.help)
+        && ui.do_button_font_icon(
+            help.button,
+            font_icon::QUESTION,
+            0,
+            &help_rect,
+            BUTTONFLAG_LEFT,
+            Corners::ALL,
+            true,
+            None,
+        ) != 0
+    {
+        let button = host.localize("OK");
+        host.show_message(ui, title, help.text, &button);
+    }
 }
 
 pub(super) fn next_row(area: &mut UiRect) -> UiRect {
@@ -250,4 +336,108 @@ pub fn ext_color_picker<'a>(
     ui.do_tooltip(state.label, &left_area, &tip, -1.0);
     ui.do_tooltip(state.value_id, rect, &tip, -1.0);
     *value != prev
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn section_box_defaults_keep_black_translucent_background() {
+        let options = SectionBoxOptions::default();
+        assert!(!options.red);
+        assert!(options.help.is_none());
+        assert_eq!(
+            options.background_color(),
+            ColorRgba::new(0.0, 0.0, 0.0, 0.25),
+        );
+    }
+
+    #[test]
+    fn section_box_red_background_preserves_opacity() {
+        let options = SectionBoxOptions {
+            red: true,
+            ..SectionBoxOptions::default()
+        };
+        assert_eq!(
+            options.background_color(),
+            ColorRgba::new(0.5, 0.0, 0.0, 0.25),
+        );
+    }
+
+    #[test]
+    fn section_box_help_reserves_heading_width() {
+        let button = renet_ui::ButtonContainer::new();
+        let options = SectionBoxOptions {
+            help: Some(SectionBoxHelp {
+                button: &button,
+                text: "help",
+            }),
+            ..SectionBoxOptions::default()
+        };
+        let mut plain_column = UiRect::new(20.0, 30.0, 320.0, 600.0);
+        let mut help_column = plain_column;
+        let plain = section_box_layout(&mut plain_column, 4, &SectionBoxOptions::default());
+        let layout = section_box_layout(&mut help_column, 4, &options);
+        let help = layout.help.expect("help button");
+        assert_eq!(layout.heading.x, plain.heading.x);
+        assert_eq!(layout.heading.y, plain.heading.y);
+        assert_eq!(layout.heading.h, plain.heading.h);
+        assert_eq!(
+            layout.heading.w,
+            plain.heading.w - HEADING_FONT_SIZE - HEADING_GAP,
+        );
+        assert_eq!(help.x, layout.heading.x + layout.heading.w + HEADING_GAP);
+        assert_eq!(help.x + help.w, plain.heading.x + plain.heading.w);
+    }
+
+    #[test]
+    fn section_box_help_matches_heading_font_size_and_center() {
+        let button = renet_ui::ButtonContainer::new();
+        let options = SectionBoxOptions {
+            help: Some(SectionBoxHelp {
+                button: &button,
+                text: "help",
+            }),
+            ..SectionBoxOptions::default()
+        };
+        let mut column = UiRect::new(20.0, 30.0, 160.0, 600.0);
+        let layout = section_box_layout(&mut column, 4, &options);
+        let help = layout.help.expect("help button");
+        assert_eq!(help.w, 18.0);
+        assert_eq!(help.h, HEADING_FONT_SIZE);
+        assert_eq!(help.center().y, layout.heading.center().y);
+        assert!(help.y >= layout.heading.y);
+        assert!(help.y + help.h <= layout.heading.y + layout.heading.h);
+    }
+
+    #[test]
+    fn section_box_options_keep_content_and_box_geometry() {
+        let button = renet_ui::ButtonContainer::new();
+        for (num_rows, box_height, content_height) in
+            [(0, 44.0, 0.0), (1, 64.0, 20.0), (4, 139.0, 95.0)]
+        {
+            for (red, has_help) in [(false, false), (true, false), (false, true), (true, true)] {
+                let options = SectionBoxOptions {
+                    red,
+                    help: has_help.then_some(SectionBoxHelp {
+                        button: &button,
+                        text: "help",
+                    }),
+                };
+                let mut column = UiRect::new(10.0, 20.0, 320.0, 1000.0);
+                let layout = section_box_layout(&mut column, num_rows, &options);
+                assert_eq!(layout.box_rect, UiRect::new(10.0, 20.0, 320.0, box_height));
+                assert_eq!(
+                    layout.content,
+                    UiRect::new(20.0, 56.0, 300.0, content_height)
+                );
+                assert_eq!(
+                    column,
+                    UiRect::new(10.0, 34.0 + box_height, 320.0, 986.0 - box_height),
+                );
+                assert_eq!(layout.help.is_some(), has_help);
+            }
+        }
+    }
 }

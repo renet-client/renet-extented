@@ -1301,6 +1301,17 @@ impl Hud {
         {
             const WEAPON_WIDTH: [f32; NUM_W] = [16.0, 12.0, 12.0, 12.0, 12.0, 12.0];
             const WEAPON_INITIAL_OFFSET: [f32; NUM_W] = [-3.0, -4.0, -1.0, -1.0, -2.0, -4.0];
+            let comparison_weapon = if ctx.gs.extented.gores_mode != 0
+                && ctx.client.state() == ClientState::Online
+                && !ctx.gs.snap.spec_info.active
+                && client_id == ctx.gs.snap.local_client_id
+                && client_id == ctx.gs.local_ids[ctx.dummy()]
+            {
+                ctx.comps.controls.as_ref().expect("controls is busy").gores[ctx.dummy()]
+                    .hud_weapon(player.weapon, ctx.gs.extented.gores_hud_hammer != 0)
+            } else {
+                player.weapon
+            };
             let mut initial_offset_added = false;
             for weapon in 0..NUM_W {
                 if !character.weapons[weapon].got {
@@ -1310,7 +1321,7 @@ impl Hud {
                     x += WEAPON_INITIAL_OFFSET[weapon];
                     initial_offset_added = true;
                 }
-                if player.weapon != weapon as i32 {
+                if comparison_weapon != weapon as i32 {
                     gfx.set_color_rgba(1.0, 1.0, 1.0, 0.4);
                 }
                 gfx.quads_set_rotation(PI * 7.0 / 4.0);

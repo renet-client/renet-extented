@@ -215,6 +215,34 @@ pub const CMD_FAST_INPUT_REPREDICT_HOOK: ExtCommandSpec = ExtCommandSpec {
     kind: CommandValueKind::Bool,
     help: "Repredict on mid-tick hook aim change (may lag)",
 };
+pub const CMD_GORES_MODE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_gores_mode",
+    legacy_name: "re_gores_mode",
+    kind: CommandValueKind::Bool,
+    help: "Enable Gores mode",
+};
+pub const CMD_GORES_RETURN_DELAY_MS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_gores_return_delay_ms",
+    legacy_name: "re_gores_return_delay_ms",
+    kind: CommandValueKind::Int {
+        min: 0,
+        max: 500,
+        unit: "ms",
+    },
+    help: "Extra delay in milliseconds after the actual hammer reload completes before returning to the previous weapon",
+};
+pub const CMD_GORES_BUFFER: ExtCommandSpec = ExtCommandSpec {
+    name: "re_gores_buffer",
+    legacy_name: "re_gores_buffer",
+    kind: CommandValueKind::Bool,
+    help: "Buffer the next hammer hit during reload (0 discards extra clicks, but keeps the initial switch-and-hit click)",
+};
+pub const CMD_GORES_HUD_HAMMER: ExtCommandSpec = ExtCommandSpec {
+    name: "re_gores_hud_hammer",
+    legacy_name: "re_gores_hud_hammer",
+    kind: CommandValueKind::Bool,
+    help: "Keep the virtual hammer highlighted in the HUD (0 shows the actual weapon, including hammer during attack and reload)",
+};
 pub const CMD_REMOVE_ANTI: ExtCommandSpec = ExtCommandSpec {
     name: "re_remove_anti",
     legacy_name: "ext_remove_anti",
@@ -366,6 +394,10 @@ pub const EXTENTED_COMMANDS: &[ExtCommandSpec] = &[
     CMD_FAST_INPUT_AMOUNT,
     CMD_FAST_INPUT_OTHERS,
     CMD_FAST_INPUT_REPREDICT_HOOK,
+    CMD_GORES_MODE,
+    CMD_GORES_RETURN_DELAY_MS,
+    CMD_GORES_BUFFER,
+    CMD_GORES_HUD_HAMMER,
     CMD_REMOVE_ANTI,
     CMD_REMOVE_ANTI_TICKS,
     CMD_REMOVE_ANTI_DELAY_TICKS,
@@ -389,6 +421,48 @@ pub const EXTENTED_COMMANDS: &[ExtCommandSpec] = &[
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn gores_commands_have_expected_domains() {
+        for i in [
+            ("re_gores_mode", CommandValueKind::Bool, "?i[0|1]", "0 / 1"),
+            (
+                "re_gores_return_delay_ms",
+                CommandValueKind::Int {
+                    min: 0,
+                    max: 500,
+                    unit: "ms",
+                },
+                "?i[value]",
+                "0..500 ms",
+            ),
+            (
+                "re_gores_buffer",
+                CommandValueKind::Bool,
+                "?i[0|1]",
+                "0 / 1",
+            ),
+            (
+                "re_gores_hud_hammer",
+                CommandValueKind::Bool,
+                "?i[0|1]",
+                "0 / 1",
+            ),
+        ] {
+            let (name, kind, params, domain) = i;
+            let command = EXTENTED_COMMANDS
+                .iter()
+                .find(|command| command.name == name)
+                .expect("registered gores setting");
+            assert_eq!(command.legacy_name, name);
+            assert_eq!(command.kind, kind);
+            assert_eq!(command.console_params(), params);
+            assert_eq!(format_console_domain(command.kind), domain);
+            let tooltip = format_command_tooltip(command.into(), str::to_owned);
+            assert!(tooltip.contains(name));
+            assert!(tooltip.contains(domain));
+        }
+    }
 
     #[test]
     fn all_extended_commands_enforce_re_prefix_and_unique_names() {

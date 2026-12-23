@@ -1,5 +1,7 @@
 //! Settings UI for the `Extented` section (`Visuals`, `QoL`, `Network & Input`).
 
+mod gores;
+mod jump_height;
 mod network_input;
 mod qol;
 mod visuals;
@@ -41,6 +43,7 @@ pub trait ExtentedUiHost {
         rect: &mut UiRect,
         line_size: f32,
     ) -> bool;
+    fn show_message(&mut self, ui: &mut UiCtx<'_>, title: &str, message: &str, button: &str);
     fn on_font_changed(&mut self, ui: &mut UiCtx<'_>, font_name: &str);
     fn on_font_size_changed(&mut self, ui: &mut UiCtx<'_>, font_size_pct: i32);
     fn open_fonts_dir(&self);
@@ -72,6 +75,7 @@ pub struct ExtentedUiState {
     pub(super) hammer_drop_down: ExtDropDownState,
     pub(super) white_feet_id: UiId,
     pub(super) jump_height_id: UiId,
+    pub(super) jump_height_help_button: ButtonContainer,
     pub(super) jump_height_color: ExtColorPickerState,
     pub(super) jump_height_size: ExtSliderState,
     pub(super) jump_height_alpha: ExtSliderState,
@@ -89,6 +93,10 @@ pub struct ExtentedUiState {
     pub(super) fast_input_others_id: UiId,
     pub(super) sub_tick_aiming_id: UiId,
     pub(super) fast_input_repredict_hook_id: UiId,
+    pub(super) gores_mode_id: UiId,
+    pub(super) gores_return_delay_ms: ExtSliderState,
+    pub(super) gores_buffer_id: UiId,
+    pub(super) gores_hud_hammer_id: UiId,
     pub(super) prediction_margin: ExtSliderState,
     pub(super) remove_anti_id: UiId,
     pub(super) remove_anti_ticks: ExtSliderState,
@@ -114,6 +122,7 @@ impl Default for ExtentedUiState {
             hammer_drop_down: ExtDropDownState::default(),
             white_feet_id: UiId::new_unique(),
             jump_height_id: UiId::new_unique(),
+            jump_height_help_button: ButtonContainer::new(),
             jump_height_color: ExtColorPickerState::default(),
             jump_height_size: ExtSliderState::default(),
             jump_height_alpha: ExtSliderState::default(),
@@ -131,6 +140,10 @@ impl Default for ExtentedUiState {
             fast_input_others_id: UiId::new_unique(),
             sub_tick_aiming_id: UiId::new_unique(),
             fast_input_repredict_hook_id: UiId::new_unique(),
+            gores_mode_id: UiId::new_unique(),
+            gores_return_delay_ms: ExtSliderState::default(),
+            gores_buffer_id: UiId::new_unique(),
+            gores_hud_hammer_id: UiId::new_unique(),
             prediction_margin: ExtSliderState::default(),
             remove_anti_id: UiId::new_unique(),
             remove_anti_ticks: ExtSliderState::default(),

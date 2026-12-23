@@ -1,4 +1,12 @@
 translations:
+  "Gores mode": "Gores-modus"
+  "Return delay": "Returforsinkelse"
+  "Show hammer in HUD": "Vis hammer i HUD"
+  "Buffer next hit": "Lagre neste slag"
+  "Jump height": ""
+  "Enable": ""
+  "OK": ""
+  "This feature may be prohibited by the rules of some servers or communities. Only use it if you are sure it is allowed.": ""
   "Stop at ceiling": ""
   "Hide without double jump": ""
   "QoL": ""

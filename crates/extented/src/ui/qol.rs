@@ -2,7 +2,9 @@
 
 use renet_ui::{ScrollRegion, UiCtx, UiRect};
 
-use super::widgets::{COLUMN_GAP, ROW_HEIGHT, begin_section_box, ext_checkbox, next_row};
+use super::widgets::{
+    COLUMN_GAP, ROW_HEIGHT, SectionBoxOptions, begin_section_box, ext_checkbox, next_row,
+};
 use super::{ExtentedUiHost, ExtentedUiState};
 use crate::commands::{CMD_HIDE_JOIN_MOTD, CMD_SCOREBOARD_ALWAYS_CURSOR};
 use crate::config::ExtentedConfig;
@@ -13,7 +15,7 @@ pub(super) fn render_qol_tab(
     content: UiRect,
     state: &mut ExtentedUiState,
     cfg: &mut ExtentedConfig,
-    host: &dyn ExtentedUiHost,
+    host: &mut dyn ExtentedUiHost,
 ) -> bool {
     let col_width = ((content.w - COLUMN_GAP) / 2.0).max(160.0);
     let (mut left, _right) = content.v_split_left(col_width);
@@ -27,9 +29,17 @@ fn render_misc_box(
     col: &mut UiRect,
     state: &mut ExtentedUiState,
     cfg: &mut ExtentedConfig,
-    host: &dyn ExtentedUiHost,
+    host: &mut dyn ExtentedUiHost,
 ) -> bool {
-    let (mut box_area, clipped) = begin_section_box(ui, scroll, col, &host.localize("Misc"), 2);
+    let (mut box_area, clipped) = begin_section_box(
+        ui,
+        scroll,
+        col,
+        &host.localize("Misc"),
+        2,
+        SectionBoxOptions::default(),
+        host,
+    );
     if clipped {
         return false;
     }

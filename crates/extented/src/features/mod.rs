@@ -5,6 +5,8 @@ pub mod antiping_smoothing;
 pub mod emote_wheel;
 pub mod fast_input;
 pub mod fonts;
+pub mod gores;
+mod gores_prediction;
 pub mod hammer;
 pub mod jump_height;
 

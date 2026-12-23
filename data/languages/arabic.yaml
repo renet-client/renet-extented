@@ -1,4 +1,12 @@
 translations:
+  "Gores mode": "وضع Gores"
+  "Return delay": "تأخير العودة"
+  "Show hammer in HUD": "إظهار المطرقة في HUD"
+  "Buffer next hit": "تخزين الضربة التالية مؤقتًا"
+  "Jump height": ""
+  "Enable": ""
+  "OK": ""
+  "This feature may be prohibited by the rules of some servers or communities. Only use it if you are sure it is allowed.": ""
   "Stop at ceiling": ""
   "Hide without double jump": ""
   "QoL": ""

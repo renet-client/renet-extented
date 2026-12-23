@@ -3,7 +3,8 @@
 use renet_ui::{SCROLLBAR_OPTION_NOCLAMPVALUE, ScrollRegion, UiCtx, UiRect};
 
 use super::widgets::{
-    COLUMN_GAP, ROW_HEIGHT, begin_section_box, ext_checkbox, ext_slider, next_row,
+    COLUMN_GAP, ROW_HEIGHT, SectionBoxOptions, begin_section_box, ext_checkbox, ext_slider,
+    next_row,
 };
 use super::{ExtentedUiHost, ExtentedUiState};
 use crate::commands::{
@@ -40,6 +41,7 @@ pub(super) fn render_network_input_tab(
 
     let mut changed = false;
     changed |= render_input_box(ui, scroll, &mut left, state, cfg, host);
+    changed |= super::gores::render_gores_box(ui, scroll, &mut left, state, cfg, host);
     changed |= render_antiping_smoothing_box(ui, scroll, &mut left, state, cfg, host);
     changed |= render_anti_latency_box(ui, scroll, &mut right, state, cfg, host);
     changed
@@ -53,7 +55,15 @@ fn render_input_box(
     cfg: &mut ExtentedConfig,
     host: &mut dyn ExtentedUiHost,
 ) -> bool {
-    let (mut box_area, clipped) = begin_section_box(ui, scroll, col, &host.localize("Input"), 5);
+    let (mut box_area, clipped) = begin_section_box(
+        ui,
+        scroll,
+        col,
+        &host.localize("Input"),
+        5,
+        SectionBoxOptions::default(),
+        host,
+    );
     if clipped {
         return false;
     }
@@ -150,8 +160,15 @@ fn render_anti_latency_box(
     cfg: &mut ExtentedConfig,
     host: &mut dyn ExtentedUiHost,
 ) -> bool {
-    let (mut box_area, clipped) =
-        begin_section_box(ui, scroll, col, &host.localize("Anti Latency Tools"), 7);
+    let (mut box_area, clipped) = begin_section_box(
+        ui,
+        scroll,
+        col,
+        &host.localize("Anti Latency Tools"),
+        7,
+        SectionBoxOptions::default(),
+        host,
+    );
     if clipped {
         return false;
     }
@@ -292,8 +309,15 @@ fn render_antiping_smoothing_box(
     cfg: &mut ExtentedConfig,
     host: &mut dyn ExtentedUiHost,
 ) -> bool {
-    let (mut box_area, clipped) =
-        begin_section_box(ui, scroll, col, &host.localize("Anti Ping Smoothing"), 4);
+    let (mut box_area, clipped) = begin_section_box(
+        ui,
+        scroll,
+        col,
+        &host.localize("Anti Ping Smoothing"),
+        4,
+        SectionBoxOptions::default(),
+        host,
+    );
     if clipped {
         return false;
     }

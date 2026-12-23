@@ -1,4 +1,12 @@
 translations:
+  "Gores mode": "Gores režim"
+  "Return delay": "Kašnjenje povratka"
+  "Show hammer in HUD": "Prikaži čekić u HUD-u"
+  "Buffer next hit": "Sačuvaj sledeći udarac"
+  "Jump height": ""
+  "Enable": ""
+  "OK": ""
+  "This feature may be prohibited by the rules of some servers or communities. Only use it if you are sure it is allowed.": ""
   "Stop at ceiling": ""
   "Hide without double jump": ""
   "QoL": ""

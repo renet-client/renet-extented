@@ -631,6 +631,7 @@ pub fn predict_world(client: &Client, gs: &mut GameState) -> Option<Vec<Predicti
                 }
             }
             gs.regular_predicted_world.copy_world_clean(&gs.predicted_world);
+            gs.regular_predicted_world.local_client_id = local_cid;
         }
 
         if tick == pred_game_tick {

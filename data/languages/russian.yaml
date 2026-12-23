@@ -1,4 +1,12 @@
 translations:
+  "Gores mode": "Режим Gores"
+  "Return delay": "Задержка возврата"
+  "Show hammer in HUD": "Отображать молот в HUD"
+  "Buffer next hit": "Буфер следующего удара"
+  "Jump height": "Высота прыжка"
+  "Enable": "Включить"
+  "OK": "Спасибо, хорошо"
+  "This feature may be prohibited by the rules of some servers or communities. Only use it if you are sure it is allowed.": "Эта функция может быть запрещена правилами некоторых серверов или сообществ. Используйте её только в том случае, если уверены, что это разрешено."
   "Stop at ceiling": "Останавливать на потолке"
   "Hide without double jump": "Скрывать без двойного прыжка"
   "QoL": "Удобства"

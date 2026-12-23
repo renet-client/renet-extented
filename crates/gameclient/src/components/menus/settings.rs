@@ -1534,6 +1534,17 @@ Based on DDRace by the DDRace developers,";
                     != 0
             }
 
+            fn show_message(
+                &mut self,
+                ui: &mut UiCtx<'_>,
+                title: &str,
+                message: &str,
+                button: &str,
+            ) {
+                self.menus
+                    .popup_message_ex(ui.ui, title, message, button, POPUP_NONE);
+            }
+
             fn on_font_changed(&mut self, ui: &mut UiCtx<'_>, font_name: &str) {
                 ui.text.set_custom_face(ui.gfx, font_name);
                 self.font_changed = true;

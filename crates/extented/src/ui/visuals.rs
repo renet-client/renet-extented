@@ -4,19 +4,16 @@ use renet_graphics::Corners;
 use renet_ui::{BUTTONFLAG_LEFT, ScrollRegion, UiCtx, UiRect, font_icon};
 
 use super::widgets::{
-    COLUMN_GAP, ROW_HEIGHT, begin_section_box, ext_checkbox, ext_color_picker, ext_dropdown,
+    COLUMN_GAP, ROW_HEIGHT, SectionBoxOptions, begin_section_box, ext_checkbox, ext_dropdown,
     ext_slider, next_row,
 };
 use super::{ExtentedUiHost, ExtentedUiState};
 use crate::commands::{
     CMD_CUSTOM_FONT, CMD_EMOTE_WHEEL_ANIM_MODE, CMD_EMOTE_WHEEL_ANIM_MS,
-    CMD_EMOTE_WHEEL_HOVER_SCALE, CMD_FONT_SIZE, CMD_HAMMER_MODE, CMD_JUMP_HEIGHT,
-    CMD_JUMP_HEIGHT_ALPHA, CMD_JUMP_HEIGHT_CEILING_STOP, CMD_JUMP_HEIGHT_COLOR,
-    CMD_JUMP_HEIGHT_HIDE_NO_JUMP, CMD_JUMP_HEIGHT_SIZE, CMD_NAMEPLATE_COUNTRY,
+    CMD_EMOTE_WHEEL_HOVER_SCALE, CMD_FONT_SIZE, CMD_HAMMER_MODE, CMD_NAMEPLATE_COUNTRY,
     CMD_NAMEPLATE_PING_CIRCLE, CMD_WHITE_FEET,
 };
 use crate::config::ExtentedConfig;
-use crate::features::DEFAULT_JUMP_HEIGHT_RGBA;
 
 pub(super) fn render_visuals_tab(
     ui: &mut UiCtx<'_>,
@@ -33,6 +30,7 @@ pub(super) fn render_visuals_tab(
     let mut changed = false;
     changed |= render_font_box(ui, scroll, &mut left, state, cfg, host);
     changed |= render_tee_hammer_box(ui, scroll, &mut left, state, cfg, host);
+    changed |= super::jump_height::render_jump_height_box(ui, scroll, &mut left, state, cfg, host);
     changed |= render_nameplates_box(ui, scroll, &mut right, state, cfg, host);
     changed |= render_emote_wheel_box(ui, scroll, &mut right, state, cfg, host);
     changed
@@ -46,7 +44,15 @@ fn render_font_box(
     cfg: &mut ExtentedConfig,
     host: &mut dyn ExtentedUiHost,
 ) -> bool {
-    let (mut box_area, clipped) = begin_section_box(ui, scroll, col, &host.localize("Font"), 2);
+    let (mut box_area, clipped) = begin_section_box(
+        ui,
+        scroll,
+        col,
+        &host.localize("Font"),
+        2,
+        SectionBoxOptions::default(),
+        host,
+    );
     if clipped {
         return false;
     }
@@ -126,9 +132,15 @@ fn render_tee_hammer_box(
     cfg: &mut ExtentedConfig,
     host: &mut dyn ExtentedUiHost,
 ) -> bool {
-    let num_rows = if cfg.jump_height != 0 { 8 } else { 3 };
-    let (mut box_area, clipped) =
-        begin_section_box(ui, scroll, col, &host.localize("Tee & Hammer"), num_rows);
+    let (mut box_area, clipped) = begin_section_box(
+        ui,
+        scroll,
+        col,
+        &host.localize("Tee & Hammer"),
+        2,
+        SectionBoxOptions::default(),
+        host,
+    );
     if clipped {
         return false;
     }
@@ -171,101 +183,6 @@ fn render_tee_hammer_box(
         changed = true;
     }
 
-    let jump_row = next_row(&mut box_area);
-    if ext_checkbox(
-        ui,
-        host,
-        state.jump_height_id,
-        &host.localize("Show jump height"),
-        &mut cfg.jump_height,
-        &jump_row,
-        ROW_HEIGHT,
-        &CMD_JUMP_HEIGHT,
-    ) {
-        changed = true;
-    }
-
-    if cfg.jump_height != 0 {
-        let color_row = next_row(&mut box_area);
-        let color_lbl = host.localize("Color");
-        if ext_color_picker(
-            ui,
-            host,
-            &state.jump_height_color,
-            &color_row,
-            &color_lbl,
-            &mut cfg.jump_height_color,
-            DEFAULT_JUMP_HEIGHT_RGBA,
-            &CMD_JUMP_HEIGHT_COLOR,
-        ) {
-            changed = true;
-        }
-
-        let size_row = next_row(&mut box_area);
-        if ext_slider(
-            ui,
-            host,
-            &state.jump_height_size,
-            &mut cfg.jump_height_size,
-            &size_row,
-            &host.localize("Thickness"),
-            0,
-            20,
-            0,
-            "",
-            &CMD_JUMP_HEIGHT_SIZE,
-        ) {
-            cfg.jump_height_size = cfg.jump_height_size.clamp(0, 20);
-            changed = true;
-        }
-
-        let alpha_row = next_row(&mut box_area);
-        if ext_slider(
-            ui,
-            host,
-            &state.jump_height_alpha,
-            &mut cfg.jump_height_alpha,
-            &alpha_row,
-            &host.localize("Alpha"),
-            0,
-            100,
-            0,
-            "%",
-            &CMD_JUMP_HEIGHT_ALPHA,
-        ) {
-            cfg.jump_height_alpha = cfg.jump_height_alpha.clamp(0, 100);
-            changed = true;
-        }
-
-        let ceil_row = next_row(&mut box_area);
-        if ext_checkbox(
-            ui,
-            host,
-            state.jump_height_ceiling_stop_id,
-            &host.localize("Stop at ceiling"),
-            &mut cfg.jump_height_ceiling_stop,
-            &ceil_row,
-            ROW_HEIGHT,
-            &CMD_JUMP_HEIGHT_CEILING_STOP,
-        ) {
-            changed = true;
-        }
-
-        let hide_no_jump_row = next_row(&mut box_area);
-        if ext_checkbox(
-            ui,
-            host,
-            state.jump_height_hide_no_jump_id,
-            &host.localize("Hide without double jump"),
-            &mut cfg.jump_height_hide_no_jump,
-            &hide_no_jump_row,
-            ROW_HEIGHT,
-            &CMD_JUMP_HEIGHT_HIDE_NO_JUMP,
-        ) {
-            changed = true;
-        }
-    }
-
     changed
 }
 
@@ -275,10 +192,17 @@ fn render_nameplates_box(
     col: &mut UiRect,
     state: &mut ExtentedUiState,
     cfg: &mut ExtentedConfig,
-    host: &dyn ExtentedUiHost,
+    host: &mut dyn ExtentedUiHost,
 ) -> bool {
-    let (mut box_area, clipped) =
-        begin_section_box(ui, scroll, col, &host.localize("Nameplates"), 2);
+    let (mut box_area, clipped) = begin_section_box(
+        ui,
+        scroll,
+        col,
+        &host.localize("Nameplates"),
+        2,
+        SectionBoxOptions::default(),
+        host,
+    );
     if clipped {
         return false;
     }
@@ -320,10 +244,17 @@ fn render_emote_wheel_box(
     col: &mut UiRect,
     state: &mut ExtentedUiState,
     cfg: &mut ExtentedConfig,
-    host: &dyn ExtentedUiHost,
+    host: &mut dyn ExtentedUiHost,
 ) -> bool {
-    let (mut box_area, clipped) =
-        begin_section_box(ui, scroll, col, &host.localize("Emote wheel"), 3);
+    let (mut box_area, clipped) = begin_section_box(
+        ui,
+        scroll,
+        col,
+        &host.localize("Emote wheel"),
+        3,
+        SectionBoxOptions::default(),
+        host,
+    );
     if clipped {
         return false;
     }

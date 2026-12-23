@@ -1,4 +1,12 @@
 translations:
+  "Gores mode": "Modalità Gores"
+  "Return delay": "Ritardo di ritorno"
+  "Show hammer in HUD": "Mostra il martello nell'HUD"
+  "Buffer next hit": "Memorizza il prossimo colpo"
+  "Jump height": ""
+  "Enable": ""
+  "OK": ""
+  "This feature may be prohibited by the rules of some servers or communities. Only use it if you are sure it is allowed.": ""
   "Stop at ceiling": ""
   "Hide without double jump": ""
   "QoL": ""

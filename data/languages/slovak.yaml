@@ -1,4 +1,12 @@
 translations:
+  "Gores mode": "Režim Gores"
+  "Return delay": "Oneskorenie návratu"
+  "Show hammer in HUD": "Zobraziť kladivo v HUD"
+  "Buffer next hit": "Uložiť ďalší úder do vyrovnávacej pamäte"
+  "Jump height": ""
+  "Enable": ""
+  "OK": ""
+  "This feature may be prohibited by the rules of some servers or communities. Only use it if you are sure it is allowed.": ""
   "Stop at ceiling": ""
   "Hide without double jump": ""
   "QoL": ""

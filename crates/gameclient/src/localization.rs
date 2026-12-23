@@ -347,6 +347,147 @@ pub fn localize_ctx(s: &str, context: &str) -> String {
 mod tests {
     use super::*;
 
+    const JUMP_HEIGHT_TRANSLATIONS: [(&str, &str); 4] = [
+        ("Jump height", "Высота прыжка"),
+        ("Enable", "Включить"),
+        ("OK", "Спасибо, хорошо"),
+        (
+            "This feature may be prohibited by the rules of some servers or communities. Only use it if you are sure it is allowed.",
+            "Эта функция может быть запрещена правилами некоторых серверов или сообществ. Используйте её только в том случае, если уверены, что это разрешено.",
+        ),
+    ];
+
+    const GORES_TRANSLATIONS: [(&str, &str); 4] = [
+        ("Gores mode", "Режим Gores"),
+        ("Return delay", "Задержка возврата"),
+        ("Show hammer in HUD", "Отображать молот в HUD"),
+        ("Buffer next hit", "Буфер следующего удара"),
+    ];
+
+    fn embedded_yaml(filename: &str) -> YamlValue {
+        let bytes = languages_embed::lookup_language(filename)
+            .unwrap_or_else(|| panic!("missing embedded {filename}"));
+        let text = std::str::from_utf8(bytes)
+            .unwrap_or_else(|error| panic!("invalid UTF-8 in {filename}: {error}"));
+        yaml::parse(text).unwrap_or_else(|error| panic!("invalid YAML in {filename}: {error}"))
+    }
+
+    #[test]
+    fn jump_height_keys_exist_once_in_every_embedded_locale() {
+        let index = embedded_yaml("languages/index.yaml");
+        let languages = index
+            .get("languages")
+            .and_then(YamlValue::as_seq)
+            .expect("language index entries");
+        assert_eq!(languages.len(), 38);
+
+        for i in languages {
+            let id = i.get("id").and_then(YamlValue::as_str).expect("locale id");
+            let filename = format!("languages/{id}.yaml");
+            let doc = embedded_yaml(&filename);
+            let translations = doc
+                .get("translations")
+                .and_then(YamlValue::as_map)
+                .expect("translation map");
+            for (key, _) in JUMP_HEIGHT_TRANSLATIONS {
+                let count = translations
+                    .iter()
+                    .filter(|(origin, _)| origin == key)
+                    .count();
+                assert_eq!(count, 1, "expected exactly one {key:?} in {filename}");
+            }
+        }
+    }
+
+    #[test]
+    fn jump_height_russian_translations_match_exactly() {
+        let doc = embedded_yaml("languages/russian.yaml");
+        let translations = doc.get("translations").expect("translation map");
+        for (key, expected) in JUMP_HEIGHT_TRANSLATIONS {
+            assert_eq!(
+                translations.get(key).and_then(YamlValue::as_str),
+                Some(expected),
+                "unexpected Russian translation for {key:?}"
+            );
+        }
+        assert_eq!(
+            translations.get("Ok").and_then(YamlValue::as_str),
+            Some("Ок")
+        );
+    }
+
+    #[test]
+    fn jump_height_empty_translations_fall_back_to_english() {
+        let mut db = LocalizationDatabase::default();
+        for (key, _) in JUMP_HEIGHT_TRANSLATIONS {
+            db.add_string(key, "", "");
+        }
+        db.strings.sort_by_key(|s| (s.hash, s.context_hash));
+
+        for (key, _) in JUMP_HEIGHT_TRANSLATIONS {
+            assert_eq!(
+                db.find_string(quickhash(key.as_bytes()), quickhash(b"")),
+                Some(key)
+            );
+        }
+    }
+
+    #[test]
+    fn gores_keys_exist_once_in_every_embedded_locale() {
+        let index = embedded_yaml("languages/index.yaml");
+        let languages = index
+            .get("languages")
+            .and_then(YamlValue::as_seq)
+            .expect("language index entries");
+        assert_eq!(languages.len(), 38);
+
+        for i in languages {
+            let id = i.get("id").and_then(YamlValue::as_str).expect("locale id");
+            let filename = format!("languages/{id}.yaml");
+            let doc = embedded_yaml(&filename);
+            let translations = doc
+                .get("translations")
+                .and_then(YamlValue::as_map)
+                .expect("translation map");
+            for (key, _) in GORES_TRANSLATIONS {
+                let count = translations
+                    .iter()
+                    .filter(|(origin, _)| origin == key)
+                    .count();
+                assert_eq!(count, 1, "expected exactly one {key:?} in {filename}");
+            }
+        }
+    }
+
+    #[test]
+    fn gores_russian_translations_match_exactly() {
+        let doc = embedded_yaml("languages/russian.yaml");
+        let translations = doc.get("translations").expect("translation map");
+        for (key, expected) in GORES_TRANSLATIONS {
+            assert_eq!(
+                translations.get(key).and_then(YamlValue::as_str),
+                Some(expected),
+                "unexpected Russian translation for {key:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn gores_empty_translations_fall_back_to_english() {
+        let mut db = LocalizationDatabase::default();
+        for (key, _) in GORES_TRANSLATIONS {
+            db.add_string(key, "", "");
+        }
+        db.strings.sort_by_key(|s| (s.hash, s.context_hash));
+
+        for (key, _) in GORES_TRANSLATIONS {
+            assert_eq!(
+                db.find_string(quickhash(key.as_bytes()), quickhash(b"")),
+                Some(key)
+            );
+        }
+    }
+
     #[test]
     fn all_embedded_yaml_languages_load_cleanly() {
         let storage = Storage::create_local().expect("local storage");

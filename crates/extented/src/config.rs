@@ -25,6 +25,10 @@ pub struct ExtentedConfig {
     pub fast_input_amount: i32,
     pub fast_input_others: i32,
     pub fast_input_repredict_hook: i32,
+    pub gores_mode: i32,
+    pub gores_return_delay_ms: i32,
+    pub gores_buffer: i32,
+    pub gores_hud_hammer: i32,
     pub remove_anti: i32,
     pub remove_anti_ticks: i32,
     pub remove_anti_delay_ticks: i32,
@@ -61,6 +65,10 @@ impl Default for ExtentedConfig {
             fast_input_amount: 20,
             fast_input_others: 0,
             fast_input_repredict_hook: 0,
+            gores_mode: 0,
+            gores_return_delay_ms: 0,
+            gores_buffer: 1,
+            gores_hud_hammer: 1,
             remove_anti: 0,
             remove_anti_ticks: 5,
             remove_anti_delay_ticks: 25,
@@ -163,6 +171,10 @@ impl ExtentedConfig {
             "re_fast_input_amount" => self.fast_input_amount = val.clamp(1, 100),
             "re_fast_input_others" => self.fast_input_others = i32::from(val != 0),
             "re_fast_input_repredict_hook" => self.fast_input_repredict_hook = i32::from(val != 0),
+            "re_gores_mode" => self.gores_mode = i32::from(val != 0),
+            "re_gores_return_delay_ms" => self.gores_return_delay_ms = val.clamp(0, 500),
+            "re_gores_buffer" => self.gores_buffer = i32::from(val != 0),
+            "re_gores_hud_hammer" => self.gores_hud_hammer = i32::from(val != 0),
             "re_remove_anti" => self.remove_anti = i32::from(val != 0),
             "re_remove_anti_ticks" => self.remove_anti_ticks = val.clamp(0, 20),
             "re_remove_anti_delay_ticks" => self.remove_anti_delay_ticks = val.clamp(5, 150),
@@ -211,6 +223,10 @@ impl ExtentedConfig {
             "re_fast_input_amount" => self.fast_input_amount,
             "re_fast_input_others" => self.fast_input_others,
             "re_fast_input_repredict_hook" => self.fast_input_repredict_hook,
+            "re_gores_mode" => self.gores_mode,
+            "re_gores_return_delay_ms" => self.gores_return_delay_ms,
+            "re_gores_buffer" => self.gores_buffer,
+            "re_gores_hud_hammer" => self.gores_hud_hammer,
             "re_remove_anti" => self.remove_anti,
             "re_remove_anti_ticks" => self.remove_anti_ticks,
             "re_remove_anti_delay_ticks" => self.remove_anti_delay_ticks,
@@ -249,6 +265,10 @@ re_fast_input {}\n\
 re_fast_input_amount {}\n\
 re_fast_input_others {}\n\
 re_fast_input_repredict_hook {}\n\
+re_gores_mode {}\n\
+re_gores_return_delay_ms {}\n\
+re_gores_buffer {}\n\
+re_gores_hud_hammer {}\n\
 re_remove_anti {}\n\
 re_remove_anti_ticks {}\n\
 re_remove_anti_delay_ticks {}\n\
@@ -280,6 +300,10 @@ re_jump_height_hide_no_jump {}\n",
             self.fast_input_amount.clamp(1, 100),
             i32::from(self.fast_input_others != 0),
             i32::from(self.fast_input_repredict_hook != 0),
+            i32::from(self.gores_mode != 0),
+            self.gores_return_delay_ms.clamp(0, 500),
+            i32::from(self.gores_buffer != 0),
+            i32::from(self.gores_hud_hammer != 0),
             i32::from(self.remove_anti != 0),
             self.remove_anti_ticks.clamp(0, 20),
             self.remove_anti_delay_ticks.clamp(5, 150),
@@ -341,6 +365,137 @@ mod tests {
     use super::*;
 
     #[test]
+    fn gores_settings_have_expected_defaults() {
+        let cfg = ExtentedConfig::default();
+        let serialized = cfg.to_cfg_string();
+        for i in [
+            ("re_gores_mode", "0"),
+            ("re_gores_return_delay_ms", "0"),
+            ("re_gores_buffer", "1"),
+            ("re_gores_hud_hammer", "1"),
+        ] {
+            let (name, expected) = i;
+            assert_eq!(cfg.get_value_string(name).as_deref(), Some(expected));
+            let expected_line = format!("{name} {expected}");
+            assert!(serialized.lines().any(|line| line == expected_line));
+        }
+    }
+
+    #[test]
+    fn gores_settings_save_and_load_round_trip() {
+        let mut cfg = ExtentedConfig::default();
+        for i in [
+            ("re_gores_mode", "1"),
+            ("re_gores_return_delay_ms", "237"),
+            ("re_gores_buffer", "0"),
+            ("re_gores_hud_hammer", "0"),
+        ] {
+            let (name, value) = i;
+            cfg.apply_key_value(name, value)
+                .expect("valid gores setting");
+            assert_eq!(cfg.get_value_string(name).as_deref(), Some(value));
+        }
+        let serialized = cfg.to_cfg_string();
+        let mut parsed = ExtentedConfig::default();
+        parsed.parse_str(&serialized);
+        assert_eq!(parsed, cfg);
+
+        let directory = std::env::temp_dir().join(format!(
+            "renet-extented-gores-config-{}",
+            std::process::id()
+        ));
+        std::fs::create_dir(&directory).expect("create config test directory");
+        let mut storage = Storage::default();
+        assert!(storage.add_path(directory.to_str().expect("utf8 test path")));
+        assert_eq!(ExtentedConfig::load(&storage), ExtentedConfig::default());
+        assert!(cfg.save(&storage));
+        assert_eq!(ExtentedConfig::load(&storage), cfg);
+        assert_eq!(
+            std::fs::read_to_string(directory.join(EXTENTED_CONFIG_FILE))
+                .expect("read saved config"),
+            serialized,
+        );
+        std::fs::remove_file(directory.join(EXTENTED_CONFIG_FILE)).expect("remove test config");
+        std::fs::remove_dir(directory).expect("remove config test directory");
+    }
+
+    #[test]
+    fn gores_return_delay_clamps_both_bounds() {
+        let mut cfg = ExtentedConfig::default();
+        for i in [
+            ("-2147483648", "0"),
+            ("-1", "0"),
+            ("0", "0"),
+            ("250", "250"),
+            ("500", "500"),
+            ("501", "500"),
+            ("2147483647", "500"),
+        ] {
+            let (raw, expected) = i;
+            cfg.apply_key_value("re_gores_return_delay_ms", raw)
+                .expect("integer delay");
+            assert_eq!(
+                cfg.get_value_string("re_gores_return_delay_ms").as_deref(),
+                Some(expected),
+            );
+        }
+    }
+
+    #[test]
+    fn gores_boolean_settings_normalize_integers() {
+        let mut cfg = ExtentedConfig::default();
+        for i in ["re_gores_mode", "re_gores_buffer", "re_gores_hud_hammer"] {
+            let name = i;
+            for i in [("0", "0"), ("1", "1"), ("-1", "1"), ("2", "1")] {
+                let (raw, expected) = i;
+                cfg.apply_key_value(name, raw).expect("integer boolean");
+                assert_eq!(cfg.get_value_string(name).as_deref(), Some(expected));
+            }
+        }
+    }
+
+    #[test]
+    fn gores_settings_reject_invalid_input_without_mutation() {
+        let mut cfg = ExtentedConfig::default();
+        for i in [
+            "re_gores_mode",
+            "re_gores_return_delay_ms",
+            "re_gores_buffer",
+            "re_gores_hud_hammer",
+        ] {
+            let name = i;
+            cfg.apply_key_value(name, "1").expect("valid gores setting");
+            let before = cfg.clone();
+            for i in ["", "abc", "1.5", "2147483648", "-2147483649"] {
+                let raw = i;
+                assert!(cfg.apply_key_value(name, raw).is_err());
+                assert_eq!(cfg, before);
+                cfg.parse_str(&format!("{name} {raw}"));
+                assert_eq!(cfg, before);
+            }
+        }
+    }
+
+    #[test]
+    fn jump_height_defaults_disabled_and_round_trips() {
+        assert_eq!(ExtentedConfig::default().jump_height, 0);
+        for i in [0, 1] {
+            let cfg = ExtentedConfig {
+                jump_height: i,
+                jump_height_color: 65407,
+                jump_height_size: 4,
+                jump_height_alpha: 60,
+                jump_height_ceiling_stop: 1,
+                jump_height_hide_no_jump: 0,
+                ..ExtentedConfig::default()
+            };
+            let mut parsed = ExtentedConfig::default();
+            parsed.parse_str(&cfg.to_cfg_string());
+            assert_eq!(parsed, cfg);
+        }
+    }
+
+    #[test]
     fn round_trip_and_clamping() {
         let cfg = ExtentedConfig {
             custom_font: "Inter 24pt SemiBold".to_owned(),
@@ -356,6 +511,10 @@ mod tests {
             fast_input_amount: 32,
             fast_input_others: 1,
             fast_input_repredict_hook: 1,
+            gores_mode: 1,
+            gores_return_delay_ms: 250,
+            gores_buffer: 0,
+            gores_hud_hammer: 0,
             remove_anti: 1,
             remove_anti_ticks: 8,
             remove_anti_delay_ticks: 40,

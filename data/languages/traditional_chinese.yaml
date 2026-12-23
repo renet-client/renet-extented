@@ -1,4 +1,12 @@
 translations:
+  "Gores mode": "Gores 模式"
+  "Return delay": "切回延遲"
+  "Show hammer in HUD": "在 HUD 中顯示錘子"
+  "Buffer next hit": "緩衝下一次錘擊"
+  "Jump height": ""
+  "Enable": ""
+  "OK": ""
+  "This feature may be prohibited by the rules of some servers or communities. Only use it if you are sure it is allowed.": ""
   "Stop at ceiling": ""
   "Hide without double jump": ""
   "QoL": ""

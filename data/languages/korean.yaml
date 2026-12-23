@@ -1,4 +1,12 @@
 translations:
+  "Gores mode": "Gores 모드"
+  "Return delay": "복귀 지연"
+  "Show hammer in HUD": "HUD에 망치 표시"
+  "Buffer next hit": "다음 타격 입력 저장"
+  "Jump height": ""
+  "Enable": ""
+  "OK": ""
+  "This feature may be prohibited by the rules of some servers or communities. Only use it if you are sure it is allowed.": ""
   "Stop at ceiling": ""
   "Hide without double jump": ""
   "QoL": ""

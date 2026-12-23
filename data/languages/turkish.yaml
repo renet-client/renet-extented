@@ -1,4 +1,12 @@
 translations:
+  "Gores mode": "Gores modu"
+  "Return delay": "Geri dönüş gecikmesi"
+  "Show hammer in HUD": "HUD'da çekici göster"
+  "Buffer next hit": "Sonraki vuruşu tamponla"
+  "Jump height": ""
+  "Enable": ""
+  "OK": ""
+  "This feature may be prohibited by the rules of some servers or communities. Only use it if you are sure it is allowed.": ""
   "Stop at ceiling": ""
   "Hide without double jump": ""
   "QoL": ""
