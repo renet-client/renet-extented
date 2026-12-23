@@ -342,6 +342,28 @@ fn handle_predicted_events(
     }
 }
 
+fn handle_regular_predicted_events(
+    regular: &mut GameWorld,
+    predicted: &mut GameWorld,
+    local_cid: i32,
+    race_sounds: bool,
+    cfg: &renet_console::Config,
+    tick: i32,
+    tick_speed: i32,
+    fx: &mut Vec<PredictionFx>,
+) {
+    handle_predicted_events(
+        &mut predicted.predicted_events,
+        race_sounds,
+        cfg,
+        tick,
+        tick_speed,
+        fx,
+    );
+    regular.copy_world_clean(predicted);
+    regular.local_client_id = local_cid;
+}
+
 /// `OnPredict()`.
 pub fn on_predict(ctx: &mut Ctx<'_>) {
     if let Some(controls) = &ctx.comps.controls {
@@ -630,8 +652,6 @@ pub fn predict_world(client: &Client, gs: &mut GameState) -> Option<Vec<Predicti
                     gs.clients[i as usize].improved_antiping.regular_predicted = c.core.clone();
                 }
             }
-            gs.regular_predicted_world.copy_world_clean(&gs.predicted_world);
-            gs.regular_predicted_world.local_client_id = local_cid;
         }
 
         if tick == pred_game_tick {
@@ -699,9 +719,22 @@ pub fn predict_world(client: &Client, gs: &mut GameState) -> Option<Vec<Predicti
             }
         }
 
-        if tick <= final_tick_regular {
+        if tick < final_tick_regular {
             handle_predicted_events(
                 &mut gs.predicted_world.predicted_events,
+                gs.game_info.race_sounds,
+                &cfg,
+                tick,
+                client.game_tick_speed(),
+                &mut fx,
+            );
+        }
+
+        if tick == final_tick_regular {
+            handle_regular_predicted_events(
+                &mut gs.regular_predicted_world,
+                &mut gs.predicted_world,
+                local_cid,
                 gs.game_info.race_sounds,
                 &cfg,
                 tick,
@@ -1932,4 +1965,43 @@ pub fn update_spectator_cursor(ctx: &mut Ctx<'_>) {
     };
     ci.world_target =
         ci.position + (ci.target - target_camera_offset) * zoom + target_camera_offset;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use renet_game::prediction::PredictedEvent;
+
+    #[test]
+    fn regular_world_restore_preserves_handled_predicted_events() {
+        let pos = Vec2::new(128.0, 64.0);
+        let mut predicted = GameWorld::new(1);
+        let mut regular = GameWorld::new(1);
+        let mut restored = GameWorld::new(1);
+        let event = PredictedEvent::new(NETEVENTTYPE_SOUNDWORLD, pos, 0, 42, SOUND_GUN_FIRE);
+        let mut fx = Vec::new();
+
+        predicted.predicted_events.push(event);
+        handle_regular_predicted_events(
+            &mut regular,
+            &mut predicted,
+            0,
+            false,
+            &renet_console::Config::default(),
+            42,
+            50,
+            &mut fx,
+        );
+        restored.copy_world(&mut regular);
+
+        assert_eq!(fx, [PredictionFx::PlayAt(SOUND_GUN_FIRE, pos)]);
+        assert_eq!(restored.predicted_events, predicted.predicted_events);
+        assert!(restored.check_predicted_event_handled(&PredictedEvent::new(
+            NETEVENTTYPE_SOUNDWORLD,
+            pos,
+            -1,
+            42,
+            SOUND_GUN_FIRE,
+        )));
+    }
 }
