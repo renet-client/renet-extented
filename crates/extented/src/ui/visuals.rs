@@ -4,14 +4,15 @@ use renet_graphics::Corners;
 use renet_ui::{BUTTONFLAG_LEFT, ScrollRegion, UiCtx, UiRect, font_icon};
 
 use super::widgets::{
-    COLUMN_GAP, ROW_HEIGHT, SectionBoxOptions, begin_section_box, ext_checkbox, ext_dropdown,
-    ext_slider, next_row,
+    COLUMN_GAP, ROW_HEIGHT, SectionBoxOptions, ToggleSelectorLayout, begin_section_box,
+    ext_checkbox, ext_dropdown, ext_slider, ext_toggle_selector, next_row,
 };
 use super::{ExtentedUiHost, ExtentedUiState};
 use crate::commands::{
     CMD_CUSTOM_FONT, CMD_EMOTE_WHEEL_ANIM_MODE, CMD_EMOTE_WHEEL_ANIM_MS,
-    CMD_EMOTE_WHEEL_HOVER_SCALE, CMD_FONT_SIZE, CMD_HAMMER_MODE, CMD_NAMEPLATE_COUNTRY,
-    CMD_NAMEPLATE_PING_CIRCLE, CMD_WHITE_FEET,
+    CMD_EMOTE_WHEEL_HOVER_ANIM_MS, CMD_EMOTE_WHEEL_HOVER_SCALE, CMD_FONT_SIZE, CMD_HAMMER_MODE,
+    CMD_NAMEPLATE_COUNTRY, CMD_NAMEPLATE_PING_CIRCLE, CMD_NAMEPLATE_PING_POSITION,
+    CMD_NAMEPLATE_PING_STYLE, CMD_WHITE_FEET,
 };
 use crate::config::ExtentedConfig;
 
@@ -30,9 +31,19 @@ pub(super) fn render_visuals_tab(
     let mut changed = false;
     changed |= render_font_box(ui, scroll, &mut left, state, cfg, host);
     changed |= render_tee_hammer_box(ui, scroll, &mut left, state, cfg, host);
+    changed |= super::visuals_extra::render_hammer_hit_box(ui, scroll, &mut left, state, cfg, host);
     changed |= super::jump_height::render_jump_height_box(ui, scroll, &mut left, state, cfg, host);
+    changed |=
+        super::visuals_extra::render_frozen_tees_box(ui, scroll, &mut left, state, cfg, host);
+    changed |= super::visuals_extra::render_rgb_box(ui, scroll, &mut left, state, cfg, host);
+    changed |= super::visuals_extra::render_tee_tail_box(ui, scroll, &mut left, state, cfg, host);
     changed |= render_nameplates_box(ui, scroll, &mut right, state, cfg, host);
     changed |= render_emote_wheel_box(ui, scroll, &mut right, state, cfg, host);
+    changed |= super::visuals_extra::render_outlines_box(ui, scroll, &mut right, state, cfg, host);
+    changed |=
+        super::visuals_extra::render_cursor_draw_box(ui, scroll, &mut right, state, cfg, host);
+    changed |=
+        super::visuals_extra::render_player_indicator_box(ui, scroll, &mut right, state, cfg, host);
     changed
 }
 
@@ -194,12 +205,13 @@ fn render_nameplates_box(
     cfg: &mut ExtentedConfig,
     host: &mut dyn ExtentedUiHost,
 ) -> bool {
+    let ping_enabled = cfg.nameplate_ping_circle != 0;
     let (mut box_area, clipped) = begin_section_box(
         ui,
         scroll,
         col,
         &host.localize("Nameplates"),
-        2,
+        if ping_enabled { 4 } else { 2 },
         SectionBoxOptions::default(),
         host,
     );
@@ -221,6 +233,48 @@ fn render_nameplates_box(
     ) {
         changed = true;
     }
+
+    if ping_enabled {
+        let pos_left = host.localize("Left");
+        let pos_right = host.localize("Right");
+        let pos_row = next_row(&mut box_area);
+        let pos_lbl = host.localize("Position");
+        changed |= ext_toggle_selector(
+            ui,
+            host,
+            &mut state.ping_position_toggle,
+            &pos_row,
+            &pos_lbl,
+            &mut cfg.nameplate_ping_position,
+            [&pos_left, &pos_right],
+            ToggleSelectorLayout::Horizontal,
+            &CMD_NAMEPLATE_PING_POSITION,
+        );
+
+        let style_labels = [
+            host.localize("Circle"),
+            host.localize("Numbers"),
+            host.localize("Signal"),
+        ];
+        let style_refs: Vec<&str> = style_labels.iter().map(String::as_str).collect();
+        let style_row = next_row(&mut box_area);
+        let cur_style = cfg.nameplate_ping_style.clamp(0, 2);
+        let next_style = ext_dropdown(
+            ui,
+            host,
+            &mut state.ping_style_drop_down,
+            &style_row,
+            &host.localize("Style"),
+            cur_style,
+            &style_refs,
+            &CMD_NAMEPLATE_PING_STYLE,
+        );
+        if next_style != cur_style {
+            cfg.nameplate_ping_style = next_style.clamp(0, 2);
+            changed = true;
+        }
+    }
+
     let country_row = next_row(&mut box_area);
     if ext_checkbox(
         ui,
@@ -246,12 +300,13 @@ fn render_emote_wheel_box(
     cfg: &mut ExtentedConfig,
     host: &mut dyn ExtentedUiHost,
 ) -> bool {
+    let hover_enabled = cfg.emote_wheel_hover_scale != 0;
     let (mut box_area, clipped) = begin_section_box(
         ui,
         scroll,
         col,
         &host.localize("Emote wheel"),
-        3,
+        if hover_enabled { 4 } else { 3 },
         SectionBoxOptions::default(),
         host,
     );
@@ -282,24 +337,21 @@ fn render_emote_wheel_box(
         changed = true;
     }
 
-    let anim_labels = [host.localize("Standard"), host.localize("One by one")];
-    let anim_refs: Vec<&str> = anim_labels.iter().map(String::as_str).collect();
+    let anim_std = host.localize("Standard");
+    let anim_seq = host.localize("One by one");
     let anim_row = next_row(&mut box_area);
-    let cur_anim = cfg.emote_wheel_anim_mode.clamp(0, 1);
-    let next_anim = ext_dropdown(
+    let anim_lbl = host.localize("Animation");
+    changed |= ext_toggle_selector(
         ui,
         host,
-        &mut state.emote_wheel_anim_mode_drop_down,
+        &mut state.emote_wheel_anim_mode_toggle,
         &anim_row,
-        &host.localize("Animation"),
-        cur_anim,
-        &anim_refs,
+        &anim_lbl,
+        &mut cfg.emote_wheel_anim_mode,
+        [&anim_std, &anim_seq],
+        ToggleSelectorLayout::Horizontal,
         &CMD_EMOTE_WHEEL_ANIM_MODE,
     );
-    if next_anim != cur_anim {
-        cfg.emote_wheel_anim_mode = next_anim.clamp(0, 1);
-        changed = true;
-    }
 
     let hover_row = next_row(&mut box_area);
     if ext_checkbox(
@@ -313,6 +365,30 @@ fn render_emote_wheel_box(
         &CMD_EMOTE_WHEEL_HOVER_SCALE,
     ) {
         changed = true;
+    }
+
+    if hover_enabled {
+        let hover_speed_row = next_row(&mut box_area);
+        let hover_suffix = if cfg.emote_wheel_hover_anim_ms > 0 {
+            " ms"
+        } else {
+            " ms (off)"
+        };
+        if ext_slider(
+            ui,
+            host,
+            &state.emote_wheel_hover_anim,
+            &mut cfg.emote_wheel_hover_anim_ms,
+            &hover_speed_row,
+            &host.localize("Hover animation speed"),
+            0,
+            1000,
+            0,
+            hover_suffix,
+            &CMD_EMOTE_WHEEL_HOVER_ANIM_MS,
+        ) {
+            changed = true;
+        }
     }
 
     changed

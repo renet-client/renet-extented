@@ -19,7 +19,7 @@ use renet_protocol::game::{
     EMOTE_BLINK, NUM_EMOTICONS, NUM_WEAPONS, NetObjCharacter, PLAYERFLAG_AIM, PLAYERFLAG_CHATTING,
     SPEC_FREEVIEW, WEAPON_GRENADE, WEAPON_GUN, WEAPON_HAMMER, WEAPON_NINJA, WEAPON_SHOTGUN,
 };
-use renet_protocol::game7::SKINPART_HANDS;
+use renet_protocol::game7::{SKINPART_BODY, SKINPART_HANDS};
 use renet_render::render_tools::{
     AnimState, RenderTools, SkinDescriptor, TEE_EFFECT_FROZEN, TEE_EFFECT_SPARKLE, TEE_NO_WEAPON,
     TeeRenderInfo,
@@ -786,7 +786,7 @@ impl Players {
         gfx.quads_set_rotation(angle(dir) + PI);
         // render head
         let mut quad_offset = NUM_WEAPONS * 2 + 2;
-        gfx.set_color_rgba(1.0, 1.0, 1.0, alpha);
+        set_rgb_tint_color(ctx, &mut gfx, client_id, ctx.gs.extented.rgb_hook != 0, alpha);
         gfx.render_quad_container_as_sprite(
             self.weapon_emote_quad_container_index,
             quad_offset,
@@ -1031,10 +1031,16 @@ impl Players {
         // draw gun
         if player.weapon >= 0 && render_info.tee_render_flags & TEE_NO_WEAPON == 0 {
             let weapons = DATA.weapons.id;
-            ctx.media
-                .graphics
-                .borrow_mut()
-                .set_color_rgba(1.0, 1.0, 1.0, alpha);
+            {
+                let mut gfx = ctx.media.graphics.borrow_mut();
+                set_rgb_tint_color(
+                    ctx,
+                    &mut gfx,
+                    client_id,
+                    ctx.gs.extented.rgb_weapons != 0,
+                    alpha,
+                );
+            }
 
             // normal weapons
             let current_weapon = player.weapon.clamp(0, NUM_WEAPONS - 1);
@@ -1542,6 +1548,12 @@ impl Component for Players {
         }
         let dummy = ctx.dummy();
         let cfg = ctx.config().clone();
+        let dt = ctx.client.render_frame_time();
+        let rgb_col = ctx.gs.rgb_animator.step(
+            dt,
+            ctx.gs.extented.rgb_mode,
+            ctx.gs.extented.rgb_speed,
+        );
 
         // update render info for ninja
         let is_team_play = is_team_play(ctx.gs);
@@ -1599,6 +1611,15 @@ impl Component for Players {
             if ctx.gs.extented.white_feet != 0 && ri.custom_colored_skin {
                 ri.colorable_render_skin.feet = ninja.original_render_skin.feet;
                 ri.colorable_render_skin.feet_outline = ninja.original_render_skin.feet_outline;
+            }
+            if ctx.gs.extented.rgb_tees != 0
+                && (i as i32 == ctx.gs.local_ids[0]
+                    || i as i32 == ctx.gs.local_ids[1]
+                    || ctx.gs.extented.rgb_others != 0)
+            {
+                ri.custom_colored_skin = true;
+                ri.color_body = rgb_col;
+                ri.color_feet = rgb_col;
             }
             render_infos.push(ri);
         }
@@ -1697,9 +1718,19 @@ impl Component for Players {
         };
 
         for client_id in 0..MAX_CLIENTS as i32 {
-            if client_id == render_last_id || !Self::is_player_info_available(ctx, client_id) {
+            if !Self::is_player_info_available(ctx, client_id) {
+                ctx.gs.tee_tail.clear_client(client_id as usize);
                 continue;
             }
+            if client_id == render_last_id {
+                continue;
+            }
+            render_tee_tail_for_client(
+                ctx,
+                client_id,
+                render_last_id,
+                &render_infos[client_id as usize],
+            );
             let (prev, cur) = {
                 let c = &ctx.gs.clients[client_id as usize];
                 (c.render_prev, c.render_cur)
@@ -1716,6 +1747,12 @@ impl Component for Players {
             );
         }
         if render_last_id != -1 && Self::is_player_info_available(ctx, render_last_id) {
+            render_tee_tail_for_client(
+                ctx,
+                render_last_id,
+                render_last_id,
+                &render_infos[render_last_id as usize],
+            );
             let (prev, cur) = {
                 let c = &ctx.gs.clients[render_last_id as usize];
                 (c.render_prev, c.render_cur)
@@ -1735,6 +1772,86 @@ impl Component for Players {
             );
         }
     }
+}
+
+fn set_rgb_tint_color(
+    ctx: &Ctx<'_>,
+    gfx: &mut Graphics,
+    client_id: i32,
+    enabled: bool,
+    alpha: f32,
+) {
+    let apply = enabled
+        && client_id >= 0
+        && (client_id == ctx.gs.local_ids[0]
+            || client_id == ctx.gs.local_ids[1]
+            || ctx.gs.extented.rgb_others != 0);
+    if apply {
+        let col = ctx.gs.rgb_animator.current();
+        gfx.set_color(ColorRgba::new(col.r, col.g, col.b, alpha));
+    } else {
+        gfx.set_color_rgba(1.0, 1.0, 1.0, alpha);
+    }
+}
+
+fn render_tee_tail_for_client(
+    ctx: &mut Ctx<'_>,
+    client_id: i32,
+    local_render_id: i32,
+    render_info: &TeeRenderInfo,
+) {
+    let ext = ctx.gs.extented.clone();
+    if ext.tee_tail == 0 {
+        return;
+    }
+    let idx = client_id as usize;
+    if ext.tee_tail_others == 0 && client_id != local_render_id {
+        ctx.gs.tee_tail.clear_client(idx);
+        return;
+    }
+    let dummy = ctx.dummy();
+    let other_team = is_other_team(ctx.gs, client_id);
+    let alpha_mul = if other_team {
+        ctx.config().cl_show_others_alpha as f32 / 100.0
+    } else {
+        1.0
+    };
+    let c = &ctx.gs.clients[idx];
+    let ch = &ctx.gs.snap.characters[idx];
+    let tee_color = if render_info.custom_colored_skin {
+        render_info.color_body
+    } else if ctx.client.is_sixup() {
+        let six = &c.render_info.sixup[dummy];
+        if six.use_custom_colors[SKINPART_BODY as usize] {
+            six.colors[SKINPART_BODY as usize]
+        } else {
+            six.blood_color
+        }
+    } else if c.render_info.custom_colored_skin {
+        c.render_info.color_body
+    } else {
+        c.render_info.blood_color
+    };
+    let input = renet_extented::TeeTailInput {
+        client_id: idx,
+        active: !c.paused,
+        predicted: c.is_predicted,
+        game_tick: ctx.client.game_tick(dummy),
+        pred_tick: ctx.client.pred_game_tick(dummy),
+        intra_tick: ctx.client.intra_game_tick(dummy),
+        pred_intra_tick: ctx.client.pred_intra_game_tick(dummy),
+        render_pos: c.render_pos,
+        cur_server_pos: char_pos(&ch.cur),
+        prev_server_pos: char_pos(&ch.prev),
+        pred_ticks: &c.pred_tick,
+        pred_positions: &c.pred_pos,
+        tee_color,
+        alpha_mul,
+    };
+    let mut gfx = ctx.media.graphics.borrow_mut();
+    let mut tracker = std::mem::take(&mut ctx.gs.tee_tail);
+    tracker.render_for_client(&mut gfx, &ext, &input);
+    ctx.gs.tee_tail = tracker;
 }
 
 fn render_jump_height_line(ctx: &mut Ctx<'_>, screen_rect: &ScreenRect, client_id: i32) {

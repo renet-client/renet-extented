@@ -1,19 +1,25 @@
 //! Settings UI for the `Extented` section (`Visuals`, `QoL`, `Network & Input`).
 
 mod gores;
+mod info_panel;
 mod jump_height;
 mod network_input;
 mod qol;
 mod visuals;
+mod visuals_extra;
 mod widgets;
+
+use info_panel::InfoPanelUiState;
+use visuals_extra::VisualsExtraUiState;
 
 use renet_graphics::{ColorRgba, Corners};
 use renet_ui::{ButtonContainer, ScrollRegion, ScrollRegionParams, UiCtx, UiId, UiRect};
 
 use crate::config::ExtentedConfig;
 pub use widgets::{
-    ExtColorPickerState, ExtDropDownState, ExtEditBoxState, ExtSliderState, ROW_HEIGHT,
-    ext_checkbox, ext_color_picker, ext_dropdown, ext_edit_box, ext_slider,
+    ExtColorPickerState, ExtDropDownState, ExtEditBoxState, ExtSliderState,
+    ExtToggleSelectorState, ROW_HEIGHT, ToggleSelectorLayout, ext_checkbox, ext_color_picker,
+    ext_color_picker_alpha, ext_dropdown, ext_edit_box, ext_slider, ext_toggle_selector,
 };
 
 const TAB_VISUALS: usize = 0;
@@ -61,7 +67,9 @@ pub trait ExtentedUiHost {
         label: &str,
         value: &mut u32,
         default_color: ColorRgba,
+        alpha: bool,
     );
+    fn clear_cursor_draw(&mut self);
 }
 
 /// Persistent widget IDs and scroll/dropdown states for the `Extented` tab.
@@ -82,12 +90,17 @@ pub struct ExtentedUiState {
     pub(super) jump_height_ceiling_stop_id: UiId,
     pub(super) jump_height_hide_no_jump_id: UiId,
     pub(super) ping_circle_id: UiId,
+    pub(super) ping_position_toggle: ExtToggleSelectorState,
+    pub(super) ping_style_drop_down: ExtDropDownState,
     pub(super) country_flag_id: UiId,
     pub(super) emote_wheel_anim: ExtSliderState,
-    pub(super) emote_wheel_anim_mode_drop_down: ExtDropDownState,
+    pub(super) emote_wheel_anim_mode_toggle: ExtToggleSelectorState,
     pub(super) emote_wheel_hover_scale_id: UiId,
+    pub(super) emote_wheel_hover_anim: ExtSliderState,
+    visuals_extra: VisualsExtraUiState,
     pub(super) hide_join_motd_id: UiId,
     pub(super) scoreboard_always_cursor_id: UiId,
+    info_panel: InfoPanelUiState,
     pub(super) fast_input_id: UiId,
     pub(super) fast_input_amount: ExtSliderState,
     pub(super) fast_input_others_id: UiId,
@@ -130,12 +143,17 @@ impl Default for ExtentedUiState {
             jump_height_ceiling_stop_id: UiId::new_unique(),
             jump_height_hide_no_jump_id: UiId::new_unique(),
             ping_circle_id: UiId::new_unique(),
+            ping_position_toggle: ExtToggleSelectorState::default(),
+            ping_style_drop_down: ExtDropDownState::default(),
             country_flag_id: UiId::new_unique(),
             emote_wheel_anim: ExtSliderState::default(),
-            emote_wheel_anim_mode_drop_down: ExtDropDownState::default(),
+            emote_wheel_anim_mode_toggle: ExtToggleSelectorState::default(),
             emote_wheel_hover_scale_id: UiId::new_unique(),
+            emote_wheel_hover_anim: ExtSliderState::default(),
+            visuals_extra: VisualsExtraUiState::default(),
             hide_join_motd_id: UiId::new_unique(),
             scoreboard_always_cursor_id: UiId::new_unique(),
+            info_panel: InfoPanelUiState::default(),
             fast_input_id: UiId::new_unique(),
             fast_input_amount: ExtSliderState::default(),
             fast_input_others_id: UiId::new_unique(),

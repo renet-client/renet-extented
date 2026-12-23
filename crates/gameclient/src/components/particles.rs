@@ -429,7 +429,33 @@ impl Component for RenderGroup {
                 p.render_group(cx, group);
             }
         });
+        if group == GROUP_EXPLOSIONS {
+            render_custom_hammer_hits(ctx);
+        }
     }
+}
+
+fn render_custom_hammer_hits(ctx: &mut Ctx<'_>) {
+    let st = ctx.client.state();
+    if (st != ClientState::Online && st != ClientState::DemoPlayback)
+        || ctx.gs.hammer_hit_fx.active_count() == 0
+    {
+        return;
+    }
+    let dt = ctx.client.render_frame_time() * crate::gameclient::get_animation_playback_speed(ctx);
+    let rgb_override = (ctx.gs.extented.hammer_hit_color_mode == renet_extented::HAMMER_HIT_COLOR_ATTACKER
+        && ctx.gs.extented.rgb_weapons != 0)
+        .then(|| ctx.gs.rgb_animator.current());
+    let ext = ctx.gs.extented.clone();
+    let (cam_center, cam_zoom) = {
+        let cam = ctx.comps.camera();
+        (cam.center, cam.zoom)
+    };
+    let mut gfx = ctx.media.graphics.borrow_mut();
+    gfx.map_screen_to_interface(cam_center.x, cam_center.y, cam_zoom);
+    let mut tracker = std::mem::take(&mut ctx.gs.hammer_hit_fx);
+    tracker.step_and_render(&mut gfx, &ext, dt, rgb_override);
+    ctx.gs.hammer_hit_fx = tracker;
 }
 
 /// `GameClient()->m_Particles.Add(Group, &Part, TimePassed)`.
@@ -439,4 +465,39 @@ pub fn add(ctx: &mut Ctx<'_>, group: usize, part: &Particle, time_passed: f32) {
             p.add(cx, group, part, time_passed);
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::headless::NullBackend;
+    use renet_extented::{ExtentedConfig, HammerHitFxTracker};
+    use renet_game::vmath::Vec2;
+    use renet_graphics::{GfxConfig, Graphics};
+
+    #[test]
+    fn custom_hammer_hit_styles_render_without_panicking() {
+        let mut gfx = Graphics::new(GfxConfig::default(), Box::new(NullBackend), None);
+        assert_eq!(gfx.init(), 0);
+        gfx.map_screen_to_size(1280.0, 720.0);
+
+        let cfg = ExtentedConfig {
+            hammer_hit: 1,
+            hammer_hit_size: 120,
+            ..ExtentedConfig::default()
+        };
+        let mut tracker = HammerHitFxTracker::default();
+        for style in 0..=4 {
+            tracker.spawn(
+                Vec2::new(640.0, 360.0),
+                0.4,
+                renet_graphics::ColorRgba::new(1.0, 0.5, 0.2, 1.0),
+                1.0,
+                style,
+            );
+        }
+        for _ in 0..12 {
+            tracker.step_and_render(&mut gfx, &cfg, 0.05, None);
+        }
+        assert_eq!(tracker.active_count(), 0);
+    }
 }

@@ -10,6 +10,7 @@ publish = false
 renet-engine = { path = "../engine" }
 renet-game = { path = "../game" }
 renet-graphics = { path = "../graphics" }
+renet-map = { path = "../map" }
 renet-net = { path = "../net" }
 renet-protocol = { path = "../protocol" }
 renet-text = { path = "../text" }

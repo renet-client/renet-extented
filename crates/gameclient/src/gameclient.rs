@@ -702,6 +702,11 @@ pub fn on_reset(ctx: &mut Ctx<'_>) {
 
     gs.active_recordings = 0;
 
+    gs.outline_grid.clear();
+    gs.tee_tail.reset();
+    gs.cursor_draw.reset();
+    gs.hammer_hit_fx.reset();
+
     for c in &mut gs.clients {
         c.reset_fields();
     }
@@ -1284,6 +1289,7 @@ pub fn on_connected(ctx: &mut Ctx<'_>) {
         });
         ctx.run_pending();
     }
+    ctx.gs.outline_grid = renet_extented::OutlineMapGrid::from_collision(&ctx.gs.collision);
     // Ui()->OnReset(): the UI port resets itself
 
     let cm = ctx.client.config_manager.clone();
@@ -1663,6 +1669,47 @@ fn register_extented_commands(ctx: &mut Ctx<'_>) {
             let on = r.get_integer(0) != 0;
             Some(Box::new(move |ctx: &mut Ctx<'_>| {
                 ctx.gs.jump_height_hold = on;
+            }))
+        },
+    );
+    ctx.register(
+        renet_extented::CMD_BG_DRAW_HOLD_NAME,
+        "",
+        CFGFLAG_CLIENT,
+        "Draw in world background at cursor while held",
+        |_, r| {
+            let on = r.get_integer(0) != 0;
+            Some(Box::new(move |ctx: &mut Ctx<'_>| {
+                let slot = usize::from(ctx.config().cl_dummy != 0);
+                ctx.gs
+                    .cursor_draw
+                    .set_input_mode(slot, renet_extented::CursorDrawMode::Draw, on);
+            }))
+        },
+    );
+    ctx.register(
+        renet_extented::CMD_BG_DRAW_ERASE_NAME,
+        "",
+        CFGFLAG_CLIENT,
+        "Erase cursor drawings near cursor while held",
+        |_, r| {
+            let on = r.get_integer(0) != 0;
+            Some(Box::new(move |ctx: &mut Ctx<'_>| {
+                let slot = usize::from(ctx.config().cl_dummy != 0);
+                ctx.gs
+                    .cursor_draw
+                    .set_input_mode(slot, renet_extented::CursorDrawMode::Erase, on);
+            }))
+        },
+    );
+    ctx.register(
+        renet_extented::CMD_BG_DRAW_CLEAR_NAME,
+        "",
+        CFGFLAG_CLIENT,
+        "Clear all cursor drawings",
+        |_, _| {
+            Some(Box::new(|ctx: &mut Ctx<'_>| {
+                ctx.gs.cursor_draw.reset();
             }))
         },
     );
@@ -2513,6 +2560,17 @@ mod tests {
         client.console.execute_line_stroked(false, "+re_jump_height", CLIENT_ID_UNSPECIFIED, false);
         game.process_pending(&mut client);
         assert!(!game.gs.jump_height_hold);
+
+        client.console.execute_line("re_frozen_tees 1", CLIENT_ID_UNSPECIFIED, false);
+        client.console.execute_line("re_frozen_tees_layout 2", CLIENT_ID_UNSPECIFIED, false);
+        client.console.execute_line_stroked(true, "+re_bg_draw", CLIENT_ID_UNSPECIFIED, false);
+        game.process_pending(&mut client);
+        assert_eq!(game.gs.extented.frozen_tees, 1);
+        assert_eq!(game.gs.extented.frozen_tees_layout, 2);
+        client.console.execute_line_stroked(false, "+re_bg_draw", CLIENT_ID_UNSPECIFIED, false);
+        client.console.execute_line("re_bg_draw_clear", CLIENT_ID_UNSPECIFIED, false);
+        game.process_pending(&mut client);
+        assert_eq!(game.gs.cursor_draw.stroke_count(), 0);
 
         // Verify toggling cursor off while scoreboard is active and always-cursor is enabled.
         client.console.execute_line("bind lalt toggle_scoreboard_cursor", CLIENT_ID_UNSPECIFIED, false);

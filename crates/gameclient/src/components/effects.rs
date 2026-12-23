@@ -9,11 +9,12 @@
 //! expression (`vec2(random_float(..), random_float(..))`), C++ leaves the
 //! evaluation order unspecified; this port evaluates left to right.
 
-use renet_game::vmath::{Vec2, direction, length};
+use renet_extented::HAMMER_HIT_COLOR_VICTIM;
+use renet_game::vmath::{Vec2, direction, distance, length, normalize};
 use renet_graphics::ColorRgba;
 use renet_protocol::data::*;
 use renet_protocol::game::{
-    SOUND_HAMMER_HIT, SOUND_PLAYER_AIRJUMP, SOUND_PLAYER_SKID, SOUND_PLAYER_SPAWN,
+    SOUND_HAMMER_HIT, SOUND_PLAYER_AIRJUMP, SOUND_PLAYER_SKID, SOUND_PLAYER_SPAWN, WEAPON_HAMMER,
 };
 use renet_protocol::game7::SKINPART_BODY;
 use renet_sound::components::CHN_WORLD;
@@ -465,19 +466,154 @@ impl EffectsApi for Effects {
     }
 
     fn hammer_hit(&mut self, ctx: &mut Ctx<'_>, pos: Vec2, alpha: f32, volume: f32) {
-        // add the explosion
-        let mut p = Particle {
-            spr: SPRITE_PART_HIT01,
-            pos,
-            ..Default::default()
-        };
-        p.life_span = 0.3;
-        p.start_size = 120.0;
-        p.end_size = 0.0;
-        p.rot = random_angle();
-        p.color.a = alpha;
-        p.start_alpha = alpha;
-        particles::add(ctx, GROUP_EXPLOSIONS, &p, 0.0);
+        if ctx.gs.extented.hammer_hit != 0 {
+            let style = ctx.gs.extented.hammer_hit_style;
+            let (angle, color) = resolve_hammer_hit_params(ctx, pos);
+            ctx.gs.hammer_hit_fx.spawn(pos, angle, color, alpha, style);
+        } else {
+            // add the explosion
+            let mut p = Particle {
+                spr: SPRITE_PART_HIT01,
+                pos,
+                ..Default::default()
+            };
+            p.life_span = 0.3;
+            p.start_size = 120.0;
+            p.end_size = 0.0;
+            p.rot = random_angle();
+            p.color.a = alpha;
+            p.start_alpha = alpha;
+            particles::add(ctx, GROUP_EXPLOSIONS, &p, 0.0);
+        }
         play_at(ctx, SOUND_HAMMER_HIT, volume, pos);
     }
+}
+
+fn hammer_client_sample(ctx: &Ctx<'_>, client_id: usize, pos: Vec2) -> Option<(Vec2, f32, i32, i32)> {
+    let ch = &ctx.gs.snap.characters[client_id];
+    if !ch.active {
+        return None;
+    }
+    let dummy = ctx.dummy();
+    let c = &ctx.gs.clients[client_id];
+    let snap_p = Vec2::new(ch.cur.character_core.x as f32, ch.cur.character_core.y as f32);
+    if c.is_predicted && distance(c.predicted.pos, pos) < distance(snap_p, pos) {
+        return Some((
+            c.predicted.pos,
+            c.predicted.angle as f32 / 256.0,
+            c.predicted.active_weapon,
+            ctx.client.pred_game_tick(dummy),
+        ));
+    }
+    Some((
+        snap_p,
+        ch.cur.character_core.angle as f32 / 256.0,
+        ch.cur.weapon,
+        ctx.client.game_tick(dummy),
+    ))
+}
+
+fn client_tee_color(ctx: &Ctx<'_>, client_id: usize) -> ColorRgba {
+    let cid = client_id as i32;
+    let is_local = cid == ctx.gs.local_ids[0] || cid == ctx.gs.local_ids[1];
+    if ctx.gs.extented.rgb_tees != 0 && (is_local || ctx.gs.extented.rgb_others != 0) {
+        return ctx.gs.rgb_animator.current();
+    }
+    let ri = &ctx.gs.clients[client_id].render_info;
+    if ctx.client.is_sixup() {
+        let six = &ri.sixup[ctx.dummy()];
+        if six.use_custom_colors[SKINPART_BODY as usize] {
+            return six.colors[SKINPART_BODY as usize];
+        }
+        return six.blood_color;
+    }
+    if ri.custom_colored_skin {
+        return ri.color_body;
+    }
+    ri.blood_color
+}
+
+fn find_hammer_participants(
+    ctx: &Ctx<'_>,
+    pos: Vec2,
+) -> (Option<(usize, Vec2, f32)>, Option<(usize, Vec2)>) {
+    let count = ctx.gs.snap.characters.len();
+    let mut attacker: Option<(usize, Vec2, f32, f32)> = None;
+    for i in 0..count {
+        let Some((p, aim_angle, weapon, tick)) = hammer_client_sample(ctx, i, pos) else {
+            continue;
+        };
+        let dist = distance(p, pos);
+        if dist > 105.0 {
+            continue;
+        }
+        let align = if dist > 1.0 {
+            let to_hit = normalize(pos - p);
+            let aim = direction(aim_angle);
+            aim.x * to_hit.x + aim.y * to_hit.y
+        } else {
+            1.0
+        };
+        let ch = &ctx.gs.snap.characters[i];
+        let mut score = align * 35.0 - dist * 0.4;
+        if ch.cur.weapon == WEAPON_HAMMER || weapon == WEAPON_HAMMER {
+            score += 100.0;
+        }
+        if tick >= ch.cur.attack_tick && tick - ch.cur.attack_tick <= 6 {
+            score += 40.0;
+        }
+        if attacker.is_none_or(|(_, _, _, best)| score > best) {
+            attacker = Some((i, p, aim_angle, score));
+        }
+    }
+
+    let attacker_id = attacker.map(|a| a.0);
+    let mut victim: Option<(usize, Vec2, f32)> = None;
+    for i in 0..count {
+        if Some(i) == attacker_id {
+            continue;
+        }
+        let Some((p, _, _, _)) = hammer_client_sample(ctx, i, pos) else {
+            continue;
+        };
+        let dist = distance(p, pos);
+        if dist <= 85.0 && victim.is_none_or(|(_, _, best_d)| dist < best_d) {
+            victim = Some((i, p, dist));
+        }
+    }
+    (
+        attacker.map(|(i, p, a, _)| (i, p, a)),
+        victim.map(|(i, p, _)| (i, p)),
+    )
+}
+
+fn resolve_hammer_hit_params(ctx: &Ctx<'_>, pos: Vec2) -> (f32, ColorRgba) {
+    let (attacker, victim) = find_hammer_participants(ctx, pos);
+    let hit_angle = match (attacker, victim) {
+        (Some((_, a_pos, a_angle)), Some((_, v_pos))) => {
+            let delta = v_pos - a_pos;
+            if length(delta) > 2.0 {
+                delta.y.atan2(delta.x)
+            } else {
+                a_angle
+            }
+        }
+        (Some((_, a_pos, a_angle)), None) => {
+            let delta = pos - a_pos;
+            if length(delta) > 2.0 {
+                delta.y.atan2(delta.x)
+            } else {
+                a_angle
+            }
+        }
+        _ => 0.0,
+    };
+    let color_id = match ctx.gs.extented.hammer_hit_color_mode {
+        HAMMER_HIT_COLOR_VICTIM => victim.map(|v| v.0).or_else(|| attacker.map(|a| a.0)),
+        _ => attacker.map(|a| a.0).or_else(|| victim.map(|v| v.0)),
+    };
+    let color = color_id
+        .map(|id| client_tee_color(ctx, id))
+        .unwrap_or_else(|| ColorRgba::new(1.0, 0.72, 0.25, 1.0));
+    (hit_angle, color)
 }

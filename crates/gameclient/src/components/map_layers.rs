@@ -121,6 +121,7 @@ impl Component for MapLayers {
         self.params.debug_render_quad_clips = c.dbg_render_quad_clips != 0;
         self.params.debug_render_cluster_clips = c.dbg_render_cluster_clips != 0;
         self.params.debug_render_tile_clips = c.dbg_render_tile_clips != 0;
+        let overlay_entities = c.cl_overlay_entities != 0;
         {
             let cam = ctx.comps.camera();
             self.params.center = Vec2::new(cam.center.x, cam.center.y);
@@ -145,5 +146,31 @@ impl Component for MapLayers {
         };
         let env = self.env.as_ref().unwrap();
         self.renderer.render(&mut rm, images, env, &self.params);
+        drop(rm);
+        drop(text);
+
+        if self.online_only && self.render_type == RenderType::Background {
+            gfx.map_screen_to_interface(self.params.center.x, self.params.center.y, self.params.zoom);
+            drop(gfx);
+            let target_pos = ctx.comps.controls().target_pos;
+            let dt = ctx.client.render_frame_time();
+            let ext = ctx.gs.extented.clone();
+            let mut gfx = ctx.media.graphics.borrow_mut();
+            ctx.gs.cursor_draw.step_and_render(
+                &mut gfx,
+                &ext,
+                dt,
+                [target_pos[0], target_pos[1]],
+                self.params.zoom,
+            );
+        } else if self.online_only && self.render_type == RenderType::Foreground && ctx.gs.extented.outline != 0 {
+            gfx.map_screen_to_interface(self.params.center.x, self.params.center.y, self.params.zoom);
+            renet_extented::render_tile_outlines(
+                &mut gfx,
+                &ctx.gs.outline_grid,
+                &ctx.gs.extented,
+                overlay_entities,
+            );
+        }
     }
 }

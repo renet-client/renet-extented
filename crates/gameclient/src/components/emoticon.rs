@@ -224,6 +224,7 @@ impl Component for Emoticon {
             ctx.gs.extented.emote_wheel_anim_ms,
             ctx.gs.extented.emote_wheel_anim_mode,
             ctx.gs.extented.emote_wheel_hover_scale != 0,
+            ctx.gs.extented.emote_wheel_hover_anim_ms,
             self.selected_emote,
             self.selected_eye_emote,
         ) else {

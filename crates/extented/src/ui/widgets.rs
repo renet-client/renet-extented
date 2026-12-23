@@ -1,7 +1,7 @@
 //! Shared layout, section boxes, and tooltip-enforced widgets for `Extented` UI.
 
 use renet_graphics::{ColorRgba, Corners, Vec2};
-use renet_text::TEXTALIGN_ML;
+use renet_text::{TEXTALIGN_MC, TEXTALIGN_ML};
 use renet_ui::{
     BUTTONFLAG_LEFT, BUTTONFLAG_NONE, DropDownState, LINEAR_SCROLLBAR_SCALE, LabelProperties,
     LineInput, ScrollRegion, UiCtx, UiId, UiRect, font_icon,
@@ -107,6 +107,35 @@ impl Default for ExtEditBoxState {
     }
 }
 
+/// Orientation of a two-option [`ext_toggle_selector`] control.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum ToggleSelectorLayout {
+    #[default]
+    Horizontal,
+    Vertical,
+}
+
+/// Persistent IDs and animation state for a two-option toggle selector.
+pub struct ExtToggleSelectorState {
+    pub label: UiId,
+    pub option_ids: [UiId; 2],
+    anim_pos: f32,
+    initialized: bool,
+    hover: [f32; 2],
+}
+
+impl Default for ExtToggleSelectorState {
+    fn default() -> Self {
+        Self {
+            label: UiId::new_unique(),
+            option_ids: [UiId::new_unique(), UiId::new_unique()],
+            anim_pos: 0.0,
+            initialized: false,
+            hover: [0.0; 2],
+        }
+    }
+}
+
 /// Draws a TClient-style rounded section block and returns `(content_rect, clipped)`.
 pub(super) fn begin_section_box(
     ui: &mut UiCtx<'_>,
@@ -198,9 +227,19 @@ fn render_section_heading(
 }
 
 pub(super) fn next_row(area: &mut UiRect) -> UiRect {
-    let (row, rest) = area.h_split_top(ROW_HEIGHT);
+    next_rows(area, 1)
+}
+
+#[allow(dead_code)]
+pub(super) fn next_rows(area: &mut UiRect, count: usize) -> UiRect {
+    let rows_h = if count == 0 {
+        0.0
+    } else {
+        count as f32 * ROW_HEIGHT + (count - 1) as f32 * ROW_GAP
+    };
+    let (block, rest) = area.h_split_top(rows_h);
     *area = rest.h_split_top(ROW_GAP).1;
-    row
+    block
 }
 
 /// Renders an extended checkbox with a mandatory console command tooltip.
@@ -256,6 +295,115 @@ pub fn ext_slider<'a>(
         ui.do_tooltip(state.slider, rect, &tip, -1.0);
     }
     changed
+}
+
+/// Renders a two-option animated segmented toggle selector with command tooltip.
+#[allow(clippy::too_many_arguments)]
+pub fn ext_toggle_selector<'a>(
+    ui: &mut UiCtx<'_>,
+    host: &dyn ExtentedUiHost,
+    state: &mut ExtToggleSelectorState,
+    rect: &UiRect,
+    label: &str,
+    value: &mut i32,
+    options: [&str; 2],
+    layout: ToggleSelectorLayout,
+    cmd: impl Into<CommandHint<'a>>,
+) -> bool {
+    let active = usize::from(*value != 0);
+    let target = active as f32;
+    if !state.initialized {
+        state.anim_pos = target;
+        state.initialized = true;
+    }
+
+    let dt = ui.client.render_frame_time().clamp(0.0, 0.05);
+    let smooth = 1.0 - (-20.0 * dt).exp();
+    state.anim_pos += (target - state.anim_pos) * smooth;
+
+    let (lbl_rect, track_rect, opt_rects) = compute_toggle_selector_geometry(rect, layout);
+    ui.do_label(&lbl_rect, label, 13.0, TEXTALIGN_ML, &LabelProperties::default());
+
+    track_rect.draw(ui.gfx, ColorRgba::new(0.0, 0.0, 0.0, 0.28), Corners::ALL, 5.0);
+
+    let mouse = ui.ui.mouse_pos();
+    let mut changed = false;
+    for i in 0..2 {
+        let hot = opt_rects[i].inside(mouse);
+        state.hover[i] += (if hot { 1.0 } else { 0.0 } - state.hover[i]) * smooth;
+        if i != active && state.hover[i] > 0.01 {
+            opt_rects[i].draw(
+                ui.gfx,
+                ColorRgba::new(1.0, 1.0, 1.0, 0.14 * state.hover[i]),
+                Corners::ALL,
+                4.0,
+            );
+        }
+    }
+
+    let pill_x = opt_rects[0].x + (opt_rects[1].x - opt_rects[0].x) * state.anim_pos;
+    let pill = UiRect::new(pill_x, opt_rects[0].y, opt_rects[0].w, opt_rects[0].h);
+    pill.draw(
+        ui.gfx,
+        ColorRgba::new(1.0, 1.0, 1.0, 0.26 + 0.06 * state.hover[active]),
+        Corners::ALL,
+        4.0,
+    );
+
+    let tip = format_command_tooltip(cmd.into(), |k| host.localize(k));
+    ui.do_button_logic(state.label, 0, &lbl_rect, BUTTONFLAG_NONE);
+    ui.do_tooltip(state.label, &lbl_rect, &tip, -1.0);
+
+    for i in 0..2 {
+        let alpha = if i == active {
+            1.0
+        } else {
+            0.55 + 0.30 * state.hover[i]
+        };
+        ui.text.set_text_color(ColorRgba::new(1.0, 1.0, 1.0, alpha));
+        let props = LabelProperties {
+            max_width: (opt_rects[i].w - 6.0).max(1.0),
+            stop_at_end: true,
+            ..LabelProperties::default()
+        };
+        ui.do_label(&opt_rects[i], options[i], 12.0, TEXTALIGN_MC, &props);
+        ui.do_tooltip(state.option_ids[i], &opt_rects[i], &tip, -1.0);
+        if ui.do_button_logic(
+            state.option_ids[i],
+            i32::from(active == i),
+            &opt_rects[i],
+            BUTTONFLAG_LEFT,
+        ) != 0
+            && *value != i as i32
+        {
+            *value = i as i32;
+            changed = true;
+        }
+    }
+    ui.text.set_text_color(ColorRgba::new(1.0, 1.0, 1.0, 1.0));
+    changed
+}
+
+fn compute_toggle_selector_geometry(
+    rect: &UiRect,
+    layout: ToggleSelectorLayout,
+) -> (UiRect, UiRect, [UiRect; 2]) {
+    let (lbl_rect, track_rect) = match layout {
+        ToggleSelectorLayout::Horizontal => {
+            let lbl_w = 120.0f32.min(rect.w * 0.44);
+            rect.v_split_left(lbl_w)
+        }
+        ToggleSelectorLayout::Vertical => {
+            let (lbl, rest) = rect.h_split_top(ROW_HEIGHT);
+            (lbl, rest.h_split_top(ROW_GAP).1)
+        }
+    };
+    let inner = track_rect.margin(2.0);
+    let seg_gap = 2.0;
+    let seg_w = ((inner.w - seg_gap) * 0.5).max(1.0);
+    let opt0 = UiRect::new(inner.x, inner.y, seg_w, inner.h);
+    let opt1 = UiRect::new(inner.x + seg_w + seg_gap, inner.y, seg_w, inner.h);
+    (lbl_rect, track_rect, [opt0, opt1])
 }
 
 /// Renders an extended dropdown selector with a mandatory console command tooltip.
@@ -320,6 +468,36 @@ pub fn ext_color_picker<'a>(
     default_color: ColorRgba,
     cmd: impl Into<CommandHint<'a>>,
 ) -> bool {
+    ext_color_picker_inner(ui, host, state, rect, label, value, default_color, false, cmd)
+}
+
+/// Renders an extended color picker with alpha channel support.
+#[allow(clippy::too_many_arguments)]
+pub fn ext_color_picker_alpha<'a>(
+    ui: &mut UiCtx<'_>,
+    host: &mut dyn ExtentedUiHost,
+    state: &ExtColorPickerState,
+    rect: &UiRect,
+    label: &str,
+    value: &mut u32,
+    default_color: ColorRgba,
+    cmd: impl Into<CommandHint<'a>>,
+) -> bool {
+    ext_color_picker_inner(ui, host, state, rect, label, value, default_color, true, cmd)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn ext_color_picker_inner<'a>(
+    ui: &mut UiCtx<'_>,
+    host: &mut dyn ExtentedUiHost,
+    state: &ExtColorPickerState,
+    rect: &UiRect,
+    label: &str,
+    value: &mut u32,
+    default_color: ColorRgba,
+    alpha: bool,
+    cmd: impl Into<CommandHint<'a>>,
+) -> bool {
     let prev = *value;
     host.color_picker_line(
         ui,
@@ -329,6 +507,7 @@ pub fn ext_color_picker<'a>(
         label,
         value,
         default_color,
+        alpha,
     );
     let (left_area, _) = rect.v_split_right(60.0 + 8.0 + rect.h + 8.0);
     let tip = format_command_tooltip(cmd.into(), |k| host.localize(k));
@@ -341,6 +520,30 @@ pub fn ext_color_picker<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn toggle_selector_geometry_supports_horizontal_and_vertical() {
+        let h_rect = UiRect::new(10.0, 20.0, 300.0, ROW_HEIGHT);
+        let (h_lbl, h_track, h_opts) =
+            compute_toggle_selector_geometry(&h_rect, ToggleSelectorLayout::Horizontal);
+        assert_eq!(h_lbl, UiRect::new(10.0, 20.0, 120.0, ROW_HEIGHT));
+        assert_eq!(h_track, UiRect::new(130.0, 20.0, 180.0, ROW_HEIGHT));
+        assert_eq!(h_opts[0].h, ROW_HEIGHT - 4.0);
+        assert!((h_opts[0].w - h_opts[1].w).abs() < 1e-4);
+        assert!(h_opts[1].x > h_opts[0].x + h_opts[0].w);
+
+        let v_h = ROW_HEIGHT * 2.0 + ROW_GAP;
+        let v_rect = UiRect::new(10.0, 20.0, 300.0, v_h);
+        let (v_lbl, v_track, v_opts) =
+            compute_toggle_selector_geometry(&v_rect, ToggleSelectorLayout::Vertical);
+        assert_eq!(v_lbl, UiRect::new(10.0, 20.0, 300.0, ROW_HEIGHT));
+        assert_eq!(
+            v_track,
+            UiRect::new(10.0, 20.0 + ROW_HEIGHT + ROW_GAP, 300.0, ROW_HEIGHT)
+        );
+        assert_eq!(v_opts[0].y, v_track.y + 2.0);
+        assert!((v_opts[0].w - v_opts[1].w).abs() < 1e-4);
+    }
 
     #[test]
     fn section_box_defaults_keep_black_translucent_background() {

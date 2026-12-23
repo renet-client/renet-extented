@@ -285,7 +285,8 @@ impl Controls {
         let chat_active = ctx.comps.chat().is_active();
         let menus_active = ctx.comps.menus().is_active();
         let scoreboard_active = crate::components::scoreboard::is_active(ctx)
-            || ctx.gs.extented.nameplate_ping_circle != 0;
+            || ctx.gs.extented.nameplate_ping_circle != 0
+            || (ctx.gs.extented.info_panel != 0 && ctx.gs.extented.info_panel_show_ping != 0);
         let cam_spec = ctx.comps.camera().cam_type() == super::camera::CAMTYPE_SPEC;
         let cap_any_flag = ctx.client.server_cap_any_player_flag();
         let now = time_get();

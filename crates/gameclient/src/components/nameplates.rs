@@ -67,6 +67,14 @@ struct NamePlateData {
     country_flag_texture: renet_graphics::TextureHandle,
     show_ping_circle: bool,
     ping: i32,
+    ping_position: i32,
+    ping_style: i32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PingSide {
+    Left,
+    Right,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -79,7 +87,7 @@ enum Direction {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum PartKind {
     CountryFlag,
-    PingCircle,
+    Ping(PingSide),
     NewLine,
     Direction(Direction),
     ClientId { separate_line: bool },
@@ -109,6 +117,9 @@ struct Part {
     rotation: f32,
     sprite: i32,
     sprite_flags: i32,
+    // ping indicator state
+    ping_style: i32,
+    ping: i32,
 }
 
 fn hsl(col: u32) -> ColorRgba {
@@ -134,6 +145,8 @@ impl Part {
             rotation: 0.0,
             sprite: -1,
             sprite_flags: 0,
+            ping_style: renet_extented::NAMEPLATE_PING_STYLE_CIRCLE,
+            ping: 0,
         };
         match kind {
             PartKind::NewLine => p.new_line = true,
@@ -393,16 +406,72 @@ impl Part {
                 // standard country flag aspect ratio is 128x64 (2:1)
                 self.size = Vec2::new(d.font_size * 2.0, d.font_size);
             }
-            PartKind::PingCircle => {
-                let radius = d.font_size / 3.0;
-                self.size = Vec2::new(radius, radius) * 1.5;
-                self.visible = d.show_ping_circle;
+            PartKind::Ping(side) => {
+                let wanted = if d.ping_position == renet_extented::NAMEPLATE_PING_POS_RIGHT {
+                    PingSide::Right
+                } else {
+                    PingSide::Left
+                };
+                self.visible = d.show_ping_circle && side == wanted;
                 if !self.visible {
                     return;
                 }
+                self.ping_style = d.ping_style;
+                self.ping = d.ping;
                 let mut color = renet_render::render_tools::RenderTools::ping_text_color(d.ping);
                 color.a = d.color.a;
                 self.color = color;
+
+                match d.ping_style {
+                    renet_extented::NAMEPLATE_PING_STYLE_NUMBERS => {
+                        let formatted = renet_extented::format_nameplate_ping_ms(d.ping);
+                        if self.container.valid() && self.font_size == d.font_size && self.text == formatted {
+                            return;
+                        }
+                        self.font_size = d.font_size;
+                        self.text = formatted;
+                        let mut flags = TEXT_RENDER_FLAG_NO_FIRST_CHARACTER_X_BEARING
+                            | TEXT_RENDER_FLAG_NO_LAST_CHARACTER_ADVANCE;
+                        if d.in_game {
+                            flags |= TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT;
+                        }
+                        text.set_render_flags(flags);
+                        let prev_screen = d.in_game.then(|| {
+                            let s = gfx.screen();
+                            gfx.map_screen_to_interface(camera_center.x, camera_center.y, 1.0);
+                            s
+                        });
+                        text.delete_text_container(gfx, &mut self.container);
+                        let mut cursor = TextCursor {
+                            font_size: self.font_size,
+                            ..TextCursor::default()
+                        };
+                        text.create_or_append_text_container(
+                            gfx,
+                            &mut self.container,
+                            &mut cursor,
+                            &self.text,
+                            None,
+                        );
+                        if let Some(screen) = prev_screen {
+                            gfx.map_screen(screen);
+                        }
+                        text.set_render_flags(0);
+                        if !self.container.valid() {
+                            self.visible = false;
+                            return;
+                        }
+                        let bb = text.bounding_box_text_container(&self.container);
+                        self.size = Vec2::new(bb.w, bb.h);
+                    }
+                    renet_extented::NAMEPLATE_PING_STYLE_SIGNAL => {
+                        self.size = Vec2::new(d.font_size * 0.9, d.font_size * 0.72);
+                    }
+                    _ => {
+                        let radius = d.font_size / 3.0;
+                        self.size = Vec2::new(radius, radius) * 1.5;
+                    }
+                }
             }
             _ => {}
         }
@@ -410,7 +479,7 @@ impl Part {
 
     /// `Reset`.
     fn reset(&mut self, text: &mut TextRender, gfx: &mut Graphics) {
-        if self.is_text() {
+        if self.is_text() || matches!(self.kind, PartKind::Ping(_)) {
             text.delete_text_container(gfx, &mut self.container);
         }
     }
@@ -476,13 +545,48 @@ impl Part {
                     gfx.quads_end();
                 }
             }
-            PartKind::PingCircle => {
-                gfx.texture_clear();
-                gfx.quads_begin();
-                gfx.set_color(self.color);
-                gfx.draw_circle(pos.x, pos.y, self.size.x / 1.5, 24);
-                gfx.quads_end();
-            }
+            PartKind::Ping(_) => match self.ping_style {
+                renet_extented::NAMEPLATE_PING_STYLE_NUMBERS => {
+                    if !self.container.valid() {
+                        return;
+                    }
+                    let outline = ColorRgba::new(0.0, 0.0, 0.0, 0.5 * self.color.a);
+                    text.render_text_container_at(
+                        gfx,
+                        &self.container,
+                        self.color,
+                        outline,
+                        pos.x - self.size.x / 2.0,
+                        pos.y - self.size.y / 2.0,
+                    );
+                }
+                renet_extented::NAMEPLATE_PING_STYLE_SIGNAL => {
+                    let bars = renet_extented::NAMEPLATE_PING_SIGNAL_BARS;
+                    let active_bars = renet_extented::nameplate_ping_signal_bars(self.ping);
+                    let gap = (self.size.x * 0.12).max(1.0);
+                    let bar_w = (self.size.x - gap * (bars - 1) as f32) / bars as f32;
+                    let left = pos.x - self.size.x / 2.0;
+                    let bottom = pos.y + self.size.y / 2.0;
+                    let inactive = ColorRgba::new(0.6, 0.6, 0.6, 0.3 * self.color.a);
+                    gfx.texture_clear();
+                    gfx.quads_begin();
+                    for i in 0..bars {
+                        let bar_h = self.size.y * ((i + 1) as f32 / bars as f32);
+                        let x = left + i as f32 * (bar_w + gap);
+                        let y = bottom - bar_h;
+                        gfx.set_color(if i < active_bars { self.color } else { inactive });
+                        gfx.quads_draw_tl(&[QuadItem::new(x, y, bar_w, bar_h)]);
+                    }
+                    gfx.quads_end();
+                }
+                _ => {
+                    gfx.texture_clear();
+                    gfx.quads_begin();
+                    gfx.set_color(self.color);
+                    gfx.draw_circle(pos.x, pos.y, self.size.x / 1.5, 24);
+                    gfx.quads_end();
+                }
+            },
             _ => {}
         }
     }
@@ -509,12 +613,13 @@ impl NamePlate {
             Direction(self::Direction::Right),
             NewLine,
             CountryFlag,
-            PingCircle,
+            Ping(PingSide::Left),
             FriendMark,
             ClientId {
                 separate_line: false,
             },
             Name,
+            Ping(PingSide::Right),
             NewLine,
             Clan,
             NewLine,
@@ -712,6 +817,8 @@ impl NamePlates {
             country_flag_texture,
             show_ping_circle: (show_name && ext_ping) || (scoreboard_active && !local),
             ping: info.latency,
+            ping_position: ctx.gs.extented.nameplate_ping_position,
+            ping_style: ctx.gs.extented.nameplate_ping_style,
         };
 
         let dummy = ctx.client.cl_dummy();
@@ -1027,6 +1134,8 @@ pub fn render_name_plate_preview(
         country_flag_texture,
         show_ping_circle: show_name && ext_ping,
         ping: (1 + dummy) * 25,
+        ping_position: ctx.gs.extented.nameplate_ping_position,
+        ping_style: ctx.gs.extented.nameplate_ping_style,
     };
     if dummy == cfg.cl_dummy {
         d.hook_strong_weak_state = HookStrongWeakState::Neutral;

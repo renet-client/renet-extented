@@ -18,9 +18,27 @@ pub(super) fn render_qol_tab(
     host: &mut dyn ExtentedUiHost,
 ) -> bool {
     let col_width = ((content.w - COLUMN_GAP) / 2.0).max(160.0);
-    let (mut left, _right) = content.v_split_left(col_width);
+    let (mut left, mut right) = content.v_split_left(col_width);
+    right = right.v_split_left(COLUMN_GAP).1;
 
-    render_misc_box(ui, scroll, &mut left, state, cfg, host)
+    let mut changed = render_misc_box(ui, scroll, &mut left, state, cfg, host);
+    changed |= super::info_panel::render_info_panel_left_column(
+        ui,
+        scroll,
+        &mut left,
+        state,
+        cfg,
+        host,
+    );
+    changed |= super::info_panel::render_info_panel_right_column(
+        ui,
+        scroll,
+        &mut right,
+        state,
+        cfg,
+        host,
+    );
+    changed
 }
 
 fn render_misc_box(

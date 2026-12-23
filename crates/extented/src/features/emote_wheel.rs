@@ -47,22 +47,19 @@ impl EmoteWheelAnimator {
         anim_ms: i32,
         anim_mode: i32,
         hover_scale: bool,
+        hover_anim_ms: i32,
         selected_emote: i32,
         selected_eye: i32,
     ) -> Option<EmoteWheelFrame> {
         let dt = dt.max(0.0);
         let anim_time = anim_ms.max(0) as f32 / 1000.0;
         let item_anim_time = if hover_scale {
-            if anim_time > 0.0 {
-                anim_time / 2.0
-            } else {
-                0.08
-            }
+            hover_anim_ms.max(0) as f32 / 1000.0
         } else {
             0.0
         };
 
-        if hover_scale {
+        if hover_scale && item_anim_time > 0.0 {
             for t in &mut self.emote_times {
                 *t = (*t - dt).max(0.0);
             }
@@ -89,12 +86,14 @@ impl EmoteWheelAnimator {
         }
 
         if hover_scale
+            && item_anim_time > 0.0
             && let Ok(idx) = usize::try_from(selected_emote)
             && idx < EMOTE_WHEEL_NUM_EMOTICONS
         {
             self.emote_times[idx] = (self.emote_times[idx] + dt * 2.0).min(item_anim_time);
         }
         if hover_scale
+            && item_anim_time > 0.0
             && let Ok(idx) = usize::try_from(selected_eye)
             && idx < EMOTE_WHEEL_NUM_EYES
         {
@@ -127,12 +126,23 @@ impl EmoteWheelAnimator {
 
         let mut emote_scales = [0.0f32; EMOTE_WHEEL_NUM_EMOTICONS];
         let mut eye_scales = [0.0f32; EMOTE_WHEEL_NUM_EYES];
-        if hover_scale {
+        if hover_scale && item_anim_time > 0.0 {
             for (i, dst) in emote_scales.iter_mut().enumerate() {
                 *dst = quad_ease_in_out(self.emote_times[i] / item_anim_time);
             }
             for (i, dst) in eye_scales.iter_mut().enumerate() {
                 *dst = quad_ease_in_out(self.eye_times[i] / item_anim_time);
+            }
+        } else if hover_scale {
+            if let Ok(idx) = usize::try_from(selected_emote)
+                && idx < EMOTE_WHEEL_NUM_EMOTICONS
+            {
+                emote_scales[idx] = 1.0;
+            }
+            if let Ok(idx) = usize::try_from(selected_eye)
+                && idx < EMOTE_WHEEL_NUM_EYES
+            {
+                eye_scales[idx] = 1.0;
             }
         }
 
@@ -153,28 +163,28 @@ mod tests {
     fn wheel_animator_opens_and_closes_faster() {
         let mut anim = EmoteWheelAnimator::default();
         assert!(
-            anim.step(false, 0.016, 100, EMOTE_WHEEL_ANIM_STANDARD, true, -1, -1)
+            anim.step(false, 0.016, 100, EMOTE_WHEEL_ANIM_STANDARD, true, 50, -1, -1)
                 .is_none()
         );
 
         let half = anim
-            .step(true, 0.05, 100, EMOTE_WHEEL_ANIM_STANDARD, true, 2, -1)
+            .step(true, 0.05, 100, EMOTE_WHEEL_ANIM_STANDARD, true, 50, 2, -1)
             .unwrap();
         assert!(half.phases[0] > 0.0 && half.phases[0] < 1.0);
         assert!(half.emote_scales[2] > 0.0);
 
         let full = anim
-            .step(true, 0.1, 100, EMOTE_WHEEL_ANIM_STANDARD, true, 2, -1)
+            .step(true, 0.1, 100, EMOTE_WHEEL_ANIM_STANDARD, true, 50, 2, -1)
             .unwrap();
         assert!((full.phases[0] - 1.0).abs() < 1e-5);
 
         // closing at 3x speed finishes within ~0.034s for 100ms open duration
         assert!(
-            anim.step(false, 0.02, 100, EMOTE_WHEEL_ANIM_STANDARD, true, -1, -1)
+            anim.step(false, 0.02, 100, EMOTE_WHEEL_ANIM_STANDARD, true, 50, -1, -1)
                 .is_some()
         );
         assert!(
-            anim.step(false, 0.02, 100, EMOTE_WHEEL_ANIM_STANDARD, true, -1, -1)
+            anim.step(false, 0.02, 100, EMOTE_WHEEL_ANIM_STANDARD, true, 50, -1, -1)
                 .is_none()
         );
     }
@@ -183,11 +193,30 @@ mod tests {
     fn wheel_animator_one_by_one_and_hover_toggle() {
         let mut anim = EmoteWheelAnimator::default();
         let mid = anim
-            .step(true, 0.03, 100, EMOTE_WHEEL_ANIM_ONE_BY_ONE, false, 12, 0)
+            .step(true, 0.03, 100, EMOTE_WHEEL_ANIM_ONE_BY_ONE, false, 40, 12, 0)
             .unwrap();
         // top slot (12) starts revealing before bottom-left slot (8)
         assert!(mid.emote_phases[12] > mid.emote_phases[8]);
         assert_eq!(mid.emote_scales[12], 0.0);
         assert_eq!(mid.eye_scales[0], 0.0);
+    }
+
+    #[test]
+    fn wheel_animator_independent_and_instant_hover_speed() {
+        let mut slow = EmoteWheelAnimator::default();
+        let slow_frame = slow
+            .step(true, 0.04, 10, EMOTE_WHEEL_ANIM_STANDARD, true, 400, 3, 1)
+            .unwrap();
+        assert!(slow_frame.emote_scales[3] > 0.0 && slow_frame.emote_scales[3] < 0.1);
+        assert!(slow_frame.eye_scales[1] > 0.0 && slow_frame.eye_scales[1] < 0.1);
+
+        let mut instant = EmoteWheelAnimator::default();
+        let instant_frame = instant
+            .step(true, 0.01, 100, EMOTE_WHEEL_ANIM_STANDARD, true, 0, 3, 1)
+            .unwrap();
+        assert_eq!(instant_frame.emote_scales[3], 1.0);
+        assert_eq!(instant_frame.emote_scales[0], 0.0);
+        assert_eq!(instant_frame.eye_scales[1], 1.0);
+        assert_eq!(instant_frame.eye_scales[0], 0.0);
     }
 }

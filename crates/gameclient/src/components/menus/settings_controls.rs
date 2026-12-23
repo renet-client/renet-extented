@@ -35,6 +35,7 @@ const BIND_OPTION_SPACING: f32 = 4.0;
 enum Group {
     Movement,
     Weapon,
+    Extented,
     Voting,
     Chat,
     Dummy,
@@ -42,7 +43,7 @@ enum Group {
     Miscellaneous,
     Custom,
 }
-const NUM_GROUPS: usize = 8;
+const NUM_GROUPS: usize = 9;
 
 /// `str_utf8_comp_nocase`.
 fn str_utf8_comp_nocase(a: &str, b: &str) -> i32 {
@@ -172,6 +173,10 @@ impl Default for ControlsState {
             (Weapon, "Laser", "+weapon5"),
             (Weapon, "Next weapon", "+nextweapon"),
             (Weapon, "Prev. weapon", "+prevweapon"),
+            (Extented, "Show jump height", "+re_jump_height"),
+            (Extented, "Draw at cursor", "+re_bg_draw"),
+            (Extented, "Erase cursor drawings", "+re_bg_draw_erase"),
+            (Extented, "Clear cursor drawings", "re_bg_draw_clear"),
             (Voting, "Vote yes", "vote yes"),
             (Voting, "Vote no", "vote no"),
             (Chat, "Chat", "+show_chat; chat all"),
@@ -650,6 +655,14 @@ impl Menus {
             "Movement",
         );
         self.render_settings_binds_block(ui, ctx, st, Group::Weapon, &mut left_column, "Weapon");
+        self.render_settings_binds_block(
+            ui,
+            ctx,
+            st,
+            Group::Extented,
+            &mut left_column,
+            "ReNet Extented",
+        );
 
         // Right column
         self.render_settings_binds_block(ui, ctx, st, Group::Voting, &mut right_column, "Voting");

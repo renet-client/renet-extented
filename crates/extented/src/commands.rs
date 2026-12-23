@@ -169,11 +169,37 @@ pub const CMD_EMOTE_WHEEL_HOVER_SCALE: ExtCommandSpec = ExtCommandSpec {
     kind: CommandValueKind::Bool,
     help: "Enlarge hovered emote wheel icon",
 };
+pub const CMD_EMOTE_WHEEL_HOVER_ANIM_MS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_emote_wheel_hover_anim_ms",
+    legacy_name: "re_emote_wheel_hover_anim_ms",
+    kind: CommandValueKind::Int {
+        min: 0,
+        max: 1000,
+        unit: "ms",
+    },
+    help: "Emote wheel hover animation duration in ms (0 disables)",
+};
 pub const CMD_NAMEPLATE_PING_CIRCLE: ExtCommandSpec = ExtCommandSpec {
     name: "re_nameplate_ping_circle",
     legacy_name: "ext_nameplate_ping_circle",
     kind: CommandValueKind::Bool,
     help: "Show ping indicator circle next to player names",
+};
+pub const CMD_NAMEPLATE_PING_POSITION: ExtCommandSpec = ExtCommandSpec {
+    name: "re_nameplate_ping_position",
+    legacy_name: "re_nameplate_ping_position",
+    kind: CommandValueKind::Choice {
+        choices: &["Left", "Right"],
+    },
+    help: "Position of the nameplate ping indicator relative to the name",
+};
+pub const CMD_NAMEPLATE_PING_STYLE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_nameplate_ping_style",
+    legacy_name: "re_nameplate_ping_style",
+    kind: CommandValueKind::Choice {
+        choices: &["Circle", "Numbers", "Signal"],
+    },
+    help: "Visual style of the nameplate ping indicator",
 };
 pub const CMD_NAMEPLATE_COUNTRY: ExtCommandSpec = ExtCommandSpec {
     name: "re_nameplate_country",
@@ -375,6 +401,825 @@ pub const CMD_JUMP_HEIGHT_HIDE_NO_JUMP: ExtCommandSpec = ExtCommandSpec {
     kind: CommandValueKind::Bool,
     help: "Hide jump height indicator when air jump is unavailable",
 };
+pub const CMD_INFO_PANEL: ExtCommandSpec = ExtCommandSpec {
+    name: "re_info_panel",
+    legacy_name: "re_info_panel",
+    kind: CommandValueKind::Bool,
+    help: "Replace right-side movement info box with customizable info panel",
+};
+pub const CMD_INFO_PANEL_ANCHOR: ExtCommandSpec = ExtCommandSpec {
+    name: "re_info_panel_anchor",
+    legacy_name: "re_info_panel_anchor",
+    kind: CommandValueKind::Choice {
+        choices: &["Bottom", "Center", "Top"],
+    },
+    help: "Vertical anchor of the right-side info panel",
+};
+pub const CMD_INFO_PANEL_OFFSET_Y: ExtCommandSpec = ExtCommandSpec {
+    name: "re_info_panel_offset_y",
+    legacy_name: "re_info_panel_offset_y",
+    kind: CommandValueKind::Int {
+        min: -150,
+        max: 150,
+        unit: "",
+    },
+    help: "Vertical offset of the info panel",
+};
+pub const CMD_INFO_PANEL_WIDTH: ExtCommandSpec = ExtCommandSpec {
+    name: "re_info_panel_width",
+    legacy_name: "re_info_panel_width",
+    kind: CommandValueKind::Int {
+        min: 55,
+        max: 140,
+        unit: "",
+    },
+    help: "Minimum width of the info panel",
+};
+pub const CMD_INFO_PANEL_FIT_WIDTH: ExtCommandSpec = ExtCommandSpec {
+    name: "re_info_panel_fit_width",
+    legacy_name: "re_info_panel_fit_width",
+    kind: CommandValueKind::Choice {
+        choices: &["Off", "When labels hidden", "Always"],
+    },
+    help: "Collapse empty horizontal space in the info panel",
+};
+pub const CMD_INFO_PANEL_FONT_SIZE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_info_panel_font_size",
+    legacy_name: "re_info_panel_font_size",
+    kind: CommandValueKind::Int {
+        min: 45,
+        max: 100,
+        unit: "",
+    },
+    help: "Info panel font size (in tenths of HUD units, 60 = 6.0)",
+};
+pub const CMD_INFO_PANEL_ROUNDING: ExtCommandSpec = ExtCommandSpec {
+    name: "re_info_panel_rounding",
+    legacy_name: "re_info_panel_rounding",
+    kind: CommandValueKind::Int {
+        min: 0,
+        max: 10,
+        unit: "",
+    },
+    help: "Corner rounding radius of the info panel",
+};
+pub const CMD_INFO_PANEL_BG_COLOR: ExtCommandSpec = ExtCommandSpec {
+    name: "re_info_panel_bg_color",
+    legacy_name: "re_info_panel_bg_color",
+    kind: CommandValueKind::Color,
+    help: "Background color of the info panel (packed HSLA)",
+};
+pub const CMD_INFO_PANEL_BG_ALPHA: ExtCommandSpec = ExtCommandSpec {
+    name: "re_info_panel_bg_alpha",
+    legacy_name: "re_info_panel_bg_alpha",
+    kind: CommandValueKind::Int {
+        min: 0,
+        max: 100,
+        unit: "%",
+    },
+    help: "Background opacity of the info panel",
+};
+pub const CMD_INFO_PANEL_TEXT_COLOR: ExtCommandSpec = ExtCommandSpec {
+    name: "re_info_panel_text_color",
+    legacy_name: "re_info_panel_text_color",
+    kind: CommandValueKind::Color,
+    help: "Value text color of the info panel (packed HSLA)",
+};
+pub const CMD_INFO_PANEL_TEXT_ALPHA: ExtCommandSpec = ExtCommandSpec {
+    name: "re_info_panel_text_alpha",
+    legacy_name: "re_info_panel_text_alpha",
+    kind: CommandValueKind::Int {
+        min: 0,
+        max: 100,
+        unit: "%",
+    },
+    help: "Text opacity of the info panel",
+};
+pub const CMD_INFO_PANEL_LABEL_COLOR: ExtCommandSpec = ExtCommandSpec {
+    name: "re_info_panel_label_color",
+    legacy_name: "re_info_panel_label_color",
+    kind: CommandValueKind::Color,
+    help: "Label color of the info panel (packed HSLA)",
+};
+pub const CMD_INFO_PANEL_ACCENT: ExtCommandSpec = ExtCommandSpec {
+    name: "re_info_panel_accent",
+    legacy_name: "re_info_panel_accent",
+    kind: CommandValueKind::Bool,
+    help: "Show accent bar on the left edge of the info panel",
+};
+pub const CMD_INFO_PANEL_ACCENT_COLOR: ExtCommandSpec = ExtCommandSpec {
+    name: "re_info_panel_accent_color",
+    legacy_name: "re_info_panel_accent_color",
+    kind: CommandValueKind::Color,
+    help: "Accent color of the info panel (packed HSLA)",
+};
+pub const CMD_INFO_PANEL_LABELS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_info_panel_labels",
+    legacy_name: "re_info_panel_labels",
+    kind: CommandValueKind::Choice {
+        choices: &["Short", "Full", "Hidden"],
+    },
+    help: "Label text mode in the info panel",
+};
+pub const CMD_INFO_PANEL_ICONS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_info_panel_icons",
+    legacy_name: "re_info_panel_icons",
+    kind: CommandValueKind::Bool,
+    help: "Show item icons in the info panel",
+};
+pub const CMD_INFO_PANEL_DIVIDERS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_info_panel_dividers",
+    legacy_name: "re_info_panel_dividers",
+    kind: CommandValueKind::Bool,
+    help: "Show subtle dividers between logical item groups in the info panel",
+};
+pub const CMD_INFO_PANEL_COMPACT: ExtCommandSpec = ExtCommandSpec {
+    name: "re_info_panel_compact",
+    legacy_name: "re_info_panel_compact",
+    kind: CommandValueKind::Choice {
+        choices: &["Separate X/Y", "Single line"],
+    },
+    help: "Coordinate and velocity layout in the info panel",
+};
+pub const CMD_INFO_PANEL_DYNAMIC_COLORS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_info_panel_dynamic_colors",
+    legacy_name: "re_info_panel_dynamic_colors",
+    kind: CommandValueKind::Bool,
+    help: "Colorize ping, velocity changes, and low race time dynamically",
+};
+pub const CMD_INFO_PANEL_12H: ExtCommandSpec = ExtCommandSpec {
+    name: "re_info_panel_12h",
+    legacy_name: "re_info_panel_12h",
+    kind: CommandValueKind::Bool,
+    help: "Use 12-hour clock format for local time in the info panel",
+};
+pub const CMD_INFO_PANEL_SECONDS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_info_panel_seconds",
+    legacy_name: "re_info_panel_seconds",
+    kind: CommandValueKind::Bool,
+    help: "Show seconds for local time in the info panel",
+};
+pub const CMD_INFO_PANEL_TIMEZONE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_info_panel_timezone",
+    legacy_name: "re_info_panel_timezone",
+    kind: CommandValueKind::Bool,
+    help: "Show local timezone in parentheses next to local time",
+};
+pub const CMD_INFO_PANEL_TIMEZONE_FORMAT: ExtCommandSpec = ExtCommandSpec {
+    name: "re_info_panel_timezone_format",
+    legacy_name: "re_info_panel_timezone_format",
+    kind: CommandValueKind::Choice {
+        choices: &["UTC+X", "+XX:XX"],
+    },
+    help: "Timezone format for local time in the info panel",
+};
+pub const CMD_INFO_PANEL_PING_MS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_info_panel_ping_ms",
+    legacy_name: "re_info_panel_ping_ms",
+    kind: CommandValueKind::Bool,
+    help: "Show 'ms' suffix next to ping value",
+};
+pub const CMD_INFO_PANEL_PRED_MS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_info_panel_pred_ms",
+    legacy_name: "re_info_panel_pred_ms",
+    kind: CommandValueKind::Bool,
+    help: "Show 'ms' suffix next to prediction value",
+};
+pub const CMD_INFO_PANEL_FPS_CUR: ExtCommandSpec = ExtCommandSpec {
+    name: "re_info_panel_fps_cur",
+    legacy_name: "re_info_panel_fps_cur",
+    kind: CommandValueKind::Bool,
+    help: "Show current FPS in the info panel",
+};
+pub const CMD_INFO_PANEL_FPS_AVG: ExtCommandSpec = ExtCommandSpec {
+    name: "re_info_panel_fps_avg",
+    legacy_name: "re_info_panel_fps_avg",
+    kind: CommandValueKind::Bool,
+    help: "Show rolling average FPS in the info panel",
+};
+pub const CMD_INFO_PANEL_FPS_MAX: ExtCommandSpec = ExtCommandSpec {
+    name: "re_info_panel_fps_max",
+    legacy_name: "re_info_panel_fps_max",
+    kind: CommandValueKind::Bool,
+    help: "Show rolling max FPS in the info panel",
+};
+pub const CMD_FROZEN_TEES: ExtCommandSpec = ExtCommandSpec {
+    name: "re_frozen_tees",
+    legacy_name: "re_frozen_tees",
+    kind: CommandValueKind::Bool,
+    help: "Show frozen teammates HUD display",
+};
+pub const CMD_FROZEN_TEES_LAYOUT: ExtCommandSpec = ExtCommandSpec {
+    name: "re_frozen_tees_layout",
+    legacy_name: "re_frozen_tees_layout",
+    kind: CommandValueKind::Choice {
+        choices: &["Horizontal", "Vertical left", "Vertical right"],
+    },
+    help: "Layout orientation of frozen tees display",
+};
+pub const CMD_FROZEN_TEES_SKINS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_frozen_tees_skins",
+    legacy_name: "re_frozen_tees_skins",
+    kind: CommandValueKind::Bool,
+    help: "Use darkened player skins instead of ninja for frozen tees",
+};
+pub const CMD_FROZEN_TEES_TEAM_ONLY: ExtCommandSpec = ExtCommandSpec {
+    name: "re_frozen_tees_team_only",
+    legacy_name: "re_frozen_tees_team_only",
+    kind: CommandValueKind::Bool,
+    help: "Only show frozen tees display when inside a team",
+};
+pub const CMD_FROZEN_TEES_TEXT: ExtCommandSpec = ExtCommandSpec {
+    name: "re_frozen_tees_text",
+    legacy_name: "re_frozen_tees_text",
+    kind: CommandValueKind::Choice {
+        choices: &["Off", "Alive / Total", "Frozen / Total"],
+    },
+    help: "Show frozen/alive teammate counter text",
+};
+pub const CMD_FROZEN_TEES_SIZE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_frozen_tees_size",
+    legacy_name: "re_frozen_tees_size",
+    kind: CommandValueKind::Int {
+        min: 8,
+        max: 27,
+        unit: "",
+    },
+    help: "Tee size in frozen tees display",
+};
+pub const CMD_FROZEN_TEES_MAX_ROWS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_frozen_tees_max_rows",
+    legacy_name: "re_frozen_tees_max_rows",
+    kind: CommandValueKind::Int {
+        min: 1,
+        max: 6,
+        unit: "",
+    },
+    help: "Maximum rows (horizontal) or columns (vertical) in frozen tees display",
+};
+pub const CMD_OUTLINE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_outline",
+    legacy_name: "re_outline",
+    kind: CommandValueKind::Bool,
+    help: "Enable tile outlines",
+};
+pub const CMD_OUTLINE_ENTITIES: ExtCommandSpec = ExtCommandSpec {
+    name: "re_outline_entities",
+    legacy_name: "re_outline_entities",
+    kind: CommandValueKind::Bool,
+    help: "Only show tile outlines when entities overlay is active",
+};
+pub const CMD_OUTLINE_SOLID: ExtCommandSpec = ExtCommandSpec {
+    name: "re_outline_solid",
+    legacy_name: "re_outline_solid",
+    kind: CommandValueKind::Bool,
+    help: "Outline solid and unhookable tiles",
+};
+pub const CMD_OUTLINE_WIDTH_SOLID: ExtCommandSpec = ExtCommandSpec {
+    name: "re_outline_width_solid",
+    legacy_name: "re_outline_width_solid",
+    kind: CommandValueKind::Int {
+        min: 1,
+        max: 16,
+        unit: "",
+    },
+    help: "Outline width for solid tiles",
+};
+pub const CMD_OUTLINE_COLOR_SOLID: ExtCommandSpec = ExtCommandSpec {
+    name: "re_outline_color_solid",
+    legacy_name: "re_outline_color_solid",
+    kind: CommandValueKind::Color,
+    help: "Outline color for solid tiles (packed HSLA with alpha)",
+};
+pub const CMD_OUTLINE_FREEZE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_outline_freeze",
+    legacy_name: "re_outline_freeze",
+    kind: CommandValueKind::Bool,
+    help: "Outline freeze and deep freeze tiles",
+};
+pub const CMD_OUTLINE_WIDTH_FREEZE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_outline_width_freeze",
+    legacy_name: "re_outline_width_freeze",
+    kind: CommandValueKind::Int {
+        min: 1,
+        max: 16,
+        unit: "",
+    },
+    help: "Outline width for freeze tiles",
+};
+pub const CMD_OUTLINE_COLOR_FREEZE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_outline_color_freeze",
+    legacy_name: "re_outline_color_freeze",
+    kind: CommandValueKind::Color,
+    help: "Outline color for freeze tiles (packed HSLA with alpha)",
+};
+pub const CMD_OUTLINE_UNFREEZE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_outline_unfreeze",
+    legacy_name: "re_outline_unfreeze",
+    kind: CommandValueKind::Bool,
+    help: "Outline unfreeze and undeep tiles",
+};
+pub const CMD_OUTLINE_WIDTH_UNFREEZE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_outline_width_unfreeze",
+    legacy_name: "re_outline_width_unfreeze",
+    kind: CommandValueKind::Int {
+        min: 1,
+        max: 16,
+        unit: "",
+    },
+    help: "Outline width for unfreeze tiles",
+};
+pub const CMD_OUTLINE_COLOR_UNFREEZE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_outline_color_unfreeze",
+    legacy_name: "re_outline_color_unfreeze",
+    kind: CommandValueKind::Color,
+    help: "Outline color for unfreeze tiles (packed HSLA with alpha)",
+};
+pub const CMD_OUTLINE_KILL: ExtCommandSpec = ExtCommandSpec {
+    name: "re_outline_kill",
+    legacy_name: "re_outline_kill",
+    kind: CommandValueKind::Bool,
+    help: "Outline kill tiles",
+};
+pub const CMD_OUTLINE_WIDTH_KILL: ExtCommandSpec = ExtCommandSpec {
+    name: "re_outline_width_kill",
+    legacy_name: "re_outline_width_kill",
+    kind: CommandValueKind::Int {
+        min: 1,
+        max: 16,
+        unit: "",
+    },
+    help: "Outline width for kill tiles",
+};
+pub const CMD_OUTLINE_COLOR_KILL: ExtCommandSpec = ExtCommandSpec {
+    name: "re_outline_color_kill",
+    legacy_name: "re_outline_color_kill",
+    kind: CommandValueKind::Color,
+    help: "Outline color for kill tiles (packed HSLA with alpha)",
+};
+pub const CMD_OUTLINE_TELE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_outline_tele",
+    legacy_name: "re_outline_tele",
+    kind: CommandValueKind::Bool,
+    help: "Outline teleporter tiles",
+};
+pub const CMD_OUTLINE_WIDTH_TELE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_outline_width_tele",
+    legacy_name: "re_outline_width_tele",
+    kind: CommandValueKind::Int {
+        min: 1,
+        max: 16,
+        unit: "",
+    },
+    help: "Outline width for teleporter tiles",
+};
+pub const CMD_OUTLINE_COLOR_TELE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_outline_color_tele",
+    legacy_name: "re_outline_color_tele",
+    kind: CommandValueKind::Color,
+    help: "Outline color for teleporter tiles (packed HSLA with alpha)",
+};
+pub const CMD_RGB_TEES: ExtCommandSpec = ExtCommandSpec {
+    name: "re_rgb_tees",
+    legacy_name: "re_rgb_tees",
+    kind: CommandValueKind::Bool,
+    help: "Apply RGB color animation to your tee",
+};
+pub const CMD_RGB_WEAPONS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_rgb_weapons",
+    legacy_name: "re_rgb_weapons",
+    kind: CommandValueKind::Bool,
+    help: "Apply RGB color animation to weapons",
+};
+pub const CMD_RGB_HOOK: ExtCommandSpec = ExtCommandSpec {
+    name: "re_rgb_hook",
+    legacy_name: "re_rgb_hook",
+    kind: CommandValueKind::Bool,
+    help: "Apply RGB color animation to hook",
+};
+pub const CMD_RGB_OTHERS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_rgb_others",
+    legacy_name: "re_rgb_others",
+    kind: CommandValueKind::Bool,
+    help: "Apply RGB color animation to other players",
+};
+pub const CMD_RGB_MODE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_rgb_mode",
+    legacy_name: "re_rgb_mode",
+    kind: CommandValueKind::Choice {
+        choices: &["Rainbow", "Pulse", "Darkness", "Random"],
+    },
+    help: "RGB color cycle mode",
+};
+pub const CMD_RGB_SPEED: ExtCommandSpec = ExtCommandSpec {
+    name: "re_rgb_speed",
+    legacy_name: "re_rgb_speed",
+    kind: CommandValueKind::Int {
+        min: 0,
+        max: 1000,
+        unit: "%",
+    },
+    help: "RGB color animation speed percentage",
+};
+pub const CMD_TEE_TAIL: ExtCommandSpec = ExtCommandSpec {
+    name: "re_tee_tail",
+    legacy_name: "re_tee_tail",
+    kind: CommandValueKind::Bool,
+    help: "Enable motion trail behind tees",
+};
+pub const CMD_TEE_TAIL_OTHERS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_tee_tail_others",
+    legacy_name: "re_tee_tail_others",
+    kind: CommandValueKind::Bool,
+    help: "Show tee tails for other players",
+};
+pub const CMD_TEE_TAIL_FADE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_tee_tail_fade",
+    legacy_name: "re_tee_tail_fade",
+    kind: CommandValueKind::Bool,
+    help: "Fade tee tail opacity along its length",
+};
+pub const CMD_TEE_TAIL_TAPER: ExtCommandSpec = ExtCommandSpec {
+    name: "re_tee_tail_taper",
+    legacy_name: "re_tee_tail_taper",
+    kind: CommandValueKind::Bool,
+    help: "Taper tee tail width along its length",
+};
+pub const CMD_TEE_TAIL_COLOR_MODE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_tee_tail_color_mode",
+    legacy_name: "re_tee_tail_color_mode",
+    kind: CommandValueKind::Choice {
+        choices: &["Solid", "Tee color", "RGB", "Speed"],
+    },
+    help: "Tee tail coloring mode",
+};
+pub const CMD_TEE_TAIL_STYLE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_tee_tail_style",
+    legacy_name: "re_tee_tail_style",
+    kind: CommandValueKind::Choice {
+        choices: &[
+            "Simple",
+            "Sparkle pixels",
+            "Neon glow",
+            "Helix",
+            "Plasma orbs",
+        ],
+    },
+    help: "Visual rendering style of tee tail",
+};
+pub const CMD_TEE_TAIL_SPARKLE_DENSITY: ExtCommandSpec = ExtCommandSpec {
+    name: "re_tee_tail_sparkle_density",
+    legacy_name: "re_tee_tail_sparkle_density",
+    kind: CommandValueKind::Int {
+        min: 1,
+        max: 8,
+        unit: "",
+    },
+    help: "Number of sparkle particles emitted per tick",
+};
+pub const CMD_TEE_TAIL_SPARKLE_SIZE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_tee_tail_sparkle_size",
+    legacy_name: "re_tee_tail_sparkle_size",
+    kind: CommandValueKind::Int {
+        min: 50,
+        max: 250,
+        unit: "%",
+    },
+    help: "Sparkle pixel and glint size percentage",
+};
+pub const CMD_TEE_TAIL_SPARKLE_SPREAD: ExtCommandSpec = ExtCommandSpec {
+    name: "re_tee_tail_sparkle_spread",
+    legacy_name: "re_tee_tail_sparkle_spread",
+    kind: CommandValueKind::Int {
+        min: 20,
+        max: 250,
+        unit: "%",
+    },
+    help: "Sparkle trail scatter radius percentage",
+};
+pub const CMD_TEE_TAIL_SPARKLE_SPEED: ExtCommandSpec = ExtCommandSpec {
+    name: "re_tee_tail_sparkle_speed",
+    legacy_name: "re_tee_tail_sparkle_speed",
+    kind: CommandValueKind::Int {
+        min: 0,
+        max: 300,
+        unit: "%",
+    },
+    help: "Sparkle twinkle and drift speed percentage",
+};
+pub const CMD_TEE_TAIL_HELIX_COUNT: ExtCommandSpec = ExtCommandSpec {
+    name: "re_tee_tail_helix_count",
+    legacy_name: "re_tee_tail_helix_count",
+    kind: CommandValueKind::Int {
+        min: 2,
+        max: 4,
+        unit: "",
+    },
+    help: "Number of strands in Helix tee tail style (2, 3, or 4)",
+};
+pub const CMD_TEE_TAIL_COLOR: ExtCommandSpec = ExtCommandSpec {
+    name: "re_tee_tail_color",
+    legacy_name: "re_tee_tail_color",
+    kind: CommandValueKind::Color,
+    help: "Solid tee tail color (packed HSLA)",
+};
+pub const CMD_TEE_TAIL_WIDTH: ExtCommandSpec = ExtCommandSpec {
+    name: "re_tee_tail_width",
+    legacy_name: "re_tee_tail_width",
+    kind: CommandValueKind::Int {
+        min: 0,
+        max: 20,
+        unit: "",
+    },
+    help: "Tee tail width (0 = thin line)",
+};
+pub const CMD_TEE_TAIL_LENGTH: ExtCommandSpec = ExtCommandSpec {
+    name: "re_tee_tail_length",
+    legacy_name: "re_tee_tail_length",
+    kind: CommandValueKind::Int {
+        min: 5,
+        max: 200,
+        unit: "",
+    },
+    help: "Tee tail history length in ticks",
+};
+pub const CMD_TEE_TAIL_ALPHA: ExtCommandSpec = ExtCommandSpec {
+    name: "re_tee_tail_alpha",
+    legacy_name: "re_tee_tail_alpha",
+    kind: CommandValueKind::Int {
+        min: 1,
+        max: 100,
+        unit: "%",
+    },
+    help: "Tee tail opacity percentage",
+};
+pub const CMD_BG_DRAW_COLOR: ExtCommandSpec = ExtCommandSpec {
+    name: "re_bg_draw_color",
+    legacy_name: "re_bg_draw_color",
+    kind: CommandValueKind::Color,
+    help: "Cursor draw stroke color (packed HSLA)",
+};
+pub const CMD_BG_DRAW_WIDTH: ExtCommandSpec = ExtCommandSpec {
+    name: "re_bg_draw_width",
+    legacy_name: "re_bg_draw_width",
+    kind: CommandValueKind::Int {
+        min: 1,
+        max: 50,
+        unit: "",
+    },
+    help: "Cursor draw stroke width",
+};
+pub const CMD_BG_DRAW_FADE_TIME: ExtCommandSpec = ExtCommandSpec {
+    name: "re_bg_draw_fade_time",
+    legacy_name: "re_bg_draw_fade_time",
+    kind: CommandValueKind::Int {
+        min: 0,
+        max: 600,
+        unit: "s",
+    },
+    help: "Seconds until cursor draw strokes fade out (0 = never)",
+};
+pub const CMD_BG_DRAW_MAX_ITEMS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_bg_draw_max_items",
+    legacy_name: "re_bg_draw_max_items",
+    kind: CommandValueKind::Int {
+        min: 0,
+        max: 2048,
+        unit: "",
+    },
+    help: "Maximum number of cursor draw strokes kept in world",
+};
+pub const CMD_PLAYER_INDICATOR: ExtCommandSpec = ExtCommandSpec {
+    name: "re_player_indicator",
+    legacy_name: "re_player_indicator",
+    kind: CommandValueKind::Bool,
+    help: "Show radial direction indicators toward other players",
+};
+pub const CMD_PLAYER_INDICATOR_FREEZE_ONLY: ExtCommandSpec = ExtCommandSpec {
+    name: "re_player_indicator_freeze_only",
+    legacy_name: "re_player_indicator_freeze_only",
+    kind: CommandValueKind::Bool,
+    help: "Only show indicators for frozen players",
+};
+pub const CMD_PLAYER_INDICATOR_TEAM_ONLY: ExtCommandSpec = ExtCommandSpec {
+    name: "re_player_indicator_team_only",
+    legacy_name: "re_player_indicator_team_only",
+    kind: CommandValueKind::Bool,
+    help: "Only show indicators when inside a team",
+};
+pub const CMD_PLAYER_INDICATOR_HIDE_VISIBLE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_player_indicator_hide_visible",
+    legacy_name: "re_player_indicator_hide_visible",
+    kind: CommandValueKind::Bool,
+    help: "Hide indicators for players currently visible on screen",
+};
+pub const CMD_PLAYER_INDICATOR_TEES: ExtCommandSpec = ExtCommandSpec {
+    name: "re_player_indicator_tees",
+    legacy_name: "re_player_indicator_tees",
+    kind: CommandValueKind::Bool,
+    help: "Render mini tees instead of circles for player indicators",
+};
+pub const CMD_PLAYER_INDICATOR_RADIUS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_player_indicator_radius",
+    legacy_name: "re_player_indicator_radius",
+    kind: CommandValueKind::Int {
+        min: 1,
+        max: 16,
+        unit: "",
+    },
+    help: "Indicator marker size",
+};
+pub const CMD_PLAYER_INDICATOR_OPACITY: ExtCommandSpec = ExtCommandSpec {
+    name: "re_player_indicator_opacity",
+    legacy_name: "re_player_indicator_opacity",
+    kind: CommandValueKind::Int {
+        min: 0,
+        max: 100,
+        unit: "%",
+    },
+    help: "Indicator opacity percentage",
+};
+pub const CMD_PLAYER_INDICATOR_VAR_DIST: ExtCommandSpec = ExtCommandSpec {
+    name: "re_player_indicator_var_dist",
+    legacy_name: "re_player_indicator_var_dist",
+    kind: CommandValueKind::Bool,
+    help: "Scale indicator offset dynamically with player distance",
+};
+pub const CMD_PLAYER_INDICATOR_OFFSET: ExtCommandSpec = ExtCommandSpec {
+    name: "re_player_indicator_offset",
+    legacy_name: "re_player_indicator_offset",
+    kind: CommandValueKind::Int {
+        min: 16,
+        max: 200,
+        unit: "",
+    },
+    help: "Indicator orbit offset (or minimum offset when dynamic)",
+};
+pub const CMD_PLAYER_INDICATOR_OFFSET_MAX: ExtCommandSpec = ExtCommandSpec {
+    name: "re_player_indicator_offset_max",
+    legacy_name: "re_player_indicator_offset_max",
+    kind: CommandValueKind::Int {
+        min: 16,
+        max: 200,
+        unit: "",
+    },
+    help: "Maximum indicator orbit offset when dynamic distance is enabled",
+};
+pub const CMD_PLAYER_INDICATOR_MAX_DIST: ExtCommandSpec = ExtCommandSpec {
+    name: "re_player_indicator_max_dist",
+    legacy_name: "re_player_indicator_max_dist",
+    kind: CommandValueKind::Int {
+        min: 500,
+        max: 7000,
+        unit: "",
+    },
+    help: "Distance at which indicator reaches maximum offset",
+};
+pub const CMD_PLAYER_INDICATOR_ALIVE_COLOR: ExtCommandSpec = ExtCommandSpec {
+    name: "re_player_indicator_alive_color",
+    legacy_name: "re_player_indicator_alive_color",
+    kind: CommandValueKind::Color,
+    help: "Indicator color for alive players (packed HSLA)",
+};
+pub const CMD_PLAYER_INDICATOR_FREEZE_COLOR: ExtCommandSpec = ExtCommandSpec {
+    name: "re_player_indicator_freeze_color",
+    legacy_name: "re_player_indicator_freeze_color",
+    kind: CommandValueKind::Color,
+    help: "Indicator color for frozen players (packed HSLA)",
+};
+pub const CMD_PLAYER_INDICATOR_SAVED_COLOR: ExtCommandSpec = ExtCommandSpec {
+    name: "re_player_indicator_saved_color",
+    legacy_name: "re_player_indicator_saved_color",
+    kind: CommandValueKind::Color,
+    help: "Indicator color for frozen players being saved (packed HSLA)",
+};
+pub const CMD_PLAYER_INDICATOR_SMOOTH: ExtCommandSpec = ExtCommandSpec {
+    name: "re_player_indicator_smooth",
+    legacy_name: "re_player_indicator_smooth",
+    kind: CommandValueKind::Bool,
+    help: "Smooth indicator fade, orbit motion, and color transitions",
+};
+pub const CMD_PLAYER_INDICATOR_TRAIL: ExtCommandSpec = ExtCommandSpec {
+    name: "re_player_indicator_trail",
+    legacy_name: "re_player_indicator_trail",
+    kind: CommandValueKind::Bool,
+    help: "Render orbital motion trail behind player indicators",
+};
+pub const CMD_PLAYER_INDICATOR_EVENTS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_player_indicator_events",
+    legacy_name: "re_player_indicator_events",
+    kind: CommandValueKind::Bool,
+    help: "Show pulse reactions on unfreeze, hits, and saving state",
+};
+pub const CMD_HAMMER_HIT: ExtCommandSpec = ExtCommandSpec {
+    name: "re_hammer_hit",
+    legacy_name: "re_hammer_hit",
+    kind: CommandValueKind::Bool,
+    help: "Replace default hammer hit sprite with procedural animations",
+};
+pub const CMD_HAMMER_HIT_STYLE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_hammer_hit_style",
+    legacy_name: "re_hammer_hit_style",
+    kind: CommandValueKind::Choice {
+        choices: &[
+            "Shockwave Nova",
+            "Magic Circle",
+            "Particle Burst",
+            "Blackhole Implosion",
+            "Directional Slash",
+        ],
+    },
+    help: "Visual animation style for successful hammer hits",
+};
+pub const CMD_HAMMER_HIT_COLOR_MODE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_hammer_hit_color_mode",
+    legacy_name: "re_hammer_hit_color_mode",
+    kind: CommandValueKind::Choice {
+        choices: &["Tee color", "Victim color", "Custom color"],
+    },
+    help: "Color source for procedural hammer hit effects",
+};
+pub const CMD_HAMMER_HIT_COLOR: ExtCommandSpec = ExtCommandSpec {
+    name: "re_hammer_hit_color",
+    legacy_name: "re_hammer_hit_color",
+    kind: CommandValueKind::Color,
+    help: "Accent color for procedural hammer hit effects (packed HSLA)",
+};
+pub const CMD_HAMMER_HIT_SIZE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_hammer_hit_size",
+    legacy_name: "re_hammer_hit_size",
+    kind: CommandValueKind::Int {
+        min: 50,
+        max: 200,
+        unit: "%",
+    },
+    help: "Scale percentage of procedural hammer hit effects",
+};
+
+/// Hold/clear console command names for cursor drawing.
+pub const CMD_BG_DRAW_HOLD_NAME: &str = "+re_bg_draw";
+pub const CMD_BG_DRAW_ERASE_NAME: &str = "+re_bg_draw_erase";
+pub const CMD_BG_DRAW_CLEAR_NAME: &str = "re_bg_draw_clear";
+pub const CMD_INFO_PANEL_ORDER: ExtCommandSpec = ExtCommandSpec {
+    name: "re_info_panel_order",
+    legacy_name: "re_info_panel_order",
+    kind: CommandValueKind::Text,
+    help: "Item order codes for the info panel (l,r,f,p,d,c,v,a,z)",
+};
+pub const CMD_INFO_PANEL_SHOW_LOCAL_TIME: ExtCommandSpec = ExtCommandSpec {
+    name: "re_info_panel_show_local_time",
+    legacy_name: "re_info_panel_show_local_time",
+    kind: CommandValueKind::Bool,
+    help: "Show local time in the info panel",
+};
+pub const CMD_INFO_PANEL_SHOW_RACE_TIME: ExtCommandSpec = ExtCommandSpec {
+    name: "re_info_panel_show_race_time",
+    legacy_name: "re_info_panel_show_race_time",
+    kind: CommandValueKind::Bool,
+    help: "Show race time in the info panel",
+};
+pub const CMD_INFO_PANEL_SHOW_FPS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_info_panel_show_fps",
+    legacy_name: "re_info_panel_show_fps",
+    kind: CommandValueKind::Bool,
+    help: "Show FPS in the info panel",
+};
+pub const CMD_INFO_PANEL_SHOW_PING: ExtCommandSpec = ExtCommandSpec {
+    name: "re_info_panel_show_ping",
+    legacy_name: "re_info_panel_show_ping",
+    kind: CommandValueKind::Bool,
+    help: "Show ping in the info panel",
+};
+pub const CMD_INFO_PANEL_SHOW_PREDICTION: ExtCommandSpec = ExtCommandSpec {
+    name: "re_info_panel_show_prediction",
+    legacy_name: "re_info_panel_show_prediction",
+    kind: CommandValueKind::Bool,
+    help: "Show prediction margin in the info panel",
+};
+pub const CMD_INFO_PANEL_SHOW_POSITION: ExtCommandSpec = ExtCommandSpec {
+    name: "re_info_panel_show_position",
+    legacy_name: "re_info_panel_show_position",
+    kind: CommandValueKind::Bool,
+    help: "Show player position in the info panel",
+};
+pub const CMD_INFO_PANEL_SHOW_VELOCITY: ExtCommandSpec = ExtCommandSpec {
+    name: "re_info_panel_show_velocity",
+    legacy_name: "re_info_panel_show_velocity",
+    kind: CommandValueKind::Bool,
+    help: "Show player velocity in the info panel",
+};
+pub const CMD_INFO_PANEL_SHOW_ANGLE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_info_panel_show_angle",
+    legacy_name: "re_info_panel_show_angle",
+    kind: CommandValueKind::Bool,
+    help: "Show player target angle in the info panel",
+};
+pub const CMD_INFO_PANEL_SHOW_ZOOM: ExtCommandSpec = ExtCommandSpec {
+    name: "re_info_panel_show_zoom",
+    legacy_name: "re_info_panel_show_zoom",
+    kind: CommandValueKind::Bool,
+    help: "Show camera zoom in the info panel",
+};
 
 /// Hold-to-show stroke console command name for the jump height indicator.
 pub const CMD_JUMP_HEIGHT_HOLD_NAME: &str = "+re_jump_height";
@@ -387,7 +1232,10 @@ pub const EXTENTED_COMMANDS: &[ExtCommandSpec] = &[
     CMD_EMOTE_WHEEL_ANIM_MS,
     CMD_EMOTE_WHEEL_ANIM_MODE,
     CMD_EMOTE_WHEEL_HOVER_SCALE,
+    CMD_EMOTE_WHEEL_HOVER_ANIM_MS,
     CMD_NAMEPLATE_PING_CIRCLE,
+    CMD_NAMEPLATE_PING_POSITION,
+    CMD_NAMEPLATE_PING_STYLE,
     CMD_NAMEPLATE_COUNTRY,
     CMD_WHITE_FEET,
     CMD_FAST_INPUT,
@@ -416,6 +1264,115 @@ pub const EXTENTED_COMMANDS: &[ExtCommandSpec] = &[
     CMD_JUMP_HEIGHT_ALPHA,
     CMD_JUMP_HEIGHT_CEILING_STOP,
     CMD_JUMP_HEIGHT_HIDE_NO_JUMP,
+    CMD_INFO_PANEL,
+    CMD_INFO_PANEL_ANCHOR,
+    CMD_INFO_PANEL_OFFSET_Y,
+    CMD_INFO_PANEL_WIDTH,
+    CMD_INFO_PANEL_FIT_WIDTH,
+    CMD_INFO_PANEL_FONT_SIZE,
+    CMD_INFO_PANEL_ROUNDING,
+    CMD_INFO_PANEL_BG_COLOR,
+    CMD_INFO_PANEL_BG_ALPHA,
+    CMD_INFO_PANEL_TEXT_COLOR,
+    CMD_INFO_PANEL_TEXT_ALPHA,
+    CMD_INFO_PANEL_LABEL_COLOR,
+    CMD_INFO_PANEL_ACCENT,
+    CMD_INFO_PANEL_ACCENT_COLOR,
+    CMD_INFO_PANEL_LABELS,
+    CMD_INFO_PANEL_ICONS,
+    CMD_INFO_PANEL_DIVIDERS,
+    CMD_INFO_PANEL_COMPACT,
+    CMD_INFO_PANEL_DYNAMIC_COLORS,
+    CMD_INFO_PANEL_12H,
+    CMD_INFO_PANEL_SECONDS,
+    CMD_INFO_PANEL_TIMEZONE,
+    CMD_INFO_PANEL_TIMEZONE_FORMAT,
+    CMD_INFO_PANEL_PING_MS,
+    CMD_INFO_PANEL_PRED_MS,
+    CMD_INFO_PANEL_FPS_CUR,
+    CMD_INFO_PANEL_FPS_AVG,
+    CMD_INFO_PANEL_FPS_MAX,
+    CMD_INFO_PANEL_ORDER,
+    CMD_INFO_PANEL_SHOW_LOCAL_TIME,
+    CMD_INFO_PANEL_SHOW_RACE_TIME,
+    CMD_INFO_PANEL_SHOW_FPS,
+    CMD_INFO_PANEL_SHOW_PING,
+    CMD_INFO_PANEL_SHOW_PREDICTION,
+    CMD_INFO_PANEL_SHOW_POSITION,
+    CMD_INFO_PANEL_SHOW_VELOCITY,
+    CMD_INFO_PANEL_SHOW_ANGLE,
+    CMD_INFO_PANEL_SHOW_ZOOM,
+    CMD_FROZEN_TEES,
+    CMD_FROZEN_TEES_LAYOUT,
+    CMD_FROZEN_TEES_SKINS,
+    CMD_FROZEN_TEES_TEAM_ONLY,
+    CMD_FROZEN_TEES_TEXT,
+    CMD_FROZEN_TEES_SIZE,
+    CMD_FROZEN_TEES_MAX_ROWS,
+    CMD_OUTLINE,
+    CMD_OUTLINE_ENTITIES,
+    CMD_OUTLINE_SOLID,
+    CMD_OUTLINE_WIDTH_SOLID,
+    CMD_OUTLINE_COLOR_SOLID,
+    CMD_OUTLINE_FREEZE,
+    CMD_OUTLINE_WIDTH_FREEZE,
+    CMD_OUTLINE_COLOR_FREEZE,
+    CMD_OUTLINE_UNFREEZE,
+    CMD_OUTLINE_WIDTH_UNFREEZE,
+    CMD_OUTLINE_COLOR_UNFREEZE,
+    CMD_OUTLINE_KILL,
+    CMD_OUTLINE_WIDTH_KILL,
+    CMD_OUTLINE_COLOR_KILL,
+    CMD_OUTLINE_TELE,
+    CMD_OUTLINE_WIDTH_TELE,
+    CMD_OUTLINE_COLOR_TELE,
+    CMD_RGB_TEES,
+    CMD_RGB_WEAPONS,
+    CMD_RGB_HOOK,
+    CMD_RGB_OTHERS,
+    CMD_RGB_MODE,
+    CMD_RGB_SPEED,
+    CMD_TEE_TAIL,
+    CMD_TEE_TAIL_OTHERS,
+    CMD_TEE_TAIL_FADE,
+    CMD_TEE_TAIL_TAPER,
+    CMD_TEE_TAIL_COLOR_MODE,
+    CMD_TEE_TAIL_STYLE,
+    CMD_TEE_TAIL_SPARKLE_DENSITY,
+    CMD_TEE_TAIL_SPARKLE_SIZE,
+    CMD_TEE_TAIL_SPARKLE_SPREAD,
+    CMD_TEE_TAIL_SPARKLE_SPEED,
+    CMD_TEE_TAIL_HELIX_COUNT,
+    CMD_TEE_TAIL_COLOR,
+    CMD_TEE_TAIL_WIDTH,
+    CMD_TEE_TAIL_LENGTH,
+    CMD_TEE_TAIL_ALPHA,
+    CMD_BG_DRAW_COLOR,
+    CMD_BG_DRAW_WIDTH,
+    CMD_BG_DRAW_FADE_TIME,
+    CMD_BG_DRAW_MAX_ITEMS,
+    CMD_PLAYER_INDICATOR,
+    CMD_PLAYER_INDICATOR_FREEZE_ONLY,
+    CMD_PLAYER_INDICATOR_TEAM_ONLY,
+    CMD_PLAYER_INDICATOR_HIDE_VISIBLE,
+    CMD_PLAYER_INDICATOR_TEES,
+    CMD_PLAYER_INDICATOR_RADIUS,
+    CMD_PLAYER_INDICATOR_OPACITY,
+    CMD_PLAYER_INDICATOR_VAR_DIST,
+    CMD_PLAYER_INDICATOR_OFFSET,
+    CMD_PLAYER_INDICATOR_OFFSET_MAX,
+    CMD_PLAYER_INDICATOR_MAX_DIST,
+    CMD_PLAYER_INDICATOR_ALIVE_COLOR,
+    CMD_PLAYER_INDICATOR_FREEZE_COLOR,
+    CMD_PLAYER_INDICATOR_SAVED_COLOR,
+    CMD_PLAYER_INDICATOR_SMOOTH,
+    CMD_PLAYER_INDICATOR_TRAIL,
+    CMD_PLAYER_INDICATOR_EVENTS,
+    CMD_HAMMER_HIT,
+    CMD_HAMMER_HIT_STYLE,
+    CMD_HAMMER_HIT_COLOR_MODE,
+    CMD_HAMMER_HIT_COLOR,
+    CMD_HAMMER_HIT_SIZE,
 ];
 
 #[cfg(test)]

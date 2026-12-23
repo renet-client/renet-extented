@@ -897,6 +897,11 @@ pub struct GameState {
     pub server_game_type: String,
     pub extented: renet_extented::ExtentedConfig,
     pub jump_height_hold: bool,
+    pub rgb_animator: renet_extented::RgbColorAnimator,
+    pub outline_grid: renet_extented::OutlineMapGrid,
+    pub tee_tail: renet_extented::TeeTailTracker,
+    pub cursor_draw: renet_extented::CursorDrawState,
+    pub hammer_hit_fx: renet_extented::HammerHitFxTracker,
 }
 
 impl GameState {
@@ -997,6 +1002,11 @@ impl GameState {
             server_game_type: String::new(),
             extented: renet_extented::ExtentedConfig::default(),
             jump_height_hold: false,
+            rgb_animator: renet_extented::RgbColorAnimator::default(),
+            outline_grid: renet_extented::OutlineMapGrid::default(),
+            tee_tail: renet_extented::TeeTailTracker::default(),
+            cursor_draw: renet_extented::CursorDrawState::default(),
+            hammer_hit_fx: renet_extented::HammerHitFxTracker::default(),
         }
     }
 }

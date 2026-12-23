@@ -1599,6 +1599,7 @@ Based on DDRace by the DDRace developers,";
                 label: &str,
                 value: &mut u32,
                 default_color: ColorRgba,
+                alpha: bool,
             ) {
                 let mut r = *rect;
                 self.menus.do_line_color_picker(
@@ -1614,8 +1615,12 @@ Based on DDRace by the DDRace developers,";
                     default_color,
                     false,
                     None,
-                    false,
+                    alpha,
                 );
+            }
+
+            fn clear_cursor_draw(&mut self) {
+                self.ctx.gs.cursor_draw.reset();
             }
         }
 

@@ -86,6 +86,37 @@ struct MovementInformation {
     angle: f32,
 }
 
+#[derive(Default)]
+struct FpsHistory {
+    samples: std::collections::VecDeque<(f32, f32)>,
+    total_dt: f32,
+}
+
+impl FpsHistory {
+    fn push(&mut self, frame_time: f32) -> (i32, i32) {
+        let dt = frame_time.clamp(1e-4, 0.25);
+        let fps = 1.0 / dt;
+        self.samples.push_back((fps, dt));
+        self.total_dt += dt;
+        while self.total_dt > 5.0 && self.samples.len() > 1 {
+            if let Some((_, old_dt)) = self.samples.pop_front() {
+                self.total_dt -= old_dt;
+            }
+        }
+        let avg = if self.total_dt > 0.0 {
+            (self.samples.len() as f32 / self.total_dt).round() as i32
+        } else {
+            fps.round() as i32
+        };
+        let max = self
+            .samples
+            .iter()
+            .fold(0.0f32, |m, &(f, _)| m.max(f))
+            .round() as i32;
+        (avg, max)
+    }
+}
+
 /// The `static float s_TextWidth*` values of the original.
 #[derive(Default)]
 struct StaticWidths {
@@ -157,6 +188,8 @@ pub struct Hud {
     team0_mode_offset: i32,
     lock_mode_offset: i32,
 
+    ext_info_panel_bottom_reserved: f32,
+    ext_fps_history: FpsHistory,
     widths: StaticWidths,
 }
 
@@ -246,6 +279,8 @@ impl Hud {
             practice_mode_offset: 0,
             team0_mode_offset: 0,
             lock_mode_offset: 0,
+            ext_info_panel_bottom_reserved: 0.0,
+            ext_fps_history: FpsHistory::default(),
             widths: StaticWidths::default(),
         }
     }
@@ -1805,13 +1840,7 @@ impl Hud {
 
         let start_x = self.width - box_width;
         let mut start_y = 285.0 - box_height - 4.0; // 4 units distance to the next display;
-        if cfg.cl_showhud_player_position != 0
-            || cfg.cl_showhud_player_speed != 0
-            || cfg.cl_showhud_player_angle != 0
-        {
-            start_y -= 4.0;
-        }
-        start_y -= self.get_movement_information_box_height(ctx);
+        start_y -= self.right_info_panel_reserved_height(ctx);
 
         if cfg.cl_showhud_score != 0 {
             start_y -= 56.0;
@@ -1860,13 +1889,7 @@ impl Hud {
 
         let start_x = self.width - box_width;
         let mut start_y = 285.0 - box_height - 4.0; // 4 units distance to the next display;
-        if cfg.cl_showhud_player_position != 0
-            || cfg.cl_showhud_player_speed != 0
-            || cfg.cl_showhud_player_angle != 0
-        {
-            start_y -= 4.0;
-        }
-        start_y -= self.get_movement_information_box_height(ctx);
+        start_y -= self.right_info_panel_reserved_height(ctx);
 
         if cfg.cl_showhud_score != 0 {
             start_y -= 56.0;
@@ -1912,6 +1935,21 @@ impl Hud {
             1.0,
             1.0,
         );
+    }
+
+    fn right_info_panel_reserved_height(&self, ctx: &Ctx<'_>) -> f32 {
+        let cfg = ctx.config();
+        if ctx.gs.extented.info_panel != 0 {
+            return self.ext_info_panel_bottom_reserved;
+        }
+        let mut h = self.get_movement_information_box_height(ctx);
+        if cfg.cl_showhud_player_position != 0
+            || cfg.cl_showhud_player_speed != 0
+            || cfg.cl_showhud_player_angle != 0
+        {
+            h += 4.0;
+        }
+        h
     }
 
     /// `GetMovementInformationBoxHeight`.
@@ -2044,6 +2082,192 @@ impl Hud {
             out.angle = angle * 180.0 / PI;
         }
         out
+    }
+
+    /// Extended right-side info panel replacing `render_movement_information`
+    /// when `re_info_panel` is enabled.
+    fn prepare_extented_info_panel(
+        &mut self,
+        ctx: &mut Ctx<'_>,
+    ) -> (Vec<renet_extented::InfoPanelRow>, f32, f32) {
+        let ext = ctx.gs.extented.clone();
+        if ext.info_panel == 0 {
+            self.ext_info_panel_bottom_reserved = 0.0;
+            return (Vec::new(), 0.0, 0.0);
+        }
+
+        let dummy = ctx.dummy();
+        let spec = ctx.gs.snap.spec_info;
+        let client_id = if spec.active {
+            spec.spectator_id
+        } else {
+            ctx.gs.snap.local_client_id
+        };
+
+        let time_fmt = if ext.info_panel_12h != 0 {
+            if ext.info_panel_seconds != 0 {
+                "%I:%M:%S %p"
+            } else {
+                "%I:%M %p"
+            }
+        } else if ext.info_panel_seconds != 0 {
+            "%H:%M:%S"
+        } else {
+            "%H:%M"
+        };
+        let now = chrono::Local::now();
+        let mut local_time = now.format(time_fmt).to_string();
+        if ext.info_panel_12h != 0 && local_time.starts_with('0') {
+            local_time.remove(0);
+        }
+        let utc_offset_secs = now.offset().local_minus_utc();
+
+        let race_time = ctx.gs.snap.game_info_obj.map(|gi| {
+            let tick = ctx.client.game_tick(dummy);
+            let speed = ctx.client.game_tick_speed().max(1);
+            let mut time = if gi.time_limit != 0 && gi.warmup_timer <= 0 {
+                let t = gi.time_limit * 60 - ((tick - gi.round_start_tick) / speed);
+                if gi.game_state_flags & GAMESTATEFLAG_GAMEOVER != 0 {
+                    0
+                } else {
+                    t
+                }
+            } else if gi.game_state_flags & GAMESTATEFLAG_RACETIME != 0 {
+                (tick + gi.warmup_timer) / speed
+            } else {
+                (tick - gi.round_start_tick) / speed
+            };
+            time = time.max(0);
+            let urgent = gi.time_limit != 0 && gi.warmup_timer <= 0 && time <= 60;
+            (str_time(time as i64 * 100, TimeFormat::Days), urgent)
+        });
+
+        let fps_cur = (1.0 / ctx.client.frame_time_average().max(1e-5)).round() as i32;
+        let (fps_avg, fps_max) = self.ext_fps_history.push(ctx.client.render_frame_time());
+        let ping = usize::try_from(client_id)
+            .ok()
+            .and_then(|cid| ctx.gs.snap.player_infos.get(cid).copied().flatten())
+            .map(|info| {
+                (
+                    info.latency,
+                    renet_render::render_tools::RenderTools::ping_text_color(info.latency),
+                )
+            });
+
+        let text_alpha = ext.info_panel_text_alpha.clamp(0, 100) as f32 / 100.0;
+        let base_text = renet_extented::unpack_hsla_color(ext.info_panel_text_color, text_alpha);
+        let speed_color = |change: SpeedChange| match change {
+            SpeedChange::Increase => rgba(0.0, 1.0, 0.0, 1.0),
+            SpeedChange::Decrease => rgba(1.0, 0.5, 0.5, 1.0),
+            SpeedChange::None => base_text,
+        };
+
+        let mut pos = None;
+        let mut vel = None;
+        let mut angle = None;
+        if client_id == SPEC_FREEVIEW {
+            let info = Self::get_movement_information(ctx, SPEC_FREEVIEW, dummy);
+            pos = Some((info.pos.x, info.pos.y));
+        } else if let Ok(cid) = usize::try_from(client_id)
+            && cid < MAX_CLIENTS as usize
+        {
+            let spec_char = ctx.gs.clients[cid].spec_char_present;
+            let active_char = ctx.gs.snap.characters[cid].active;
+            if spec_char || active_char {
+                let info = Self::get_movement_information(ctx, client_id, dummy);
+                pos = Some((info.pos.x, info.pos.y));
+                if !spec_char && active_char {
+                    vel = Some((
+                        (info.speed.x, speed_color(self.last_player_speed_change[0])),
+                        (info.speed.y, speed_color(self.last_player_speed_change[1])),
+                    ));
+                    angle = Some(info.angle);
+                }
+            }
+        }
+
+        let sample = renet_extented::InfoPanelSample {
+            local_time,
+            utc_offset_secs,
+            race_time,
+            fps_cur,
+            fps_avg,
+            fps_max,
+            ping,
+            prediction_ms: ctx.client.get_prediction_time(),
+            pos,
+            vel,
+            angle,
+            zoom: renet_extented::camera_zoom_to_console_units(ctx.comps.camera().zoom),
+        };
+        let rows = renet_extented::build_info_panel_rows(&ext, &sample, localize);
+        let Some(text_rc) = ctx.media.text.clone() else {
+            self.ext_info_panel_bottom_reserved = 0.0;
+            return (Vec::new(), 0.0, 0.0);
+        };
+        let gfx_rc = ctx.media.graphics.clone();
+        let mut gfx = gfx_rc.borrow_mut();
+        let mut text = text_rc.borrow_mut();
+        let (box_w, box_h) =
+            renet_extented::measure_info_panel_card(&mut gfx, &mut text, &ext, &rows, 1.0);
+
+        self.ext_info_panel_bottom_reserved = if box_h > 0.0
+            && ext.info_panel_anchor == renet_extented::INFO_PANEL_ANCHOR_BOTTOM
+        {
+            (box_h + 4.0 - (ext.info_panel_offset_y as f32).min(0.0)).max(0.0)
+        } else {
+            0.0
+        };
+
+        (rows, box_w, box_h)
+    }
+
+    fn render_extented_info_panel(
+        &self,
+        ctx: &Ctx<'_>,
+        rows: &[renet_extented::InfoPanelRow],
+        box_w: f32,
+        box_h: f32,
+    ) {
+        if rows.is_empty() || box_w <= 0.0 || box_h <= 0.0 {
+            return;
+        }
+        let Some(text_rc) = ctx.media.text.clone() else {
+            return;
+        };
+        let gfx_rc = ctx.media.graphics.clone();
+        let mut gfx = gfx_rc.borrow_mut();
+        let mut text = text_rc.borrow_mut();
+
+        let ext = &ctx.gs.extented;
+        let show_score = ctx.config().cl_showhud_score != 0;
+        let base_y = match ext.info_panel_anchor {
+            renet_extented::INFO_PANEL_ANCHOR_TOP => 36.0,
+            renet_extented::INFO_PANEL_ANCHOR_CENTER => (self.height - box_h) * 0.5,
+            _ => {
+                let mut y = 285.0 - box_h - 4.0;
+                if show_score {
+                    y -= 56.0;
+                }
+                y
+            }
+        };
+        let max_y = (self.height - box_h - 2.0).max(2.0);
+        let start_y = (base_y + ext.info_panel_offset_y as f32).clamp(2.0, max_y);
+        let start_x = self.width - box_w;
+
+        renet_extented::render_info_panel_card(
+            &mut gfx,
+            &mut text,
+            ext,
+            rows,
+            start_x,
+            start_y,
+            box_w,
+            box_h,
+            1.0,
+            Corners::L,
+        );
     }
 
     /// `RenderMovementInformation`.
@@ -2561,6 +2785,14 @@ impl Hud {
             return;
         };
 
+        let use_ext_panel = ctx.gs.extented.info_panel != 0;
+        let (ext_rows, ext_w, ext_h) = if use_ext_panel {
+            self.prepare_extented_info_panel(ctx)
+        } else {
+            self.ext_info_panel_bottom_reserved = 0.0;
+            (Vec::new(), 0.0, 0.0)
+        };
+
         if ctx.gs.snap.local_character_id.is_some()
             && !spec_active
             && gi.game_state_flags & GAMESTATEFLAG_GAMEOVER == 0
@@ -2585,7 +2817,9 @@ impl Hud {
                 }
                 self.render_spectator_count(ctx, &mut gfx, &mut text);
             }
-            self.render_movement_information(ctx);
+            if !use_ext_panel {
+                self.render_movement_information(ctx);
+            }
             let mut gfx = gfx_rc.borrow_mut();
             let mut text = text_rc.borrow_mut();
             self.render_ddrace_effects(ctx, &mut gfx, &mut text);
@@ -2609,8 +2843,13 @@ impl Hud {
                     self.render_player_state(ctx, &mut gfx, spectator_id);
                 }
             }
-            self.render_movement_information(ctx);
+            if !use_ext_panel {
+                self.render_movement_information(ctx);
+            }
             self.render_spectator_hud(ctx);
+        }
+        if use_ext_panel {
+            self.render_extented_info_panel(ctx, &ext_rows, ext_w, ext_h);
         }
 
         {
@@ -2630,6 +2869,11 @@ impl Hud {
             self.render_warmup_timer(ctx, gfx, text);
             self.render_text_info(ctx, gfx, text);
         }
+        if gi.game_state_flags & GAMESTATEFLAG_GAMEOVER == 0
+            && !crate::components::scoreboard::is_active(ctx)
+        {
+            self.render_frozen_tees(ctx);
+        }
         self.render_local_time(ctx, (self.width / 7.0) * 3.0);
         {
             let mut gfx = gfx_rc.borrow_mut();
@@ -2647,6 +2891,141 @@ impl Hud {
             let mut gfx = gfx_rc.borrow_mut();
             let mut text = text_rc.borrow_mut();
             self.render_record(ctx, &mut gfx, &mut text);
+        }
+    }
+
+    fn render_frozen_tees(&self, ctx: &mut Ctx<'_>) {
+        let ext = ctx.gs.extented.clone();
+        if ext.frozen_tees == 0 {
+            return;
+        }
+        let spec = ctx.gs.snap.spec_info;
+        let local_id = if spec.active && spec.spectator_id != SPEC_FREEVIEW {
+            spec.spectator_id
+        } else {
+            ctx.gs.snap.local_client_id
+        };
+        let local_team = if local_id >= 0 {
+            ctx.gs.teams.team(local_id)
+        } else {
+            0
+        };
+        if ext.frozen_tees_team_only != 0 && local_team == 0 {
+            return;
+        }
+
+        let mut entries = Vec::new();
+        let mut num_frozen = 0usize;
+        for cid in 0..MAX_CLIENTS {
+            let idx = cid as usize;
+            if !ctx.gs.snap.characters[idx].active || ctx.gs.snap.player_infos[idx].is_none() {
+                continue;
+            }
+            if ctx.gs.teams.team(cid) != local_team {
+                continue;
+            }
+            let c = &ctx.gs.clients[idx];
+            let ch = &ctx.gs.snap.characters[idx];
+            let frozen = if cid == ctx.gs.local_ids[0] || cid == ctx.gs.local_ids[1] {
+                c.predicted.freeze_end != 0
+            } else {
+                c.freeze_end != 0 || (ch.has_extended_data && ch.extended_data.freeze_end != 0)
+            };
+            if frozen {
+                num_frozen += 1;
+            }
+            entries.push(renet_extented::FrozenTeeEntry {
+                client_id: idx,
+                frozen,
+            });
+        }
+        let show_fps_or_pred = ctx.config().cl_showfps != 0
+            || (ctx.config().cl_showpred != 0 && ctx.client.state() != ClientState::DemoPlayback);
+        let Some(layout) = renet_extented::compute_frozen_tees_layout(
+            &ext,
+            self.width,
+            self.height,
+            show_fps_or_pred,
+            &entries,
+        ) else {
+            return;
+        };
+
+        let ninja_ri = crate::with_slot!(ctx, players, |p, _cx| {
+            let players = p
+                .as_any()
+                .downcast_ref::<Players>()
+                .expect("players component");
+            players
+                .ninja_tee_render_info()
+                .map(|n| n.borrow().tee_render_info)
+        });
+        let config = crate::components::map_layers::render_config(ctx);
+        let dummy = ctx.dummy();
+        let is_team = is_team_play(ctx.gs);
+        let Some(rt_rc) = ctx.media.render_tools.clone().into() else {
+            return;
+        };
+        let gfx_rc = ctx.media.graphics.clone();
+        let Some(text_rc) = ctx.media.text.clone() else {
+            return;
+        };
+        {
+            let mut gfx = gfx_rc.borrow_mut();
+            gfx.draw_rect(
+                layout.box_x,
+                layout.box_y,
+                layout.box_w,
+                layout.box_h,
+                rgba(0.0, 0.0, 0.0, 0.4),
+                layout.corners,
+                5.0,
+            );
+            if let Some(rt) = rt_rc.borrow().as_ref() {
+                for slot in &layout.slots {
+                    let mut ri = ctx.gs.clients[slot.client_id].render_info;
+                    if slot.frozen && ext.frozen_tees_skins == 0
+                        && let Some(ninja) = ninja_ri
+                    {
+                        ri.sixup[dummy].reset();
+                        ri.apply_skin(&ninja);
+                        ri.custom_colored_skin = is_team;
+                        if !is_team {
+                            ri.color_body = ColorRgba::new(1.0, 1.0, 1.0, 1.0);
+                            ri.color_feet = ColorRgba::new(1.0, 1.0, 1.0, 1.0);
+                        }
+                    }
+                    ri.size = ext.frozen_tees_size.clamp(8, 27) as f32;
+                    let alpha = if slot.frozen && ext.frozen_tees_skins != 0 {
+                        0.45
+                    } else {
+                        1.0
+                    };
+                    let emote = if slot.frozen { EMOTE_PAIN } else { EMOTE_NORMAL };
+                    rt.render_tee(
+                        &mut gfx,
+                        &config,
+                        &renet_render::render_tools::AnimState::idle(),
+                        &ri,
+                        emote,
+                        GVec2::new(1.0, 0.0),
+                        GVec2::new(slot.x, slot.y),
+                        alpha,
+                    );
+                }
+            }
+        }
+        if let Some(counter) =
+            renet_extented::format_frozen_counter(ext.frozen_tees_text, entries.len(), num_frozen)
+        {
+            let mut gfx = gfx_rc.borrow_mut();
+            let mut text = text_rc.borrow_mut();
+            let font_size = 7.0;
+            let tw = text.text_width(&mut gfx, font_size, &counter, None, -1.0, 0);
+            let tx = (layout.box_x + (layout.box_w - tw) * 0.5).clamp(1.0, self.width - tw - 1.0);
+            let ty = layout.box_y + layout.box_h + 1.0;
+            text.set_text_color(rgba(1.0, 1.0, 1.0, 1.0));
+            text.text(&mut gfx, tx, ty, font_size, &counter, -1.0);
         }
     }
 }
