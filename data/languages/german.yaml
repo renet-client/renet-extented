@@ -3,6 +3,7 @@ translations:
   "Return delay": "Rückkehrverzögerung"
   "Show hammer in HUD": "Hammer im HUD anzeigen"
   "Buffer next hit": "Nächsten Schlag puffern"
+  "Gores mode keeps the gun equipped between hammer hits: when the hammer is selected, pressing fire automatically switches to it for one hit, then returns to the gun after reloading.": ""
   "Jump height": ""
   "Enable": ""
   "OK": ""

@@ -3,6 +3,7 @@ translations:
   "Return delay": "복귀 지연"
   "Show hammer in HUD": "HUD에 망치 표시"
   "Buffer next hit": "다음 타격 입력 저장"
+  "Gores mode keeps the gun equipped between hammer hits: when the hammer is selected, pressing fire automatically switches to it for one hit, then returns to the gun after reloading.": ""
   "Jump height": ""
   "Enable": ""
   "OK": ""

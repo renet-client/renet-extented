@@ -3,6 +3,7 @@ translations:
   "Return delay": "Atraso de retorno"
   "Show hammer in HUD": "Amosar o martelo no HUD"
   "Buffer next hit": "Gardar o seguinte golpe"
+  "Gores mode keeps the gun equipped between hammer hits: when the hammer is selected, pressing fire automatically switches to it for one hit, then returns to the gun after reloading.": ""
   "Jump height": ""
   "Enable": ""
   "OK": ""

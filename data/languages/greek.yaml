@@ -3,6 +3,7 @@ translations:
   "Return delay": "Καθυστέρηση επιστροφής"
   "Show hammer in HUD": "Εμφάνιση σφυριού στο HUD"
   "Buffer next hit": "Αποθήκευση επόμενου χτυπήματος"
+  "Gores mode keeps the gun equipped between hammer hits: when the hammer is selected, pressing fire automatically switches to it for one hit, then returns to the gun after reloading.": ""
   "Jump height": ""
   "Enable": ""
   "OK": ""

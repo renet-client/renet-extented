@@ -357,11 +357,15 @@ mod tests {
         ),
     ];
 
-    const GORES_TRANSLATIONS: [(&str, &str); 4] = [
+    const GORES_TRANSLATIONS: [(&str, &str); 5] = [
         ("Gores mode", "Режим Gores"),
         ("Return delay", "Задержка возврата"),
         ("Show hammer in HUD", "Отображать молот в HUD"),
         ("Buffer next hit", "Буфер следующего удара"),
+        (
+            "Gores mode keeps the gun equipped between hammer hits: when the hammer is selected, pressing fire automatically switches to it for one hit, then returns to the gun after reloading.",
+            "Режим Gores держит пистолет между ударами молота: при выбранном молоте нажатие атаки автоматически переключает на него для одного удара, а после перезарядки возвращает пистолет.",
+        ),
     ];
 
     fn embedded_yaml(filename: &str) -> YamlValue {

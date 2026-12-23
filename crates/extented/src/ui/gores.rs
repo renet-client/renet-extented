@@ -1,7 +1,8 @@
 use renet_ui::{ScrollRegion, UiCtx, UiRect};
 
 use super::widgets::{
-    ROW_HEIGHT, SectionBoxOptions, begin_section_box, ext_checkbox, ext_slider, next_row,
+    ROW_HEIGHT, SectionBoxHelp, SectionBoxOptions, begin_section_box, ext_checkbox, ext_slider,
+    next_row,
 };
 use super::{ExtentedUiHost, ExtentedUiState};
 use crate::commands::{
@@ -17,13 +18,20 @@ pub(super) fn render_gores_box(
     cfg: &mut ExtentedConfig,
     host: &mut dyn ExtentedUiHost,
 ) -> bool {
+    let help = host.localize("Gores mode keeps the gun equipped between hammer hits: when the hammer is selected, pressing fire automatically switches to it for one hit, then returns to the gun after reloading.");
     let (mut box_area, clipped) = begin_section_box(
         ui,
         scroll,
         col,
         &host.localize("Gores mode"),
         4,
-        SectionBoxOptions::default(),
+        SectionBoxOptions {
+            help: Some(SectionBoxHelp {
+                button: &state.gores_help_button,
+                text: &help,
+            }),
+            ..SectionBoxOptions::default()
+        },
         host,
     );
     if clipped {
