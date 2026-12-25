@@ -370,6 +370,10 @@ pub struct ClientData {
 
     /// Extended improved antiping state (`m_TcAntiPingImproved`).
     pub improved_antiping: renet_extented::ImprovedAntiPingClientState,
+    /// Extended multi-mode ring buffer (`vel`, `hook_pos`, `hook_state`, `hooked_player`, `frozen`).
+    pub pred_ring: renet_extented::ClientPredRing,
+    /// `F` mode smoothed extrapolation state.
+    pub f_mode_smoother: renet_extented::FModeSmoother,
     /// 0.7 skin (`m_aSixup`).
     pub sixup: [ClientSixup; NUM_DUMMIES],
 }
@@ -441,6 +445,8 @@ impl ClientData {
             spec_char_present: false,
             spec_char: Default::default(),
             improved_antiping: renet_extented::ImprovedAntiPingClientState::default(),
+            pred_ring: renet_extented::ClientPredRing::default(),
+            f_mode_smoother: renet_extented::FModeSmoother::default(),
             sixup: Default::default(),
         }
     }
@@ -529,6 +535,8 @@ impl ClientData {
         self.spec_char_present = false;
         self.spec_char = Default::default();
         self.improved_antiping = renet_extented::ImprovedAntiPingClientState::default();
+        self.pred_ring.reset();
+        self.f_mode_smoother = renet_extented::FModeSmoother::default();
 
         for info in &mut self.sixup {
             info.reset();
@@ -814,6 +822,11 @@ pub struct GameState {
     pub smooth_intra_tick: f32,
     pub antiping_prev_game_tick: i32,
     pub fast_inputs: [NetObjPlayerInput; NUM_DUMMIES],
+    pub received_pre_input: bool,
+    pub snow_render_hook_logic: bool,
+    pub network_timing: renet_extented::NetworkTimingTracker,
+    pub auto_margin: renet_extented::AutoMarginTracker,
+    pub predicted_death: renet_extented::PredictedDeathTracker,
 
     pub map_best_time_seconds: i32,
     pub map_best_time_millis: i32,
@@ -947,6 +960,11 @@ impl GameState {
             smooth_intra_tick: 0.0,
             antiping_prev_game_tick: 0,
             fast_inputs: [NetObjPlayerInput::default(); NUM_DUMMIES],
+            received_pre_input: false,
+            snow_render_hook_logic: false,
+            network_timing: renet_extented::NetworkTimingTracker::default(),
+            auto_margin: renet_extented::AutoMarginTracker::default(),
+            predicted_death: renet_extented::PredictedDeathTracker::default(),
             map_best_time_seconds: finish_time::UNSET,
             map_best_time_millis: 0,
             map_description: String::new(),

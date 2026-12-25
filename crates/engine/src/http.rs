@@ -913,11 +913,16 @@ fn configure(req: &Arc<HttpRequest>, cfg: &HttpConfig) -> Option<Easy2<Transfer>
             RequestType::Get => {}
             RequestType::Head => easy.nobody(true)?,
             RequestType::Post | RequestType::PostJson => {
-                headers.push(if req.ty == RequestType::PostJson {
-                    "Content-Type: application/json".into()
-                } else {
-                    "Content-Type:".into()
-                });
+                let has_ct = headers
+                    .iter()
+                    .any(|h| h.to_ascii_lowercase().starts_with("content-type:"));
+                if !has_ct {
+                    headers.push(if req.ty == RequestType::PostJson {
+                        "Content-Type: application/json".into()
+                    } else {
+                        "Content-Type:".into()
+                    });
+                }
                 easy.post(true)?;
                 easy.post_field_size(req.body.len() as u64)?;
                 easy.post_fields_copy(&req.body)?;

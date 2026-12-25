@@ -263,7 +263,7 @@ impl Voting {
         ui.do_label(&left_column, &self.description, 6.0, TEXTALIGN_ML, &props);
 
         let (_, view) = view.h_split_top(3.0);
-        let (row, _) = view.h_split_top(6.0);
+        let (row, view) = view.h_split_top(6.0);
         let buf = format!(
             "{} {}",
             crate::localization::localize("Reason:"),

@@ -307,6 +307,7 @@ pub struct Client {
     pub(crate) map_download_name: String,
     pub(crate) map_download_file_temp: Option<File>,
     pub(crate) map_download_chunk: i32,
+    pub(crate) map_download_requested_chunk: i32,
     pub(crate) map_download_crc: i32,
     pub(crate) map_download_amount: i32,
     pub(crate) map_download_total_size: i32,
@@ -533,6 +534,7 @@ impl Client {
             map_download_name: String::new(),
             map_download_file_temp: None,
             map_download_chunk: 0,
+            map_download_requested_chunk: 0,
             map_download_crc: 0,
             map_download_amount: -1,
             map_download_total_size: -1,
@@ -990,6 +992,7 @@ impl Client {
             let msg = MsgPacker::new(renet_protocol::system7::NETMSG_REQUEST_MAP_DATA, true, true);
             self.send_msg(CONN_MAIN, &msg, MSGFLAG_VITAL | MSGFLAG_FLUSH);
         } else {
+            self.map_download_requested_chunk = self.map_download_chunk + 1;
             let mut msg = MsgPacker::new(NETMSG_REQUEST_MAP_DATA, true, false);
             msg.add_int(self.map_download_chunk);
             self.send_msg(CONN_MAIN, &msg, MSGFLAG_VITAL | MSGFLAG_FLUSH);

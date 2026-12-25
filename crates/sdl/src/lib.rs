@@ -7,6 +7,7 @@ pub mod android;
 pub mod backend;
 pub mod ffi;
 pub mod input;
+pub mod layout;
 
 pub use backend::{SdlBackend, SdlConfig, SdlWindow};
 pub use input::SdlInput;

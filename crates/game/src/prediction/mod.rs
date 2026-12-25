@@ -75,6 +75,11 @@ pub struct WorldConfig {
     pub predict_events: bool,
     pub old_laser: bool,
     pub unfreeze_lag_delay_ticks: i32,
+    pub predict_ddnet_teleport: bool,
+    pub predict_tele_to_death: bool,
+    pub predict_death_tiles: bool,
+    pub predict_grenade_gores_tele: bool,
+    pub predict_vanilla_hammer_fix: bool,
 }
 
 /// A slab index of an entity in its world.

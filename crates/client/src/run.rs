@@ -462,7 +462,7 @@ impl Client {
                     self.send_input(gc);
                 }
 
-                if gc.check_fast_input(self) {
+                if gc.check_fast_input(self) || gc.always_repredict() {
                     repredict = true;
                 }
             }

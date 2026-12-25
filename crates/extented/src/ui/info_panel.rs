@@ -18,7 +18,8 @@ use crate::commands::{
     CMD_INFO_PANEL_COMPACT, CMD_INFO_PANEL_DIVIDERS, CMD_INFO_PANEL_DYNAMIC_COLORS,
     CMD_INFO_PANEL_FIT_WIDTH, CMD_INFO_PANEL_FONT_SIZE, CMD_INFO_PANEL_FPS_AVG,
     CMD_INFO_PANEL_FPS_CUR, CMD_INFO_PANEL_FPS_MAX, CMD_INFO_PANEL_ICONS,
-    CMD_INFO_PANEL_LABEL_COLOR, CMD_INFO_PANEL_LABELS, CMD_INFO_PANEL_OFFSET_Y,
+    CMD_INFO_PANEL_ICONS_POSITION, CMD_INFO_PANEL_LABEL_COLOR, CMD_INFO_PANEL_LABELS,
+    CMD_INFO_PANEL_OFFSET_Y,
     CMD_INFO_PANEL_ORDER, CMD_INFO_PANEL_PING_MS, CMD_INFO_PANEL_PRED_MS, CMD_INFO_PANEL_ROUNDING,
     CMD_INFO_PANEL_SECONDS, CMD_INFO_PANEL_SHOW_ANGLE, CMD_INFO_PANEL_SHOW_FPS,
     CMD_INFO_PANEL_SHOW_LOCAL_TIME, CMD_INFO_PANEL_SHOW_PING, CMD_INFO_PANEL_SHOW_POSITION,
@@ -41,6 +42,7 @@ pub(super) struct InfoPanelUiState {
     pub enable_id: UiId,
     pub help_button: ButtonContainer,
     pub icons_id: UiId,
+    pub icons_position_toggle: ExtToggleSelectorState,
     pub labels_drop_down: ExtDropDownState,
     pub dividers_id: UiId,
     pub dynamic_colors_id: UiId,
@@ -94,6 +96,7 @@ impl Default for InfoPanelUiState {
             enable_id: UiId::new_unique(),
             help_button: ButtonContainer::new(),
             icons_id: UiId::new_unique(),
+            icons_position_toggle: ExtToggleSelectorState::default(),
             labels_drop_down: ExtDropDownState::default(),
             dividers_id: UiId::new_unique(),
             dynamic_colors_id: UiId::new_unique(),
@@ -142,7 +145,7 @@ impl Default for InfoPanelUiState {
     }
 }
 
-pub(super) fn render_info_panel_left_column(
+pub(super) fn render_info_panel_column(
     ui: &mut UiCtx<'_>,
     scroll: &mut ScrollRegion,
     col: &mut UiRect,
@@ -151,13 +154,20 @@ pub(super) fn render_info_panel_left_column(
     host: &mut dyn ExtentedUiHost,
 ) -> bool {
     let enabled = cfg.info_panel != 0;
+    let num_rows = if !enabled {
+        1
+    } else if cfg.info_panel_icons != 0 {
+        7
+    } else {
+        6
+    };
     let help = host.localize("Replaces the standard right-side movement info box with a customizable panel showing time, race timer, FPS, ping, prediction, position, velocity, angle, and zoom.");
     let (mut box_area, clipped) = begin_section_box(
         ui,
         scroll,
         col,
         &host.localize("Info panel"),
-        if enabled { 6 } else { 1 },
+        num_rows,
         SectionBoxOptions {
             help: Some(SectionBoxHelp {
                 button: &state.info_panel.help_button,
@@ -185,24 +195,10 @@ pub(super) fn render_info_panel_left_column(
         }
     }
     if cfg.info_panel != 0 {
+        changed |= render_interactive_preview_box(ui, scroll, col, &mut state.info_panel, cfg, host);
+        changed |= render_selected_item_box(ui, scroll, col, &mut state.info_panel, cfg, host);
         changed |= render_style_box(ui, scroll, col, &mut state.info_panel, cfg, host);
     }
-    changed
-}
-
-pub(super) fn render_info_panel_right_column(
-    ui: &mut UiCtx<'_>,
-    scroll: &mut ScrollRegion,
-    col: &mut UiRect,
-    state: &mut ExtentedUiState,
-    cfg: &mut ExtentedConfig,
-    host: &mut dyn ExtentedUiHost,
-) -> bool {
-    if cfg.info_panel == 0 {
-        return false;
-    }
-    let mut changed = render_interactive_preview_box(ui, scroll, col, &mut state.info_panel, cfg, host);
-    changed |= render_selected_item_box(ui, scroll, col, &mut state.info_panel, cfg, host);
     changed
 }
 
@@ -226,6 +222,24 @@ fn render_general_rows(
         ROW_HEIGHT,
         &CMD_INFO_PANEL_ICONS,
     );
+
+    if cfg.info_panel_icons != 0 {
+        let pos_left = host.localize("Left");
+        let pos_right = host.localize("Right");
+        let pos_lbl = host.localize("Icon position");
+        let pos_row = next_row(area);
+        changed |= ext_toggle_selector(
+            ui,
+            host,
+            &mut state.icons_position_toggle,
+            &pos_row,
+            &pos_lbl,
+            &mut cfg.info_panel_icons_position,
+            [&pos_left, &pos_right],
+            ToggleSelectorLayout::Horizontal,
+            &CMD_INFO_PANEL_ICONS_POSITION,
+        );
+    }
 
     let label_options = [
         host.localize("Short"),

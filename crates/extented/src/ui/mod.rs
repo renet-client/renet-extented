@@ -4,18 +4,22 @@ mod gores;
 mod info_panel;
 mod jump_height;
 mod network_input;
+mod network_input_latency;
 mod qol;
 mod visuals;
 mod visuals_extra;
 mod widgets;
 
 use info_panel::InfoPanelUiState;
+use network_input::NetworkInputUiState;
+use qol::{ChatTranslationUiState, EnhancedChatUiState};
 use visuals_extra::VisualsExtraUiState;
 
 use renet_graphics::{ColorRgba, Corners};
 use renet_ui::{ButtonContainer, ScrollRegion, ScrollRegionParams, UiCtx, UiId, UiRect};
 
 use crate::config::ExtentedConfig;
+use crate::features::ChatLanguageOption;
 pub use widgets::{
     ExtColorPickerState, ExtDropDownState, ExtEditBoxState, ExtSliderState,
     ExtToggleSelectorState, ROW_HEIGHT, ToggleSelectorLayout, ext_checkbox, ext_color_picker,
@@ -26,6 +30,20 @@ const TAB_VISUALS: usize = 0;
 const TAB_QOL: usize = 1;
 const TAB_NETWORK_INPUT: usize = 2;
 const NUM_TABS: usize = 3;
+
+/// Snapshot of core DDNet Anti-Ping settings exposed inside `Network & Input`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct AntiPingUiSettings {
+    pub antiping: i32,
+    pub players: i32,
+    pub grenade: i32,
+    pub weapons: i32,
+    pub smooth: i32,
+    pub gunfire: i32,
+    pub preinput: i32,
+    pub limit: i32,
+    pub percent: i32,
+}
 
 /// Host callbacks implemented by `gameclient` so `renet-extented` stays
 /// decoupled from `gameclient` internals.
@@ -58,6 +76,10 @@ pub trait ExtentedUiHost {
     fn set_prediction_margin(&mut self, value: i32);
     fn sub_tick_aiming(&self) -> i32;
     fn set_sub_tick_aiming(&mut self, value: i32);
+    fn antiping_settings(&self) -> AntiPingUiSettings {
+        AntiPingUiSettings::default()
+    }
+    fn set_antiping_settings(&mut self, _settings: AntiPingUiSettings) {}
     fn color_picker_line(
         &mut self,
         ui: &mut UiCtx<'_>,
@@ -70,6 +92,9 @@ pub trait ExtentedUiHost {
         alpha: bool,
     );
     fn clear_cursor_draw(&mut self);
+    fn translation_languages(&self) -> Vec<ChatLanguageOption> {
+        Vec::new()
+    }
 }
 
 /// Persistent widget IDs and scroll/dropdown states for the `Extented` tab.
@@ -97,31 +122,22 @@ pub struct ExtentedUiState {
     pub(super) emote_wheel_anim_mode_toggle: ExtToggleSelectorState,
     pub(super) emote_wheel_hover_scale_id: UiId,
     pub(super) emote_wheel_hover_anim: ExtSliderState,
+    pub(super) hud_weapon_anim_drop_down: ExtDropDownState,
     visuals_extra: VisualsExtraUiState,
     pub(super) hide_join_motd_id: UiId,
     pub(super) scoreboard_always_cursor_id: UiId,
+    pub(super) auto_select_hammer_id: UiId,
+    enhanced_chat: EnhancedChatUiState,
+    chat_translation: ChatTranslationUiState,
     info_panel: InfoPanelUiState,
-    pub(super) fast_input_id: UiId,
-    pub(super) fast_input_amount: ExtSliderState,
-    pub(super) fast_input_others_id: UiId,
-    pub(super) sub_tick_aiming_id: UiId,
-    pub(super) fast_input_repredict_hook_id: UiId,
     pub(super) gores_mode_id: UiId,
     pub(super) gores_help_button: ButtonContainer,
     pub(super) gores_return_delay_ms: ExtSliderState,
     pub(super) gores_buffer_id: UiId,
     pub(super) gores_hud_hammer_id: UiId,
-    pub(super) prediction_margin: ExtSliderState,
-    pub(super) remove_anti_id: UiId,
-    pub(super) remove_anti_ticks: ExtSliderState,
-    pub(super) remove_anti_delay_ticks: ExtSliderState,
-    pub(super) unpred_others_in_freeze_id: UiId,
-    pub(super) pred_margin_in_freeze_id: UiId,
-    pub(super) pred_margin_in_freeze_amount: ExtSliderState,
-    pub(super) antiping_improved_id: UiId,
-    pub(super) antiping_stable_direction_id: UiId,
-    pub(super) antiping_negative_buffer_id: UiId,
-    pub(super) antiping_uncertainty_scale: ExtSliderState,
+    pub(super) gores_notify_hammer_id: UiId,
+    pub(super) gores_notify_hammer_ms: ExtSliderState,
+    network_input: NetworkInputUiState,
 }
 
 impl Default for ExtentedUiState {
@@ -150,31 +166,22 @@ impl Default for ExtentedUiState {
             emote_wheel_anim_mode_toggle: ExtToggleSelectorState::default(),
             emote_wheel_hover_scale_id: UiId::new_unique(),
             emote_wheel_hover_anim: ExtSliderState::default(),
+            hud_weapon_anim_drop_down: ExtDropDownState::default(),
             visuals_extra: VisualsExtraUiState::default(),
             hide_join_motd_id: UiId::new_unique(),
             scoreboard_always_cursor_id: UiId::new_unique(),
+            auto_select_hammer_id: UiId::new_unique(),
+            enhanced_chat: EnhancedChatUiState::default(),
+            chat_translation: ChatTranslationUiState::default(),
             info_panel: InfoPanelUiState::default(),
-            fast_input_id: UiId::new_unique(),
-            fast_input_amount: ExtSliderState::default(),
-            fast_input_others_id: UiId::new_unique(),
-            sub_tick_aiming_id: UiId::new_unique(),
-            fast_input_repredict_hook_id: UiId::new_unique(),
             gores_mode_id: UiId::new_unique(),
             gores_help_button: ButtonContainer::new(),
             gores_return_delay_ms: ExtSliderState::default(),
             gores_buffer_id: UiId::new_unique(),
             gores_hud_hammer_id: UiId::new_unique(),
-            prediction_margin: ExtSliderState::default(),
-            remove_anti_id: UiId::new_unique(),
-            remove_anti_ticks: ExtSliderState::default(),
-            remove_anti_delay_ticks: ExtSliderState::default(),
-            unpred_others_in_freeze_id: UiId::new_unique(),
-            pred_margin_in_freeze_id: UiId::new_unique(),
-            pred_margin_in_freeze_amount: ExtSliderState::default(),
-            antiping_improved_id: UiId::new_unique(),
-            antiping_stable_direction_id: UiId::new_unique(),
-            antiping_negative_buffer_id: UiId::new_unique(),
-            antiping_uncertainty_scale: ExtSliderState::default(),
+            gores_notify_hammer_id: UiId::new_unique(),
+            gores_notify_hammer_ms: ExtSliderState::default(),
+            network_input: NetworkInputUiState::default(),
         }
     }
 }

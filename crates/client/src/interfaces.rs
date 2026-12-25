@@ -56,6 +56,26 @@ pub trait GameClient {
     fn check_fast_input(&mut self, _client: &mut Client) -> bool {
         false
     }
+    /// Reports high-resolution RTT and server input margin from `NETMSG_INPUTTIMING`.
+    fn on_network_timing_sample(&mut self, _rtt_ms: f32, _input_margin_ms: f32) {}
+    /// Reports snapshot arrival timing for adaptive jitter and packet-loss tracking.
+    fn on_snapshot_arrival(
+        &mut self,
+        _now_ticks: i64,
+        _freq: i64,
+        _tick_delta: i32,
+        _tick_speed: i32,
+        _dummy: usize,
+    ) {
+    }
+    /// Returns whether client prediction should re-run every frame.
+    fn always_repredict(&self) -> bool {
+        false
+    }
+    /// Returns optional pipelined chunk window size for 0.6 map downloads.
+    fn fast_map_download_window(&self) -> Option<i32> {
+        None
+    }
     /// `OnActivateEditor`.
     fn on_activate_editor(&mut self, _client: &mut Client) {}
 

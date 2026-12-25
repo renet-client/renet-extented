@@ -37,6 +37,7 @@ mod settings_tee;
 mod settings_tee7;
 mod start;
 pub(crate) mod touch_editor;
+pub(crate) use settings_controls::{apply_extented_binds, sync_extented_binds};
 
 pub const PAGE_NEWS: i32 = 1;
 pub const PAGE_GAME: i32 = 2;

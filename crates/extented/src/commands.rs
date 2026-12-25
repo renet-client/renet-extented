@@ -241,6 +241,299 @@ pub const CMD_FAST_INPUT_REPREDICT_HOOK: ExtCommandSpec = ExtCommandSpec {
     kind: CommandValueKind::Bool,
     help: "Repredict on mid-tick hook aim change (may lag)",
 };
+pub const CMD_INPUT_PRED_MODE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_input_pred_mode",
+    legacy_name: "re_input_pred_mode",
+    kind: CommandValueKind::Choice {
+        choices: &[
+            "Off",
+            "TClient",
+            "Best",
+            "Saiko",
+            "Delta",
+            "F",
+            "Cloud",
+            "Meow",
+            "Snow",
+            "Next",
+            "AClient",
+            "aX30",
+            "aXv2",
+            "aXv3",
+        ],
+    },
+    help: "Input prediction engine mode",
+};
+pub const CMD_INPUT_PRED_AMOUNT_TICKS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_input_pred_amount_ticks",
+    legacy_name: "re_input_pred_amount_ticks",
+    kind: CommandValueKind::Int {
+        min: 0,
+        max: 1000,
+        unit: "0.01 ticks",
+    },
+    help: "Input prediction lookahead offset in 0.01 ticks",
+};
+pub const CMD_INPUT_F_AMOUNT: ExtCommandSpec = ExtCommandSpec {
+    name: "re_input_f_amount",
+    legacy_name: "re_input_f_amount",
+    kind: CommandValueKind::Int {
+        min: 0,
+        max: 5000,
+        unit: "0.001 ticks",
+    },
+    help: "Fine input prediction offset in 0.001 ticks for F mode",
+};
+pub const CMD_INPUT_BEST_SMOOTHING: ExtCommandSpec = ExtCommandSpec {
+    name: "re_input_best_smoothing",
+    legacy_name: "re_input_best_smoothing",
+    kind: CommandValueKind::Int {
+        min: 0,
+        max: 100,
+        unit: "%",
+    },
+    help: "Best mode prediction offset attenuation percentage",
+};
+pub const CMD_INPUT_LATENCY_COMP: ExtCommandSpec = ExtCommandSpec {
+    name: "re_input_latency_comp",
+    legacy_name: "re_input_latency_comp",
+    kind: CommandValueKind::Int {
+        min: 0,
+        max: 50,
+        unit: "%",
+    },
+    help: "Extra latency compensation percentage for Best/AClient modes",
+};
+pub const CMD_INPUT_PRED_INTERP: ExtCommandSpec = ExtCommandSpec {
+    name: "re_input_pred_interp",
+    legacy_name: "re_input_pred_interp",
+    kind: CommandValueKind::Choice {
+        choices: &[
+            "Auto",
+            "Linear",
+            "Cubic",
+            "Smooth",
+            "Catmull-Rom",
+            "Monotone Hermite",
+            "Harmonic PCHIP",
+        ],
+    },
+    help: "Trajectory interpolation profile across predicted ticks",
+};
+pub const CMD_INPUT_PRED_INTERP_CURVE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_input_pred_interp_curve",
+    legacy_name: "re_input_pred_interp_curve",
+    kind: CommandValueKind::Int {
+        min: 1,
+        max: 3,
+        unit: "",
+    },
+    help: "Default curve preset for Best/AClient modes (1=Linear, 2=Cubic, 3=Smooth)",
+};
+pub const CMD_INPUT_ADAPTIVE_JITTER: ExtCommandSpec = ExtCommandSpec {
+    name: "re_input_adaptive_jitter",
+    legacy_name: "re_input_adaptive_jitter",
+    kind: CommandValueKind::Choice {
+        choices: &[
+            "Off",
+            "Auto",
+            "Ping variance",
+            "RTT + Snap jitter",
+            "EWMA + Loss",
+        ],
+    },
+    help: "Dynamic network jitter compensation layered on top of input prediction",
+};
+pub const CMD_INPUT_BOUNDARY_FILTER: ExtCommandSpec = ExtCommandSpec {
+    name: "re_input_boundary_filter",
+    legacy_name: "re_input_boundary_filter",
+    kind: CommandValueKind::Choice {
+        choices: &["Off", "Auto", "Line clamp", "Binary probe", "Axis wall-slide"],
+    },
+    help: "Prevents extrapolated positions from visually entering walls or freeze",
+};
+pub const CMD_INPUT_SPLIT_HOOK: ExtCommandSpec = ExtCommandSpec {
+    name: "re_input_split_hook",
+    legacy_name: "re_input_split_hook",
+    kind: CommandValueKind::Bool,
+    help: "Use a separate prediction offset for hook rendering",
+};
+pub const CMD_INPUT_HOOK_AMOUNT_MS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_input_hook_amount_ms",
+    legacy_name: "re_input_hook_amount_ms",
+    kind: CommandValueKind::Int {
+        min: 1,
+        max: 100,
+        unit: "ms",
+    },
+    help: "Separate hook prediction offset in milliseconds (TClient mode)",
+};
+pub const CMD_INPUT_HOOK_AMOUNT_TICKS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_input_hook_amount_ticks",
+    legacy_name: "re_input_hook_amount_ticks",
+    kind: CommandValueKind::Int {
+        min: 0,
+        max: 3000,
+        unit: "0.01 ticks",
+    },
+    help: "Separate hook prediction offset in 0.01 ticks",
+};
+pub const CMD_INPUT_SNOW_HOOK_LINK: ExtCommandSpec = ExtCommandSpec {
+    name: "re_input_snow_hook_link",
+    legacy_name: "re_input_snow_hook_link",
+    kind: CommandValueKind::Bool,
+    help: "Apply hook prediction offset to hooked players (Snow hook link)",
+};
+pub const CMD_INPUT_OTHERS_SEPARATE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_input_others_separate",
+    legacy_name: "re_input_others_separate",
+    kind: CommandValueKind::Bool,
+    help: "Use a separate prediction offset for other players",
+};
+pub const CMD_INPUT_OTHERS_AMOUNT_MS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_input_others_amount_ms",
+    legacy_name: "re_input_others_amount_ms",
+    kind: CommandValueKind::Int {
+        min: 1,
+        max: 100,
+        unit: "ms",
+    },
+    help: "Prediction offset for other players in milliseconds (TClient mode)",
+};
+pub const CMD_INPUT_OTHERS_AMOUNT_TICKS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_input_others_amount_ticks",
+    legacy_name: "re_input_others_amount_ticks",
+    kind: CommandValueKind::Int {
+        min: 0,
+        max: 1000,
+        unit: "0.01 ticks",
+    },
+    help: "Prediction offset for other players in 0.01 ticks",
+};
+pub const CMD_INPUT_OTHERS_ONLY_FROZEN: ExtCommandSpec = ExtCommandSpec {
+    name: "re_input_others_only_frozen",
+    legacy_name: "re_input_others_only_frozen",
+    kind: CommandValueKind::Bool,
+    help: "Only apply input prediction to other players while they are frozen",
+};
+pub const CMD_INPUT_OTHERS_IMMEDIATE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_input_others_immediate",
+    legacy_name: "re_input_others_immediate",
+    kind: CommandValueKind::Choice {
+        choices: &["Auto", "Immediate", "Smoothed"],
+    },
+    help: "Whether predicted remote players bypass anti-ping correction smoothing",
+};
+pub const CMD_ALWAYS_REPREDICT: ExtCommandSpec = ExtCommandSpec {
+    name: "re_always_repredict",
+    legacy_name: "re_always_repredict",
+    kind: CommandValueKind::Bool,
+    help: "Re-run client physics prediction every frame",
+};
+pub const CMD_INPUT_DEBOUNCE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_input_debounce",
+    legacy_name: "re_input_debounce",
+    kind: CommandValueKind::Bool,
+    help: "Preserve ultra-short (<1 tick) movement, jump, and hook presses",
+};
+pub const CMD_SNAP_TAP: ExtCommandSpec = ExtCommandSpec {
+    name: "re_snap_tap",
+    legacy_name: "re_snap_tap",
+    kind: CommandValueKind::Bool,
+    help: "Prioritize the most recently pressed Left/Right key when both are held",
+};
+pub const CMD_SNAP_TAP_DELAY_MS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_snap_tap_delay_ms",
+    legacy_name: "re_snap_tap_delay_ms",
+    kind: CommandValueKind::Int {
+        min: 0,
+        max: 200,
+        unit: "ms",
+    },
+    help: "Delay in milliseconds before Snap Tap switches direction (0 = instant)",
+};
+pub const CMD_MICRO_TAP: ExtCommandSpec = ExtCommandSpec {
+    name: "re_micro_tap",
+    legacy_name: "re_micro_tap",
+    kind: CommandValueKind::Bool,
+    help: "Guarantee a short movement burst on brief Left/Right taps without blocking held movement",
+};
+pub const CMD_MICRO_TAP_CONDITION: ExtCommandSpec = ExtCommandSpec {
+    name: "re_micro_tap_condition",
+    legacy_name: "re_micro_tap_condition",
+    kind: CommandValueKind::Choice {
+        choices: &["Always", "Ground only", "Air only"],
+    },
+    help: "When A/D micro-tap limiting applies",
+};
+pub const CMD_MICRO_TAP_TICKS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_micro_tap_ticks",
+    legacy_name: "re_micro_tap_ticks",
+    kind: CommandValueKind::Int {
+        min: 1,
+        max: 5,
+        unit: "ticks",
+    },
+    help: "Burst length in game ticks (1 tick = 20 ms) for A/D micro-tap",
+};
+pub const CMD_AUTO_MARGIN: ExtCommandSpec = ExtCommandSpec {
+    name: "re_auto_margin",
+    legacy_name: "re_auto_margin",
+    kind: CommandValueKind::Bool,
+    help: "Automatically adjust prediction margin based on ping and jitter",
+};
+pub const CMD_FAST_MAP_DOWNLOAD: ExtCommandSpec = ExtCommandSpec {
+    name: "re_fast_map_download",
+    legacy_name: "re_fast_map_download",
+    kind: CommandValueKind::Bool,
+    help: "Request map chunks in pipelined batches on 0.6 servers",
+};
+pub const CMD_FAST_MAP_DOWNLOAD_WINDOW: ExtCommandSpec = ExtCommandSpec {
+    name: "re_fast_map_download_window",
+    legacy_name: "re_fast_map_download_window",
+    kind: CommandValueKind::Int {
+        min: 10,
+        max: 500,
+        unit: "chunks",
+    },
+    help: "Batch size of map chunks requested during fast map download",
+};
+pub const CMD_PREDICT_DDNET_TELEPORT: ExtCommandSpec = ExtCommandSpec {
+    name: "re_predict_ddnet_teleport",
+    legacy_name: "re_predict_ddnet_teleport",
+    kind: CommandValueKind::Bool,
+    help: "Predict DDNet teleports locally when there is a single destination",
+};
+pub const CMD_PREDICT_TELE_TO_DEATH: ExtCommandSpec = ExtCommandSpec {
+    name: "re_predict_tele_to_death",
+    legacy_name: "re_predict_tele_to_death",
+    kind: CommandValueKind::Bool,
+    help: "Predict death effect for teleports whose exits all lead to death tiles",
+};
+pub const CMD_PREDICT_DEATH_TILES: ExtCommandSpec = ExtCommandSpec {
+    name: "re_predict_death_tiles",
+    legacy_name: "re_predict_death_tiles",
+    kind: CommandValueKind::Bool,
+    help: "Predict death particle effect immediately when touching death tiles",
+};
+pub const CMD_PREDICT_OTHERS_EFFECTS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_predict_others_effects",
+    legacy_name: "re_predict_others_effects",
+    kind: CommandValueKind::Bool,
+    help: "Also show predicted death tile effects for other players",
+};
+pub const CMD_PREDICT_GRENADE_GORES_TELE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_predict_grenade_gores_tele",
+    legacy_name: "re_predict_grenade_gores_tele",
+    kind: CommandValueKind::Bool,
+    help: "Predict Gores weapon-teleport tiles for grenade projectiles",
+};
+pub const CMD_PREDICT_VANILLA_HAMMER_FIX: ExtCommandSpec = ExtCommandSpec {
+    name: "re_predict_vanilla_hammer_fix",
+    legacy_name: "re_predict_vanilla_hammer_fix",
+    kind: CommandValueKind::Bool,
+    help: "Fix vanilla hammer hit prediction when aiming through solid walls",
+};
 pub const CMD_GORES_MODE: ExtCommandSpec = ExtCommandSpec {
     name: "re_gores_mode",
     legacy_name: "re_gores_mode",
@@ -268,6 +561,30 @@ pub const CMD_GORES_HUD_HAMMER: ExtCommandSpec = ExtCommandSpec {
     legacy_name: "re_gores_hud_hammer",
     kind: CommandValueKind::Bool,
     help: "Keep the virtual hammer highlighted in the HUD (0 shows the actual weapon, including hammer during attack and reload)",
+};
+pub const CMD_GORES_NOTIFY_HAMMER: ExtCommandSpec = ExtCommandSpec {
+    name: "re_gores_notify_hammer",
+    legacy_name: "re_gores_notify_hammer",
+    kind: CommandValueKind::Bool,
+    help: "Show an animated top-center HUD notification when Gores hammer becomes active or inactive",
+};
+pub const CMD_GORES_NOTIFY_HAMMER_MS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_gores_notify_hammer_ms",
+    legacy_name: "re_gores_notify_hammer_ms",
+    kind: CommandValueKind::Int {
+        min: 50,
+        max: 2000,
+        unit: "ms",
+    },
+    help: "Duration of the Gores hammer switch notification bubble in milliseconds",
+};
+pub const CMD_HUD_WEAPON_ANIM: ExtCommandSpec = ExtCommandSpec {
+    name: "re_hud_weapon_anim",
+    legacy_name: "re_hud_weapon_anim",
+    kind: CommandValueKind::Choice {
+        choices: &["Off", "Reduced", "Full"],
+    },
+    help: "HUD weapon bar switch spring animation (0 = Off, 1 = Reduced, 2 = Full)",
 };
 pub const CMD_REMOVE_ANTI: ExtCommandSpec = ExtCommandSpec {
     name: "re_remove_anti",
@@ -356,6 +673,190 @@ pub const CMD_SCOREBOARD_ALWAYS_CURSOR: ExtCommandSpec = ExtCommandSpec {
     legacy_name: "re_scoreboard_always_cursor",
     kind: CommandValueKind::Bool,
     help: "Automatically unlock cursor when opening scoreboard",
+};
+pub const CMD_AUTO_SELECT_HAMMER: ExtCommandSpec = ExtCommandSpec {
+    name: "re_auto_select_hammer",
+    legacy_name: "re_auto_select_hammer",
+    kind: CommandValueKind::Bool,
+    help: "Automatically select hammer when connecting to a server",
+};
+pub const CMD_CHAT_STRIP_SERVER_PREFIX: ExtCommandSpec = ExtCommandSpec {
+    name: "re_chat_strip_server_prefix",
+    legacy_name: "re_chat_strip_server_prefix",
+    kind: CommandValueKind::Bool,
+    help: "Remove the '*** ' prefix from server chat messages",
+};
+pub const CMD_CHAT_STRIP_ECHO_DASH: ExtCommandSpec = ExtCommandSpec {
+    name: "re_chat_strip_echo_dash",
+    legacy_name: "re_chat_strip_echo_dash",
+    kind: CommandValueKind::Bool,
+    help: "Remove the '— ' dash prefix from echo/client chat messages",
+};
+pub const CMD_CHAT_HIDE_IDS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_chat_hide_ids",
+    legacy_name: "re_chat_hide_ids",
+    kind: CommandValueKind::Bool,
+    help: "Hide client IDs in chat even when cl_show_ids is enabled elsewhere",
+};
+pub const CMD_CHAT_BUBBLE_GAP: ExtCommandSpec = ExtCommandSpec {
+    name: "re_chat_bubble_gap",
+    legacy_name: "re_chat_bubble_gap",
+    kind: CommandValueKind::Int {
+        min: 0,
+        max: 6,
+        unit: "px",
+    },
+    help: "Vertical gap between individual chat message bubbles",
+};
+pub const CMD_CHAT_BUBBLE_ROUNDING: ExtCommandSpec = ExtCommandSpec {
+    name: "re_chat_bubble_rounding",
+    legacy_name: "re_chat_bubble_rounding",
+    kind: CommandValueKind::Int {
+        min: 0,
+        max: 100,
+        unit: "%",
+    },
+    help: "Chat message bubble corner rounding percentage (0 = sharp, 100 = full)",
+};
+pub const CMD_CHAT_BUBBLE_CUSTOM_OPACITY: ExtCommandSpec = ExtCommandSpec {
+    name: "re_chat_bubble_custom_opacity",
+    legacy_name: "re_chat_bubble_custom_opacity",
+    kind: CommandValueKind::Bool,
+    help: "Override chat message bubble background opacity",
+};
+pub const CMD_CHAT_BUBBLE_OPACITY: ExtCommandSpec = ExtCommandSpec {
+    name: "re_chat_bubble_opacity",
+    legacy_name: "re_chat_bubble_opacity",
+    kind: CommandValueKind::Int {
+        min: 0,
+        max: 100,
+        unit: "%",
+    },
+    help: "Chat message bubble background opacity percentage",
+};
+pub const CMD_CHAT_TEXT_SELECT: ExtCommandSpec = ExtCommandSpec {
+    name: "re_chat_text_select",
+    legacy_name: "re_chat_text_select",
+    kind: CommandValueKind::Bool,
+    help: "Allow selecting chat message text (including names) with LMB and copying via Ctrl+C",
+};
+pub const CMD_CHAT_MULTI_SELECT: ExtCommandSpec = ExtCommandSpec {
+    name: "re_chat_multi_select",
+    legacy_name: "re_chat_multi_select",
+    kind: CommandValueKind::Bool,
+    help: "Allow holding the multi-select key bind in chat to pick multiple bubbles for Copy, Translate, or Mute",
+};
+pub const CMD_CHAT_ACCENT_STRIPE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_chat_accent_stripe",
+    legacy_name: "re_chat_accent_stripe",
+    kind: CommandValueKind::Bool,
+    help: "Draw a message-type colored accent bar on the left edge of chat bubbles",
+};
+pub const CMD_CHAT_ACTIONS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_chat_actions",
+    legacy_name: "re_chat_actions",
+    kind: CommandValueKind::Bool,
+    help: "Unlock cursor in chat and allow right-clicking bubbles for Copy, Translate, and Mute",
+};
+pub const CMD_CHAT_PLAYER_PICKER: ExtCommandSpec = ExtCommandSpec {
+    name: "re_chat_player_picker",
+    legacy_name: "re_chat_player_picker",
+    kind: CommandValueKind::Bool,
+    help: "Allow opening the spectator-style player mention overlay while chat is open",
+};
+pub const CMD_CHAT_COMMAND_HINTS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_chat_command_hints",
+    legacy_name: "re_chat_command_hints",
+    kind: CommandValueKind::Bool,
+    help: "Show interactive /command suggestions above chat input navigable via Up/Down or mouse",
+};
+pub const CMD_CHAT_FIX_LAYOUT: ExtCommandSpec = ExtCommandSpec {
+    name: "re_chat_fix_layout",
+    legacy_name: "re_chat_fix_layout",
+    kind: CommandValueKind::Bool,
+    help: "Automatically convert mistyped keyboard layout in matching /commands (e.g. /еуфь 86 -> /team 86)",
+};
+pub const CMD_CHAT_SHOW_LAYOUT: ExtCommandSpec = ExtCommandSpec {
+    name: "re_chat_show_layout",
+    legacy_name: "re_chat_show_layout",
+    kind: CommandValueKind::Bool,
+    help: "Show the active keyboard layout code to the left of the chat input prefix",
+};
+pub const CMD_CHAT_SCROLL: ExtCommandSpec = ExtCommandSpec {
+    name: "re_chat_scroll",
+    legacy_name: "re_chat_scroll",
+    kind: CommandValueKind::Bool,
+    help: "Allow scrolling chat history on hover with mouse wheel and scrollbar",
+};
+pub const CMD_CHAT_SCROLLBAR_SIDE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_chat_scrollbar_side",
+    legacy_name: "re_chat_scrollbar_side",
+    kind: CommandValueKind::Choice {
+        choices: &["Left", "Right"],
+    },
+    help: "Side where the chat history scrollbar appears (0 = Left, 1 = Right)",
+};
+pub const CMD_CHAT_ANIM_OPEN: ExtCommandSpec = ExtCommandSpec {
+    name: "re_chat_anim_open",
+    legacy_name: "re_chat_anim_open",
+    kind: CommandValueKind::Bool,
+    help: "Smoothly animate opening, closing, and expanding chat",
+};
+pub const CMD_CHAT_ANIM_MESSAGES: ExtCommandSpec = ExtCommandSpec {
+    name: "re_chat_anim_messages",
+    legacy_name: "re_chat_anim_messages",
+    kind: CommandValueKind::Bool,
+    help: "Smoothly slide and fade incoming and shifted chat messages",
+};
+pub const CMD_CHAT_ANIM_TYPING: ExtCommandSpec = ExtCommandSpec {
+    name: "re_chat_anim_typing",
+    legacy_name: "re_chat_anim_typing",
+    kind: CommandValueKind::Bool,
+    help: "Smoothly animate typed and erased characters in the chat input line",
+};
+pub const CMD_CHAT_ANIM_CURSOR: ExtCommandSpec = ExtCommandSpec {
+    name: "re_chat_anim_cursor",
+    legacy_name: "re_chat_anim_cursor",
+    kind: CommandValueKind::Bool,
+    help: "Smoothly interpolate chat cursor movement and soft blinking",
+};
+pub const CMD_CHAT_TRANSLATE_PROVIDER: ExtCommandSpec = ExtCommandSpec {
+    name: "re_chat_translate_provider",
+    legacy_name: "re_chat_translate_provider",
+    kind: CommandValueKind::Choice {
+        choices: &["Google", "LibreTranslate"],
+    },
+    help: "Translation provider for chat messages (0 = Google, 1 = LibreTranslate)",
+};
+pub const CMD_CHAT_TRANSLATE_TARGET: ExtCommandSpec = ExtCommandSpec {
+    name: "re_chat_translate_target",
+    legacy_name: "re_chat_translate_target",
+    kind: CommandValueKind::Text,
+    help: "Target translation language code ('auto' = match client language)",
+};
+pub const CMD_CHAT_TRANSLATE_CMD: ExtCommandSpec = ExtCommandSpec {
+    name: "re_chat_translate_cmd",
+    legacy_name: "re_chat_translate_cmd",
+    kind: CommandValueKind::Text,
+    help: "Chat translate command prefix (default: !t)",
+};
+pub const CMD_CHAT_TRANSLATE_INSTANT: ExtCommandSpec = ExtCommandSpec {
+    name: "re_chat_translate_instant",
+    legacy_name: "re_chat_translate_instant",
+    kind: CommandValueKind::Bool,
+    help: "Send translated chat input automatically without editing (0 = off, 1 = on)",
+};
+pub const CMD_CHAT_TRANSLATE_LIBRE_URL: ExtCommandSpec = ExtCommandSpec {
+    name: "re_chat_translate_libre_url",
+    legacy_name: "re_chat_translate_libre_url",
+    kind: CommandValueKind::Text,
+    help: "LibreTranslate /translate HTTP endpoint URL",
+};
+pub const CMD_CHAT_TRANSLATE_LIBRE_KEY: ExtCommandSpec = ExtCommandSpec {
+    name: "re_chat_translate_libre_key",
+    legacy_name: "re_chat_translate_libre_key",
+    kind: CommandValueKind::Text,
+    help: "Optional API key for LibreTranslate",
 };
 pub const CMD_JUMP_HEIGHT: ExtCommandSpec = ExtCommandSpec {
     name: "re_jump_height",
@@ -526,6 +1027,14 @@ pub const CMD_INFO_PANEL_ICONS: ExtCommandSpec = ExtCommandSpec {
     legacy_name: "re_info_panel_icons",
     kind: CommandValueKind::Bool,
     help: "Show item icons in the info panel",
+};
+pub const CMD_INFO_PANEL_ICONS_POSITION: ExtCommandSpec = ExtCommandSpec {
+    name: "re_info_panel_icons_position",
+    legacy_name: "re_info_panel_icons_position",
+    kind: CommandValueKind::Choice {
+        choices: &["Left", "Right"],
+    },
+    help: "Position of item icons in the info panel",
 };
 pub const CMD_INFO_PANEL_DIVIDERS: ExtCommandSpec = ExtCommandSpec {
     name: "re_info_panel_dividers",
@@ -1254,10 +1763,47 @@ pub const EXTENTED_COMMANDS: &[ExtCommandSpec] = &[
     CMD_FAST_INPUT_AMOUNT,
     CMD_FAST_INPUT_OTHERS,
     CMD_FAST_INPUT_REPREDICT_HOOK,
+    CMD_INPUT_PRED_MODE,
+    CMD_INPUT_PRED_AMOUNT_TICKS,
+    CMD_INPUT_F_AMOUNT,
+    CMD_INPUT_BEST_SMOOTHING,
+    CMD_INPUT_LATENCY_COMP,
+    CMD_INPUT_PRED_INTERP,
+    CMD_INPUT_PRED_INTERP_CURVE,
+    CMD_INPUT_ADAPTIVE_JITTER,
+    CMD_INPUT_BOUNDARY_FILTER,
+    CMD_INPUT_SPLIT_HOOK,
+    CMD_INPUT_HOOK_AMOUNT_MS,
+    CMD_INPUT_HOOK_AMOUNT_TICKS,
+    CMD_INPUT_SNOW_HOOK_LINK,
+    CMD_INPUT_OTHERS_SEPARATE,
+    CMD_INPUT_OTHERS_AMOUNT_MS,
+    CMD_INPUT_OTHERS_AMOUNT_TICKS,
+    CMD_INPUT_OTHERS_ONLY_FROZEN,
+    CMD_INPUT_OTHERS_IMMEDIATE,
+    CMD_ALWAYS_REPREDICT,
+    CMD_INPUT_DEBOUNCE,
+    CMD_SNAP_TAP,
+    CMD_SNAP_TAP_DELAY_MS,
+    CMD_MICRO_TAP,
+    CMD_MICRO_TAP_CONDITION,
+    CMD_MICRO_TAP_TICKS,
+    CMD_AUTO_MARGIN,
+    CMD_FAST_MAP_DOWNLOAD,
+    CMD_FAST_MAP_DOWNLOAD_WINDOW,
+    CMD_PREDICT_DDNET_TELEPORT,
+    CMD_PREDICT_TELE_TO_DEATH,
+    CMD_PREDICT_DEATH_TILES,
+    CMD_PREDICT_OTHERS_EFFECTS,
+    CMD_PREDICT_GRENADE_GORES_TELE,
+    CMD_PREDICT_VANILLA_HAMMER_FIX,
     CMD_GORES_MODE,
     CMD_GORES_RETURN_DELAY_MS,
     CMD_GORES_BUFFER,
     CMD_GORES_HUD_HAMMER,
+    CMD_GORES_NOTIFY_HAMMER,
+    CMD_GORES_NOTIFY_HAMMER_MS,
+    CMD_HUD_WEAPON_ANIM,
     CMD_REMOVE_ANTI,
     CMD_REMOVE_ANTI_TICKS,
     CMD_REMOVE_ANTI_DELAY_TICKS,
@@ -1270,6 +1816,34 @@ pub const EXTENTED_COMMANDS: &[ExtCommandSpec] = &[
     CMD_ANTIPING_UNCERTAINTY_SCALE,
     CMD_HIDE_JOIN_MOTD,
     CMD_SCOREBOARD_ALWAYS_CURSOR,
+    CMD_AUTO_SELECT_HAMMER,
+    CMD_CHAT_STRIP_SERVER_PREFIX,
+    CMD_CHAT_STRIP_ECHO_DASH,
+    CMD_CHAT_HIDE_IDS,
+    CMD_CHAT_BUBBLE_GAP,
+    CMD_CHAT_BUBBLE_ROUNDING,
+    CMD_CHAT_BUBBLE_CUSTOM_OPACITY,
+    CMD_CHAT_BUBBLE_OPACITY,
+    CMD_CHAT_ACCENT_STRIPE,
+    CMD_CHAT_ACTIONS,
+    CMD_CHAT_TEXT_SELECT,
+    CMD_CHAT_MULTI_SELECT,
+    CMD_CHAT_PLAYER_PICKER,
+    CMD_CHAT_COMMAND_HINTS,
+    CMD_CHAT_FIX_LAYOUT,
+    CMD_CHAT_SHOW_LAYOUT,
+    CMD_CHAT_SCROLL,
+    CMD_CHAT_SCROLLBAR_SIDE,
+    CMD_CHAT_ANIM_OPEN,
+    CMD_CHAT_ANIM_MESSAGES,
+    CMD_CHAT_ANIM_TYPING,
+    CMD_CHAT_ANIM_CURSOR,
+    CMD_CHAT_TRANSLATE_PROVIDER,
+    CMD_CHAT_TRANSLATE_TARGET,
+    CMD_CHAT_TRANSLATE_CMD,
+    CMD_CHAT_TRANSLATE_INSTANT,
+    CMD_CHAT_TRANSLATE_LIBRE_URL,
+    CMD_CHAT_TRANSLATE_LIBRE_KEY,
     CMD_JUMP_HEIGHT,
     CMD_JUMP_HEIGHT_COLOR,
     CMD_JUMP_HEIGHT_SIZE,
@@ -1292,6 +1866,7 @@ pub const EXTENTED_COMMANDS: &[ExtCommandSpec] = &[
     CMD_INFO_PANEL_ACCENT_COLOR,
     CMD_INFO_PANEL_LABELS,
     CMD_INFO_PANEL_ICONS,
+    CMD_INFO_PANEL_ICONS_POSITION,
     CMD_INFO_PANEL_DIVIDERS,
     CMD_INFO_PANEL_COMPACT,
     CMD_INFO_PANEL_DYNAMIC_COLORS,
@@ -1418,6 +1993,22 @@ mod tests {
                 CommandValueKind::Bool,
                 "?i[0|1]",
                 "0 / 1",
+            ),
+            (
+                "re_gores_notify_hammer",
+                CommandValueKind::Bool,
+                "?i[0|1]",
+                "0 / 1",
+            ),
+            (
+                "re_gores_notify_hammer_ms",
+                CommandValueKind::Int {
+                    min: 50,
+                    max: 2000,
+                    unit: "ms",
+                },
+                "?i[value]",
+                "50..2000 ms",
             ),
         ] {
             let (name, kind, params, domain) = i;

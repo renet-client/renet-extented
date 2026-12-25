@@ -471,6 +471,7 @@ impl Client {
             let now = time_get();
             // adjust our prediction time
             let mut target = 0i64;
+            let mut rtt_ms = 0.0f32;
             for k in 0..INPUT_HISTORY {
                 let e = &self.inputs[conn][k];
                 if e.tick == input_pred_tick {
@@ -480,8 +481,12 @@ impl Client {
                         e.time,
                         time_left,
                     );
+                    rtt_ms = ((now - e.time) as f32 * 1000.0) / time_freq() as f32;
                     break;
                 }
+            }
+            if rtt_ms > 0.0 {
+                gc.on_network_timing_sample(rtt_ms, time_left as f32);
             }
             if target != 0 {
                 self.predicted_time.update(
@@ -587,6 +592,7 @@ impl Client {
 
         if last != 0 {
             self.map_download_file_temp = None;
+            self.map_download_requested_chunk = 0;
             self.finish_map_download(gc);
         } else {
             // request new chunk
@@ -600,7 +606,19 @@ impl Client {
                 let m =
                     MsgPacker::new(renet_protocol::system7::NETMSG_REQUEST_MAP_DATA, true, true);
                 self.send_msg(CONN_MAIN, &m, MSGFLAG_VITAL | MSGFLAG_FLUSH);
-            } else {
+            } else if !self.is_sixup()
+                && let Some(window) = gc.fast_map_download_window()
+            {
+                let target_end = self.map_download_chunk + window.clamp(10, 500);
+                let mut next = self.map_download_requested_chunk.max(self.map_download_chunk);
+                while next < target_end {
+                    let mut m = MsgPacker::new(NETMSG_REQUEST_MAP_DATA, true, false);
+                    m.add_int(next);
+                    self.send_msg(CONN_MAIN, &m, MSGFLAG_VITAL | MSGFLAG_FLUSH);
+                    next += 1;
+                }
+                self.map_download_requested_chunk = next;
+            } else if !self.is_sixup() {
                 let mut m = MsgPacker::new(NETMSG_REQUEST_MAP_DATA, true, false);
                 m.add_int(self.map_download_chunk);
                 self.send_msg(CONN_MAIN, &m, MSGFLAG_VITAL | MSGFLAG_FLUSH);
@@ -897,7 +915,14 @@ impl Client {
         }
 
         // ack snapshot
+        let prev_ack = self.ack_game_tick[conn];
         self.ack_game_tick[conn] = game_tick;
+        let tick_delta = if prev_ack >= 0 {
+            (game_tick - prev_ack).max(1)
+        } else {
+            1
+        };
+        gc.on_snapshot_arrival(time_get(), time_freq(), tick_delta, self.game_tick_speed(), conn);
     }
 
     /// `UnpackAndValidateSnapshot(pFrom, pTo)`: the snapshot with every item

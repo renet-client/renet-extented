@@ -20,6 +20,7 @@ use renet_graphics::Graphics;
 
 use crate::backend::WINDOW;
 use crate::ffi::*;
+use crate::layout::LayoutTracker;
 
 /// The `g_Config` values `CInput` reads, fetched per update.
 #[derive(Clone, Copy, Debug, Default)]
@@ -126,6 +127,7 @@ pub struct SdlInput {
     active_guid: Option<String>,
     joysticks_initialized: bool,
     save_config_requested: bool,
+    layout: LayoutTracker,
 }
 
 impl SdlInput {
@@ -144,6 +146,7 @@ impl SdlInput {
             active_guid: None,
             joysticks_initialized: false,
             save_config_requested: false,
+            layout: LayoutTracker::default(),
         }
     }
 
@@ -413,6 +416,7 @@ impl EngineInput for SdlInput {
         self.stop_text_input();
         self.mouse_mode_relative();
         self.init_joysticks();
+        self.layout.refresh();
     }
 
     /// `CInput::Shutdown`.
@@ -499,6 +503,7 @@ impl EngineInput for SdlInput {
 
     fn update(&mut self) -> bool {
         self.state.begin_update(renet_net::time::time_get());
+        self.layout.poll_periodic();
         let cfg = self.synced_config.unwrap_or_else(|| (self.config)());
         let mut ignore_keys = false;
         let mut ev = SDL_Event::default();
@@ -532,9 +537,21 @@ impl EngineInput for SdlInput {
                 }
                 SDL_TEXTINPUT => {
                     self.composition_cursor = 0;
-                    self.state.text_input(&ev.text());
+                    let text = ev.text();
+                    self.layout.on_text_input(&text);
+                    self.state.text_input(&text);
+                }
+                SDL_KEYMAPCHANGED => {
+                    self.layout.refresh();
                 }
                 SDL_KEYDOWN | SDL_KEYUP => {
+                    if ev.type_() == SDL_KEYDOWN {
+                        self.layout.on_keydown(
+                            ev.key_scancode(),
+                            ev.key_mod(),
+                            ev.key_repeat() != 0,
+                        );
+                    }
                     let translated = if cfg.inp_translated_keys {
                         // SAFETY: plain SDL query.
                         Some(unsafe { SDL_GetScancodeFromKey(ev.key_sym()) })
@@ -587,6 +604,7 @@ impl EngineInput for SdlInput {
                         );
                     }
                     SDL_WINDOWEVENT_FOCUS_GAINED => {
+                        self.layout.refresh();
                         if self.input_grabbed {
                             self.mouse_mode_relative();
                             // SAFETY: plain SDL call.
@@ -798,6 +816,14 @@ impl EngineInput for SdlInput {
 
     fn open_url(&self, url: &str) -> bool {
         crate::open_url(url)
+    }
+
+    fn keyboard_layout_code(&self) -> String {
+        self.layout.code().to_owned()
+    }
+
+    fn keyboard_layout_reverse_map(&self) -> &[(char, char)] {
+        self.layout.reverse_map()
     }
 
     fn composition_cursor(&self) -> i32 {

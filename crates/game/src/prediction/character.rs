@@ -73,6 +73,8 @@ pub struct Character {
     pub interfering: bool,
     pub freeze_accumulation: i32,
     pub alive_accumulation: i32,
+    pub is_in_death_tile: bool,
+    pub dont_mix_predicted_pos: bool,
 }
 
 impl Character {
@@ -1179,6 +1181,12 @@ impl GameWorld {
                             continue;
                         }
                         let target_pos = self.base(target).pos;
+                        if self.world_config.predict_vanilla_hammer_fix
+                            && self.world_config.is_vanilla
+                            && ctx.collision.intersect_line(proj_start_pos, target_pos).tile != 0
+                        {
+                            continue;
+                        }
 
                         // set their velocity to fast upward (for now)
                         if length(target_pos - proj_start_pos) > 0.0 {
@@ -1541,6 +1549,8 @@ impl GameWorld {
             col.get_move_restrictions(Some(&cb), pos, 18.0, map_index)
         };
         let predict_tiles = self.world_config.predict_tiles;
+        let predict_tele = self.world_config.predict_ddnet_teleport && self.world_config.is_ddrace;
+        let predict_tele_death = self.world_config.predict_tele_to_death;
         let c = self.chr_mut(i);
         c.tile_index = col.get_tile_index(map_index);
         c.tile_f_index = col.get_front_tile_index(map_index);
@@ -1560,6 +1570,35 @@ impl GameWorld {
             c.tele_checkpoint = tele_checkpoint;
         }
 
+        let is_super_or_inv = c.core.super_ || c.core.invincible;
+        if predict_tele && !col.config.old_teleport_hook && !col.config.old_teleport_weapons {
+            let z = col.is_teleport(map_index);
+            if z > 0 {
+                let outs = col.tele_outs(z - 1);
+                if predict_tele_death
+                    && !outs.is_empty()
+                    && outs.iter().all(|&tp| {
+                        let ix = round_to_int(tp.x);
+                        let iy = round_to_int(tp.y);
+                        col.get_tile(ix, iy) == TILE_DEATH
+                            || col.get_front_tile(ix, iy) == TILE_DEATH
+                    })
+                {
+                    self.chr_mut(i).is_in_death_tile = true;
+                    return;
+                }
+                if outs.len() == 1 && !is_super_or_inv {
+                    let dest = outs[0];
+                    self.chr_mut(i).core.pos = dest;
+                    self.chr_mut(i).dont_mix_predicted_pos = true;
+                    self.base_mut(i).pos = dest;
+                    self.chr_reset_hook(ctx, EntityId(i));
+                    return;
+                }
+            }
+        }
+
+        let c = self.chr_mut(i);
         let (ti, tf) = (c.tile_index, c.tile_f_index);
         let is = |t: i32| ti == t || tf == t;
 
@@ -1867,11 +1906,9 @@ impl GameWorld {
             col.get_front_tile_index(index),
             col.get_switch_type(index),
         ];
-        let mut in_freeze = tiles.iter().any(|&t| {
-            t == TILE_FREEZE || t == TILE_DFREEZE || t == TILE_LFREEZE || t == TILE_DEATH
-        });
+        let mut in_death = tiles.contains(&TILE_DEATH);
         let d = prox / 3.0;
-        in_freeze |= col.get_collision_at(pos.x + d, pos.y - d) == TILE_DEATH
+        let death_at_box = col.get_collision_at(pos.x + d, pos.y - d) == TILE_DEATH
             || col.get_collision_at(pos.x + d, pos.y + d) == TILE_DEATH
             || col.get_collision_at(pos.x - d, pos.y - d) == TILE_DEATH
             || col.get_collision_at(pos.x - d, pos.y + d) == TILE_DEATH
@@ -1879,9 +1916,18 @@ impl GameWorld {
             || col.get_front_collision_at(pos.x + d, pos.y + d) == TILE_DEATH
             || col.get_front_collision_at(pos.x - d, pos.y - d) == TILE_DEATH
             || col.get_front_collision_at(pos.x - d, pos.y + d) == TILE_DEATH;
+        in_death |= death_at_box;
+        let in_freeze = tiles
+            .iter()
+            .any(|&t| t == TILE_FREEZE || t == TILE_DFREEZE || t == TILE_LFREEZE)
+            || in_death;
+        let predict_death = self.world_config.predict_death_tiles;
         let freeze_time = {
             let c = self.chr_mut(i);
             c.core.is_in_freeze = in_freeze;
+            if predict_death {
+                c.is_in_death_tile = in_death;
+            }
             c.freeze_time
         };
         if delay_ticks > 0 {

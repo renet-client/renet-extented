@@ -118,6 +118,7 @@ pub fn on_init(gc: &mut GameClient, client: &mut Client) {
         let binds = ctx.comps.binds.take().expect("binds busy");
         binds.set_ddrace_binds(&mut ctx, true);
         ctx.comps.binds = Some(binds);
+        crate::components::menus::apply_extented_binds(&mut ctx);
 
         ctx.media.graphics.borrow_mut().set_window_grab(true);
 

@@ -1125,6 +1125,19 @@ pub fn on_new_snapshot(ctx: &mut Ctx<'_>, dummy_swapped: bool) {
         ctx.gs.local_ids[d] = local;
 
         let chr = ctx.gs.snap.characters[local as usize];
+        let local_ping = ctx
+            .gs
+            .snap
+            .player_infos
+            .get(local as usize)
+            .copied()
+            .flatten()
+            .map(|info| info.latency);
+        if ctx.client.state() == ClientState::Online {
+            ctx.gs.auto_margin.on_snapshot_ping(local_ping);
+        } else {
+            ctx.gs.auto_margin.reset_samples();
+        }
         if chr.active {
             if !ctx.gs.snap.spec_info.active {
                 ctx.gs.snap.local_character_id = Some(local as usize);
@@ -1139,6 +1152,7 @@ pub fn on_new_snapshot(ctx: &mut Ctx<'_>, dummy_swapped: bool) {
             .is_some()
         {
             // player died
+            ctx.gs.predicted_death.reset_client(local);
             ctx.comps.controls().on_player_death();
         }
     }

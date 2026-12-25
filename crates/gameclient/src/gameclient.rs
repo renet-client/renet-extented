@@ -693,6 +693,11 @@ pub fn on_reset(ctx: &mut Ctx<'_>) {
 
     gs.predicted_prev_char.reset(None);
     gs.predicted_char.reset(None);
+    gs.received_pre_input = false;
+    gs.snow_render_hook_logic = false;
+    gs.network_timing.reset();
+    gs.auto_margin.reset_samples();
+    gs.predicted_death.reset();
 
     gs.local_tune_zone = [-1; NUM_DUMMIES];
     gs.received_tuning = [false; NUM_DUMMIES];
@@ -1069,6 +1074,23 @@ pub fn on_update(ctx: &mut Ctx<'_>) {
     }
 
     ctx.for_all(|c, ctx| c.on_update(ctx));
+
+    let online = ctx.client.state() == ClientState::Online;
+    let local_ping = usize::try_from(ctx.gs.snap.local_client_id)
+        .ok()
+        .and_then(|id| ctx.gs.snap.player_infos.get(id).copied().flatten())
+        .map(|info| info.latency);
+    let dt = ctx.client.render_frame_time();
+    let cur_margin = ctx.client.config().cl_prediction_margin;
+    if let Some(next_margin) = ctx.gs.auto_margin.update(
+        ctx.gs.extented.auto_margin != 0,
+        online,
+        local_ping,
+        dt,
+        cur_margin,
+    ) {
+        ctx.client.config_mut().cl_prediction_margin = next_margin;
+    }
 
     with_local_server(ctx, |ls, ctx| ls.update(ctx));
 }
@@ -1452,6 +1474,7 @@ fn on_game_message(
             ctx.comps.map_sounds = Some(ms);
         }
         NetMsg::SvPreInput(m) => {
+            ctx.gs.received_pre_input = true;
             ctx.gs.clients[m.owner as usize].pre_inputs[m.intended_tick.rem_euclid(200) as usize] =
                 m.clone();
         }
@@ -2143,6 +2166,7 @@ impl EngineGameClient for GameClient {
     fn on_dummy_disconnect(&mut self, client: &mut Client) {
         if let Some(controls) = &mut self.comps.controls {
             controls.gores[1].reset(&controls.input_data[1]);
+            controls.pending_auto_hammer[1] = true;
         }
         let gs = &mut self.gs;
         gs.local_ids[1] = -1;
@@ -2254,6 +2278,7 @@ impl EngineGameClient for GameClient {
             cmds,
         };
         ctx.for_all(|c, ctx| c.on_shutdown(ctx));
+        crate::components::menus::sync_extented_binds(&mut ctx);
         ctx.gs.extented.save(&ctx.client.storage);
         with_local_server(&mut ctx, |ls, ctx| ls.kill_server(ctx.client));
     }
@@ -2294,7 +2319,7 @@ impl EngineGameClient for GameClient {
     }
 
     fn check_fast_input(&mut self, client: &mut Client) -> bool {
-        if self.gs.extented.fast_input == 0 {
+        if self.gs.extented.active_input_pred_mode() == renet_extented::INPUT_PRED_OFF {
             return false;
         }
         let ctx = self.ctx(client);
@@ -2303,6 +2328,39 @@ impl EngineGameClient for GameClient {
         ctx.gs.fast_inputs = controls.fast_input.inputs;
         ctx.comps.controls = Some(controls);
         changed
+    }
+
+    fn on_network_timing_sample(&mut self, rtt_ms: f32, input_margin_ms: f32) {
+        self.gs
+            .network_timing
+            .update_input_timing(rtt_ms, input_margin_ms);
+    }
+
+    fn on_snapshot_arrival(
+        &mut self,
+        now_ticks: i64,
+        freq: i64,
+        tick_delta: i32,
+        tick_speed: i32,
+        dummy: usize,
+    ) {
+        self.gs
+            .network_timing
+            .update_snapshot_arrival(now_ticks, freq, tick_delta, tick_speed, dummy as i32);
+        if let Ok(lid) = usize::try_from(self.gs.snap.local_client_id)
+            && let Some(Some(info)) = self.gs.snap.player_infos.get(lid)
+        {
+            self.gs.network_timing.update_ping_sample(info.latency);
+        }
+    }
+
+    fn always_repredict(&self) -> bool {
+        self.gs.extented.always_repredict != 0
+    }
+
+    fn fast_map_download_window(&self) -> Option<i32> {
+        (self.gs.extented.fast_map_download != 0)
+            .then_some(self.gs.extented.fast_map_download_window)
     }
 
     fn on_activate_editor(&mut self, client: &mut Client) {

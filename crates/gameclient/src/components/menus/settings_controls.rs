@@ -177,6 +177,10 @@ impl Default for ControlsState {
             (Extented, "Draw at cursor", "+re_bg_draw"),
             (Extented, "Erase cursor drawings", "+re_bg_draw_erase"),
             (Extented, "Clear cursor drawings", "re_bg_draw_clear"),
+            (Extented, "Chat player picker", "+re_chat_player_picker"),
+            (Extented, "Chat multi-select", "+re_chat_multi_select"),
+            (Extented, "Open translate chat", "+show_chat; re_chat_translate"),
+            (Extented, "Undo chat translation", "+re_chat_translate_undo"),
             (Voting, "Vote yes", "vote yes"),
             (Voting, "Vote no", "vote no"),
             (Chat, "Chat", "+show_chat; chat all"),
@@ -840,6 +844,9 @@ impl Menus {
                             result.bind.modifier_mask,
                         );
                     }
+                    drop(binds);
+                    sync_extented_binds(ctx);
+                    ctx.gs.extented.save(&ctx.client.storage);
                 }
             }
 
@@ -1208,6 +1215,44 @@ impl Menus {
         config.inp_controller_y = 1;
         config.inp_controller_tolerance = 5;
         config.ui_controller_sens = 100;
+        sync_extented_binds(ctx);
+        ctx.gs.extented.save(&ctx.client.storage);
+    }
+}
+
+/// Snapshots all active `re_*` binds into `ExtentedConfig` for persistence in `settings_extented.cfg`.
+pub(crate) fn sync_extented_binds(ctx: &mut Ctx<'_>) {
+    let shared = ctx.comps.binds().shared.clone();
+    let binds = shared.borrow();
+    ctx.gs.extented.extented_binds.clear();
+    for modifier in km::NONE..km::COMBINATION_COUNT {
+        for key in KEY_FIRST..KEY_LAST {
+            let cmd = binds.get(key, modifier);
+            if !cmd.is_empty() && renet_extented::config::is_extented_bind_command(cmd) {
+                let key_name = renet_console::binds::key_bind_name(key, modifier, 128);
+                ctx.gs.extented.set_extented_bind(&key_name, cmd);
+            }
+        }
+    }
+}
+
+/// Restores saved `re_*` binds from `settings_extented.cfg` after `settings_ddnet.cfg` loads.
+pub(crate) fn apply_extented_binds(ctx: &mut Ctx<'_>) {
+    let saved = ctx.gs.extented.extented_binds.clone();
+    if saved.is_empty() {
+        return;
+    }
+    let shared = ctx.comps.binds().shared.clone();
+    let mut binds = shared.borrow_mut();
+    for (key_name, cmd) in saved {
+        let slot = renet_console::binds::get_bind_slot(&key_name);
+        if slot.key == KEY_UNKNOWN {
+            continue;
+        }
+        let cur = binds.get(slot.key, slot.modifier_mask);
+        if cur.is_empty() || renet_extented::config::is_extented_bind_command(cur) {
+            binds.bind(&ctx.client.console, slot.key, &cmd, false, slot.modifier_mask);
+        }
     }
 }
 

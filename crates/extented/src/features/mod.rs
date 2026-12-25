@@ -2,9 +2,13 @@
 
 pub mod anti_latency;
 pub mod antiping_smoothing;
+pub mod auto_margin;
+pub mod chat_session;
+pub mod chat_translate;
 pub mod cursor_draw;
 pub mod detailed_votes;
 pub mod emote_wheel;
+pub mod enhanced_chat;
 pub mod fast_input;
 pub mod fonts;
 pub mod frozen_tees;
@@ -12,19 +16,37 @@ pub mod gores;
 mod gores_prediction;
 pub mod hammer;
 pub mod hammer_hit;
+pub mod hud_weapon_anim;
 pub mod info_panel;
+pub mod input_enhancements;
+pub mod input_prediction;
 pub mod jump_height;
 pub mod nameplates;
 pub mod outlines;
 pub mod player_indicator;
 pub mod rgb;
 pub mod tee_tail;
+pub mod world_prediction;
 
 pub use anti_latency::{
     compute_freeze_pos, effective_prediction_margin, freeze_mix_amount, smooth_freeze_tick,
     smooth_freeze_tick_at_freq,
 };
 pub use antiping_smoothing::{ImprovedAntiPingClientState, update_improved_antiping_client};
+pub use auto_margin::AutoMarginTracker;
+pub use chat_session::{
+    CHAT_SCROLLBAR_LEFT, CHAT_SCROLLBAR_LEFT_SHIFT, CHAT_SCROLLBAR_RIGHT,
+    CHAT_SCROLLBAR_WIDTH, ChatScrollState, ChatSessionRecord, ChatSessionStore,
+    compute_chat_scrollbar_thumb,
+};
+pub use chat_translate::{
+    ChatLanguageOption, ChatTranslationState, DEFAULT_GOOGLE_TRANSLATE_URL,
+    DEFAULT_LIBRE_TRANSLATE_URL, DEFAULT_TRANSLATE_CMD, DEFAULT_TRANSLATE_TARGET,
+    TRANSLATE_PROVIDER_GOOGLE, TRANSLATE_PROVIDER_LIBRE, TranslatedMessage,
+    build_google_translate_post, build_libre_translate_post, normalize_provider_lang_code,
+    parse_google_translate_response, parse_libre_translate_response, parse_translate_input_command,
+    resolve_translate_target, TranslateInputCommand,
+};
 pub use cursor_draw::{CursorDrawMode, CursorDrawState};
 pub use detailed_votes::{
     DetailedVoteBreakdown, VOTE_BAR_BASE_HEIGHT, VOTE_BAR_ENHANCED_HEIGHT,
@@ -34,10 +56,40 @@ pub use emote_wheel::{
     EMOTE_WHEEL_ANIM_ONE_BY_ONE, EMOTE_WHEEL_ANIM_STANDARD, EMOTE_WHEEL_NUM_EMOTICONS,
     EMOTE_WHEEL_NUM_EYES, EmoteWheelAnimator, EmoteWheelFrame,
 };
+pub use enhanced_chat::{
+    ChatAccentInput, ChatAccentStripeGroup, ChatAccentStripeItem, ChatAnimState, ChatBubbleRect,
+    ChatCommandSuggestState, ChatInputAnimState, ChatMultiSelectState, ChatSlashQuery,
+    ChatTextSelectionState, DyingGlyph, ENHANCED_CHAT_CLIENT_MSG, ENHANCED_CHAT_MAX_LINES,
+    ENHANCED_CHAT_SERVER_MSG, build_multi_select_payload, chat_accent_bar_width,
+    chat_message_accent_color, filter_command_indices, find_hovered_bubble,
+    fix_slash_command_layout, format_chat_command_insertion, group_accent_stripes,
+    map_token_from_layout, order_selection_points, parse_chat_slash_query, resolve_slash_prefix,
+    strip_chat_prefixes, strip_server_prefix,
+};
 pub use fast_input::{
     FastInputState, compute_fast_input_pos, dummy_fast_input, fast_input_subtick,
     fast_input_ticks_ceil,
 };
+pub use input_enhancements::{
+    DebounceAction, InputDebounceState, MICRO_TAP_AIR_ONLY, MICRO_TAP_ALWAYS,
+    MICRO_TAP_GROUND_ONLY, MicroTapState, SnapTapState,
+};
+pub use input_prediction::{
+    BOUNDARY_AUTO, BOUNDARY_AXIS_SLIDE, BOUNDARY_BINARY, BOUNDARY_LINE, BOUNDARY_OFF,
+    ClientPredRing, FModeSmoother, FastHookSample, INPUT_PRED_ACLIENT, INPUT_PRED_AX30,
+    INPUT_PRED_AXV2, INPUT_PRED_AXV3, INPUT_PRED_BEST, INPUT_PRED_CLOUD, INPUT_PRED_DELTA,
+    INPUT_PRED_F, INPUT_PRED_MEOW, INPUT_PRED_NEXT, INPUT_PRED_OFF, INPUT_PRED_SAIKO,
+    INPUT_PRED_SNOW, INPUT_PRED_TCLIENT, INTERP_AUTO, INTERP_CATMULL_ROM, INTERP_CUBIC,
+    INTERP_HARMONIC_PCHIP, INTERP_LINEAR, INTERP_MONOTONE_HERMITE, INTERP_SMOOTH, JITTER_AUTO,
+    JITTER_EWMA_LOSS, JITTER_OFF, JITTER_PING_VAR, JITTER_RTT_SNAP, NetworkTimingTracker,
+    OTHERS_IMMEDIATE_ALWAYS, OTHERS_IMMEDIATE_AUTO, OTHERS_IMMEDIATE_NEVER,
+    allows_dummy_fast_input, apply_tick_offset, base_move_offset_ticks,
+    effective_hook_offset_ticks, effective_move_offset_ticks, eval_trajectory, filter_boundary,
+    immediate_others, is_client_hook_active, is_hook_linked_client, prediction_ticks_ceil,
+    resolve_boundary_mode, resolve_interp, resolve_jitter_mode, sample_fast_input_hook,
+    sample_predicted_pos, self_lookahead_ticks, snow_hook_link_enabled,
+};
+pub use world_prediction::PredictedDeathTracker;
 pub use fonts::discover_extra_font_files;
 pub use frozen_tees::{
     FROZEN_LAYOUT_HORIZONTAL, FROZEN_LAYOUT_VERTICAL_LEFT, FROZEN_LAYOUT_VERTICAL_RIGHT,
@@ -45,6 +97,10 @@ pub use frozen_tees::{
     FrozenTeeSlot, compute_frozen_tees_layout, format_frozen_counter,
 };
 pub use hammer::{HammerPose, HammerPoseInput, compute_hammer_pose};
+pub use hud_weapon_anim::{
+    HUD_WEAPON_ANIM_FULL, HUD_WEAPON_ANIM_OFF, HUD_WEAPON_ANIM_REDUCED, HudWeaponBarAnim,
+    HudWeaponSlot, HudWeaponTarget,
+};
 pub use hammer_hit::{
     HAMMER_HIT_COLOR_ATTACKER, HAMMER_HIT_COLOR_CUSTOM, HAMMER_HIT_COLOR_VICTIM,
     HAMMER_HIT_STYLE_BLACKHOLE, HAMMER_HIT_STYLE_MAGIC_CIRCLE, HAMMER_HIT_STYLE_NOVA,
@@ -56,9 +112,9 @@ pub use info_panel::{
     DEFAULT_INFO_PANEL_TEXT_COLOR, DEFAULT_INFO_PANEL_TEXT_RGBA, INFO_PANEL_ANCHOR_BOTTOM,
     INFO_PANEL_ANCHOR_CENTER, INFO_PANEL_ANCHOR_TOP, INFO_PANEL_COORDS_SEPARATE,
     INFO_PANEL_COORDS_SINGLE_LINE, INFO_PANEL_FIT_ALWAYS, INFO_PANEL_FIT_OFF,
-    INFO_PANEL_FIT_WHEN_HIDDEN, INFO_PANEL_LABELS_FULL, INFO_PANEL_LABELS_HIDDEN,
-    INFO_PANEL_LABELS_SHORT, INFO_PANEL_TZ_OFFSET, INFO_PANEL_TZ_UTC, InfoPanelGroup,
-    InfoPanelIcon, InfoPanelItem, InfoPanelRow, InfoPanelRowLayout, InfoPanelSample,
+    INFO_PANEL_FIT_WHEN_HIDDEN, INFO_PANEL_ICONS_LEFT, INFO_PANEL_ICONS_RIGHT,
+    INFO_PANEL_LABELS_FULL, INFO_PANEL_LABELS_HIDDEN, INFO_PANEL_LABELS_SHORT,
+    INFO_PANEL_TZ_OFFSET, INFO_PANEL_TZ_UTC, InfoPanelGroup, InfoPanelIcon, InfoPanelItem, InfoPanelRow, InfoPanelRowLayout, InfoPanelSample,
     build_info_panel_rows, camera_zoom_to_console_units, compute_info_panel_row_layout,
     decode_info_panel_order, default_info_panel_accent_rgba, default_info_panel_label_rgba,
     format_fps_value, format_utc_offset, measure_info_panel_card, move_info_panel_item,

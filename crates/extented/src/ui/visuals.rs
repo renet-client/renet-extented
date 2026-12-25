@@ -11,8 +11,8 @@ use super::{ExtentedUiHost, ExtentedUiState};
 use crate::commands::{
     CMD_CUSTOM_FONT, CMD_EMOTE_WHEEL_ANIM_MODE, CMD_EMOTE_WHEEL_ANIM_MS,
     CMD_EMOTE_WHEEL_HOVER_ANIM_MS, CMD_EMOTE_WHEEL_HOVER_SCALE, CMD_FONT_SIZE, CMD_HAMMER_MODE,
-    CMD_NAMEPLATE_COUNTRY, CMD_NAMEPLATE_PING_CIRCLE, CMD_NAMEPLATE_PING_POSITION,
-    CMD_NAMEPLATE_PING_STYLE, CMD_WHITE_FEET,
+    CMD_HUD_WEAPON_ANIM, CMD_NAMEPLATE_COUNTRY, CMD_NAMEPLATE_PING_CIRCLE,
+    CMD_NAMEPLATE_PING_POSITION, CMD_NAMEPLATE_PING_STYLE, CMD_WHITE_FEET,
 };
 use crate::config::ExtentedConfig;
 
@@ -38,6 +38,7 @@ pub(super) fn render_visuals_tab(
     changed |= super::visuals_extra::render_rgb_box(ui, scroll, &mut left, state, cfg, host);
     changed |= super::visuals_extra::render_tee_tail_box(ui, scroll, &mut left, state, cfg, host);
     changed |= render_nameplates_box(ui, scroll, &mut right, state, cfg, host);
+    changed |= render_hud_box(ui, scroll, &mut right, state, cfg, host);
     changed |= render_emote_wheel_box(ui, scroll, &mut right, state, cfg, host);
     changed |=
         super::visuals_extra::render_detailed_votes_box(ui, scroll, &mut right, state, cfg, host);
@@ -197,6 +198,52 @@ fn render_tee_hammer_box(
     }
 
     changed
+}
+
+fn render_hud_box(
+    ui: &mut UiCtx<'_>,
+    scroll: &mut ScrollRegion,
+    col: &mut UiRect,
+    state: &mut ExtentedUiState,
+    cfg: &mut ExtentedConfig,
+    host: &mut dyn ExtentedUiHost,
+) -> bool {
+    let (mut box_area, clipped) = begin_section_box(
+        ui,
+        scroll,
+        col,
+        &host.localize("HUD"),
+        1,
+        SectionBoxOptions::default(),
+        host,
+    );
+    if clipped {
+        return false;
+    }
+
+    let anim_labels = [
+        host.localize("Off"),
+        host.localize("Reduced"),
+        host.localize("Full"),
+    ];
+    let anim_refs: Vec<&str> = anim_labels.iter().map(String::as_str).collect();
+    let row = next_row(&mut box_area);
+    let cur = cfg.hud_weapon_anim.clamp(0, 2);
+    let next = ext_dropdown(
+        ui,
+        host,
+        &mut state.hud_weapon_anim_drop_down,
+        &row,
+        &host.localize("Weapon bar switch animation"),
+        cur,
+        &anim_refs,
+        &CMD_HUD_WEAPON_ANIM,
+    );
+    if next != cur {
+        cfg.hud_weapon_anim = next.clamp(0, 2);
+        return true;
+    }
+    false
 }
 
 fn render_nameplates_box(

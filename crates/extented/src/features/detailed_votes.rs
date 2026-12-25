@@ -1,6 +1,6 @@
 //! Detailed HUD vote bar and voter-count breakdown (`re_detailed_votes_*`).
 
-use renet_graphics::{ColorRgba, Corners};
+use renet_graphics::{ColorRgba, Corners, FreeformItem, Graphics, QuadItem};
 use renet_text::{DEFAULT_TEXT_COLOR, TEXTALIGN_MC, TEXTALIGN_ML, TEXTALIGN_MR};
 use renet_ui::{UiCtx, UiRect};
 
@@ -101,13 +101,127 @@ fn bar_segment_label(
     }
 }
 
+const CAP_ARC_STEPS: usize = 8;
+
+fn pill_cap_theta(dist_from_edge: f32, r: f32) -> f32 {
+    (1.0 - (dist_from_edge / r)).clamp(-1.0, 1.0).acos()
+}
+
+fn push_pill_cap_slices(
+    freeform: &mut Vec<FreeformItem>,
+    bars: UiRect,
+    r: f32,
+    range: (f32, f32),
+    right_cap: bool,
+) {
+    let (a, b) = range;
+    if b <= a {
+        return;
+    }
+    let cy = bars.y + bars.h * 0.5;
+    let (t_a, t_b) = if right_cap {
+        (pill_cap_theta(bars.w - a, r), pill_cap_theta(bars.w - b, r))
+    } else {
+        (pill_cap_theta(a, r), pill_cap_theta(b, r))
+    };
+
+    for i in 0..CAP_ARC_STEPS {
+        let f0 = i as f32 / CAP_ARC_STEPS as f32;
+        let f1 = (i + 1) as f32 / CAP_ARC_STEPS as f32;
+        let t0 = t_a + (t_b - t_a) * f0;
+        let t1 = t_a + (t_b - t_a) * f1;
+        let dx0 = if i == 0 {
+            a
+        } else if right_cap {
+            bars.w - r * (1.0 - t0.cos())
+        } else {
+            r * (1.0 - t0.cos())
+        };
+        let dx1 = if i + 1 == CAP_ARC_STEPS {
+            b
+        } else if right_cap {
+            bars.w - r * (1.0 - t1.cos())
+        } else {
+            r * (1.0 - t1.cos())
+        };
+        let dy0 = r * t0.sin();
+        let dy1 = r * t1.sin();
+        freeform.push(FreeformItem::new(
+            bars.x + dx0,
+            cy - dy0,
+            bars.x + dx1,
+            cy - dy1,
+            bars.x + dx0,
+            cy + dy0,
+            bars.x + dx1,
+            cy + dy1,
+        ));
+    }
+}
+
+fn build_pill_segment_geometry(
+    bars: UiRect,
+    x_start: f32,
+    x_end: f32,
+) -> (Vec<FreeformItem>, Option<QuadItem>) {
+    let mut freeform = Vec::new();
+    let r = (bars.h * 0.5).min(bars.w * 0.5);
+    if r <= 0.0 || bars.w <= 0.0 {
+        return (freeform, None);
+    }
+    let x0 = x_start.clamp(0.0, bars.w);
+    let x1 = x_end.clamp(0.0, bars.w);
+    if x1 <= x0 {
+        return (freeform, None);
+    }
+
+    push_pill_cap_slices(&mut freeform, bars, r, (x0.max(0.0), x1.min(r)), false);
+
+    let mid_a = x0.max(r);
+    let mid_b = x1.min(bars.w - r);
+    let mid_quad = (mid_b > mid_a).then(|| QuadItem::new(bars.x + mid_a, bars.y, mid_b - mid_a, bars.h));
+
+    push_pill_cap_slices(
+        &mut freeform,
+        bars,
+        r,
+        (x0.max(bars.w - r), x1.min(bars.w)),
+        true,
+    );
+
+    (freeform, mid_quad)
+}
+
+fn draw_pill_segment(
+    gfx: &mut Graphics,
+    bars: UiRect,
+    x_start: f32,
+    x_end: f32,
+    color: ColorRgba,
+) {
+    let (freeform, mid_quad) = build_pill_segment_geometry(bars, x_start, x_end);
+    if freeform.is_empty() && mid_quad.is_none() {
+        return;
+    }
+    gfx.texture_clear();
+    gfx.quads_begin();
+    gfx.set_color(color);
+    if !freeform.is_empty() {
+        gfx.quads_draw_freeform(&freeform);
+    }
+    if let Some(quad) = mid_quad {
+        gfx.quads_draw_tl(&[quad]);
+    }
+    gfx.quads_end();
+}
+
 /// Renders the adapted taller vote bar with positive %, unvoted count, and negative %.
 pub fn render_enhanced_vote_bar(
     ui: &mut UiCtx<'_>,
     bars: UiRect,
     breakdown: &DetailedVoteBreakdown,
 ) {
-    bars.draw(ui.gfx, VOTE_ENHANCED_BG_COLOR, Corners::ALL, bars.h * 0.5);
+    draw_pill_segment(ui.gfx, bars, 0.0, bars.w, VOTE_ENHANCED_BG_COLOR);
 
     let yes_w = if breakdown.yes > 0 {
         bars.w * breakdown.yes_ratio
@@ -121,25 +235,10 @@ pub fn render_enhanced_vote_bar(
     };
 
     if yes_w > 0.0 {
-        let (yes_area, _) = bars.v_split_left(yes_w);
-        let corners = if yes_w >= bars.w - 0.5 {
-            Corners::ALL
-        } else {
-            Corners::L
-        };
-        let r = (bars.h * 0.5).min(yes_area.w * 0.5);
-        yes_area.draw(ui.gfx, VOTE_YES_COLOR, corners, r);
+        draw_pill_segment(ui.gfx, bars, 0.0, yes_w, VOTE_YES_COLOR);
     }
-
     if no_w > 0.0 {
-        let (_, no_area) = bars.v_split_right(no_w);
-        let corners = if no_w >= bars.w - 0.5 {
-            Corners::ALL
-        } else {
-            Corners::R
-        };
-        let r = (bars.h * 0.5).min(no_area.w * 0.5);
-        no_area.draw(ui.gfx, VOTE_NO_COLOR, corners, r);
+        draw_pill_segment(ui.gfx, bars, bars.w - no_w, bars.w, VOTE_NO_COLOR);
     }
 
     if breakdown.total > 0 {
@@ -215,5 +314,48 @@ mod tests {
 
         let overflow = DetailedVoteBreakdown::from_counts(5, 4, 0, 6);
         assert!(overflow.yes_ratio + overflow.no_ratio <= 1.0 + 1e-6);
+    }
+
+    #[test]
+    fn pill_segment_geometry_stays_inside_pill_bounds() {
+        let bars = UiRect::new(3.0, 81.0, 114.0, VOTE_BAR_ENHANCED_HEIGHT);
+        let r = bars.h * 0.5;
+        let cy = bars.y + r;
+
+        for (x0, x1) in [
+            (0.0, 2.0),
+            (0.0, 6.9),
+            (0.0, 114.0),
+            (112.0, 114.0),
+            (107.1, 114.0),
+            (20.0, 80.0),
+        ] {
+            let (freeform, mid_quad) = build_pill_segment_geometry(bars, x0, x1);
+            for item in freeform {
+                for (px, py) in [
+                    (item.x0, item.y0),
+                    (item.x1, item.y1),
+                    (item.x2, item.y2),
+                    (item.x3, item.y3),
+                ] {
+                    assert!(px >= bars.x + x0 - 1e-4 && px <= bars.x + x1 + 1e-4);
+                    assert!(py >= bars.y - 1e-4 && py <= bars.y + bars.h + 1e-4);
+                    if px < bars.x + r {
+                        let dx = (bars.x + r) - px;
+                        let dy = py - cy;
+                        assert!(dx * dx + dy * dy <= r * r + 1e-3);
+                    } else if px > bars.x + bars.w - r {
+                        let dx = px - (bars.x + bars.w - r);
+                        let dy = py - cy;
+                        assert!(dx * dx + dy * dy <= r * r + 1e-3);
+                    }
+                }
+            }
+            if let Some(q) = mid_quad {
+                assert!(q.x >= bars.x + r - 1e-4);
+                assert!(q.x + q.width <= bars.x + bars.w - r + 1e-4);
+                assert!((q.height - bars.h).abs() < 1e-5);
+            }
+        }
     }
 }

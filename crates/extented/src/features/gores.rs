@@ -202,6 +202,10 @@ impl GoresState {
         }
     }
 
+    pub fn logical_hammer_selected(&self) -> bool {
+        self.selected_weapon == Some(WEAPON_HAMMER)
+    }
+
     pub fn transform(
         &mut self,
         raw: &NetObjPlayerInput,
@@ -474,4 +478,102 @@ fn weapon_input_changed(previous: &NetObjPlayerInput, current: &NetObjPlayerInpu
         || previous.wanted_weapon != current.wanted_weapon
         || previous.next_weapon != current.next_weapon
         || previous.prev_weapon != current.prev_weapon
+}
+
+const GORES_TOAST_IN_SECS: f32 = 0.08;
+const GORES_TOAST_OUT_SECS: f32 = 0.14;
+
+/// Animated toast state shown when switching logical Gores hammer state.
+#[derive(Clone, Debug)]
+pub struct GoresHammerToastState {
+    last_active: Option<bool>,
+    active: bool,
+    elapsed: f32,
+    hold_secs: f32,
+}
+
+impl Default for GoresHammerToastState {
+    fn default() -> Self {
+        Self {
+            last_active: None,
+            active: false,
+            elapsed: 10.0,
+            hold_secs: 0.2,
+        }
+    }
+}
+
+impl GoresHammerToastState {
+    pub fn reset(&mut self) {
+        *self = Self::default();
+    }
+
+    pub fn update(&mut self, current: Option<bool>, duration_ms: i32, dt: f32) {
+        let dt = dt.clamp(0.0, 0.05);
+        let hold_secs = (duration_ms.clamp(50, 2000) as f32) / 1000.0;
+        let cur_total = GORES_TOAST_IN_SECS + self.hold_secs + GORES_TOAST_OUT_SECS;
+        if let Some(next) = current {
+            if let Some(prev) = self.last_active
+                && prev != next
+            {
+                let was_visible = self.elapsed < cur_total;
+                self.active = next;
+                self.hold_secs = hold_secs;
+                self.elapsed = if was_visible { GORES_TOAST_IN_SECS * 0.5 } else { 0.0 };
+            }
+            self.last_active = Some(next);
+        } else {
+            self.last_active = None;
+        }
+        let total = GORES_TOAST_IN_SECS + self.hold_secs + GORES_TOAST_OUT_SECS;
+        if self.elapsed < total {
+            self.elapsed += dt;
+        }
+    }
+
+    /// Returns `(hammer_active, anim_factor)` while visible, where `anim_factor` is in `(0.0, 1.0]`.
+    pub fn frame(&self) -> Option<(bool, f32)> {
+        let fade_out_start = GORES_TOAST_IN_SECS + self.hold_secs;
+        let total = fade_out_start + GORES_TOAST_OUT_SECS;
+        if self.elapsed < 0.0 || self.elapsed >= total {
+            return None;
+        }
+        let factor = if self.elapsed < GORES_TOAST_IN_SECS {
+            let t = (self.elapsed / GORES_TOAST_IN_SECS).clamp(0.0, 1.0);
+            1.0 - (1.0 - t).powi(3)
+        } else if self.elapsed <= fade_out_start {
+            1.0
+        } else {
+            let t = ((self.elapsed - fade_out_start) / GORES_TOAST_OUT_SECS).clamp(0.0, 1.0);
+            1.0 - t * t
+        };
+        (factor > 0.005).then_some((self.active, factor))
+    }
+}
+
+#[cfg(test)]
+mod toast_tests {
+    use super::*;
+
+    #[test]
+    fn initial_state_is_silent_and_switch_animates_in_and_out() {
+        let mut toast = GoresHammerToastState::default();
+        toast.update(Some(false), 200, 0.016);
+        assert_eq!(toast.frame(), None);
+
+        toast.update(Some(true), 200, 0.016);
+        assert!(matches!(toast.frame(), Some((true, f)) if f > 0.0));
+
+        toast.update(Some(true), 200, 0.04);
+        toast.update(Some(true), 200, 0.04);
+        assert!(matches!(toast.frame(), Some((true, f)) if (f - 1.0).abs() < 1e-4));
+
+        for _ in 0..10 {
+            toast.update(Some(true), 200, 0.04);
+        }
+        assert_eq!(toast.frame(), None);
+
+        toast.update(Some(false), 200, 0.016);
+        assert!(matches!(toast.frame(), Some((false, f)) if f > 0.0));
+    }
 }

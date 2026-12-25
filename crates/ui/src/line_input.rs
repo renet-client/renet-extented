@@ -576,6 +576,11 @@ impl LineInput {
         self.d().mouse_selection = s;
     }
 
+    /// Marks the input as rendered this frame when drawn externally (e.g. animated chat input).
+    pub fn mark_rendered(&self) {
+        self.d().was_rendered = true;
+    }
+
     /// `GetActiveInput`.
     pub fn active_input() -> Option<LineInput> {
         ACTIVE.with(|a| {
@@ -585,6 +590,11 @@ impl LineInput {
                 .and_then(Weak::upgrade)
                 .map(LineInput)
         })
+    }
+
+    /// Priority of the currently active `LineInput`, or `InputPriority::None`.
+    pub fn active_priority() -> InputPriority {
+        ACTIVE.with(|a| a.borrow().priority)
     }
 
     /// `IsActive`.

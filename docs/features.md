@@ -1,50 +1,215 @@
 # ReNet Extented Features
 
-Inventory of custom features and client extensions built on top of ReNet (`standart`) in `/home/shareui/dev/renet/extented`.
+All extended settings are available in **Settings → Extented** and organized into three tabs: **Visuals**, **QoL**, and **Network & Input**. Additional key binds live in **Settings → Controls → ReNet Extented**.
 
----
+## Visuals
 
-## Implemented Features
+### Font
 
-- **ReNet Extented branding & Android package (`de.shareui.renet_e`)**
-  - Sets the window title and Vulkan `pApplicationName` to `ReNet Extented`, adds `ReNet Extented: Extented client by shareui based on ReNet` to Settings -> Credits, sets Android `app_name` to `ReNet Extented`, and uses the dedicated Android application ID/package `de.shareui.renet_e` so it can be installed alongside `ReNet`.
-- **Dedicated `renet-extented` crate, `settings_extented.cfg`, `re_*` console commands & Settings `Extented` tab**
-  - Isolates extended client features in `crates/extented` (`renet-extented`), persists extended settings in `settings_extented.cfg` (`src/config.rs`, with legacy `ext_*` key fallback), registers all extended settings as `re_*` console commands (`src/commands.rs`, wired in `GameClient::on_console_init`), and adds the `Extented` settings page below `DDNet` (`SETTINGS_EXTENTED = 9`, `ui_settings_page` range `0..=11`) with top subtabs (`Visuals`, `QoL`, `Network & Input`).
-  - All `Extented` settings controls in `crates/extented/src/ui/widgets.rs` (`ext_checkbox`, `ext_slider`, `ext_dropdown`, `ext_toggle_selector`, `ext_edit_box`, `ext_color_picker`, `ext_color_picker_alpha`) require a console command descriptor and render hover tooltips showing the command name and valid input/range. Two-choice settings (`Position`, `Animation`, `Format`, `Coordinates`) use the animated segmented `ext_toggle_selector` widget with configurable `Horizontal` or `Vertical` layout.
-  - Section metadata supports optional red warning styling and heading help (`red = false`, `help = None` by default). Help uses a square `?` button at the right of the existing 18.0-font heading without changing section dimensions, and opens the existing menu message modal through `ExtentedUiHost::show_message`.
-- **Visuals (`Extented -> Visuals`, inspired by TClient)**
-  - Organizes settings into rounded TClient-style section boxes (`Font`, `Tee & Hammer`, `Jump height`, `Nameplates`, `Emote wheel`).
-  - **Custom font & size (`re_custom_font`, `re_font_size`)**: bundles 9 additional `.ttf` fonts in `data/fonts/`, switches the active font face at runtime without restarting, and scales default-font text (`70..=150%`).
-  - **Hammer mode (`re_hammer_mode`)**: switches hammer rendering between `Normal` (`0`), `Rotate with cursor` (`1`), and `Rotate with cursor like gun` (`2`, with recoil and hand rendering).
-  - **Custom hammer hit (`re_hammer_hit*`)**: replaces the standard `SPRITE_PART_HIT01` sprite with 5 procedural vector-and-glow hit animations (`Shockwave Nova`, `Magic Circle`, `Particle Burst`, `Blackhole Implosion`, `Directional Slash`), supports `Color mode` (`Tee color`, `Victim color`, or `Custom color` revealing the `Color` picker, with `re_rgb_weapons` override in `Tee color` mode), directional strike alignment for `Directional Slash`, and configurable scale (`50..=200%`).
-  - **White feet (`re_white_feet`)**: renders custom-colored tee feet using the `x_ninja` white feet textures.
-  - **Jump height indicator (`re_jump_height`, `+re_jump_height`, `re_jump_height_color`, `re_jump_height_size`, `re_jump_height_alpha`, `re_jump_height_ceiling_stop`, `re_jump_height_hide_no_jump`)**: simulates discrete vertical jump physics under the local tee's active tune zone (`gravity` and ground/air jump impulse) and draws a vertical line from the player hitbox center up to a horizontal crossbar + `28x28` hitbox outline at the jump apex behind the local tee layer. Defaults to full physical jump height (not clipped by overhead ceilings unless `re_jump_height_ceiling_stop` is enabled) and hides when no air jump remains (`re_jump_height_hide_no_jump`, enabled by default).
-    - Controls live in a dedicated red `Jump height` section instead of `Tee & Hammer`, starting with an `Enable` checkbox. Heading help warns that some server or community rules may prohibit the feature and to use it only when allowed. The default remains disabled (`re_jump_height = 0`), existing saved settings are preserved, and the localized modal uses a separate `OK` key without changing existing `Ok` translations.
-  - **Nameplate ping indicator (`re_nameplate_ping_circle`, `re_nameplate_ping_position`, `re_nameplate_ping_style`)**: displays a latency-colored indicator next to player nameplates (and requests scoreboard ping updates while enabled), configurable on the `Left` (`0`, default) or `Right` (`1`) of the name and styled as `Circle` (`0`, default), `Numbers` (`1`, `{ping}ms`), or `Signal` (`2`, 4 mobile-style signal bars).
-  - **Nameplate country flags (`re_nameplate_country`)**: displays other players' country flags next to their nameplates when a non-default country is set.
-  - **Emote wheel animation (`re_emote_wheel_anim_ms`, `re_emote_wheel_anim_mode`, `re_emote_wheel_hover_scale`, `re_emote_wheel_hover_anim_ms`)**: configurable opening/closing speed (`0..=1000` ms), opening mode (`Standard` or clockwise `One by one`), optional hover enlargement + radial shift (enabled by default), and a separate hover animation speed slider (`0..=1000` ms, `40` ms default, shown at the bottom of the block when hover enlargement is active).
-  - **Detailed votes (`re_detailed_votes_counts`, `re_detailed_votes_bar`)**: disabled by default (`0`); `Voter count` renders a standalone single-row card slightly below the HUD vote panel showing green `yes` count left, `unvoted / total` centered, and red `no` count right, while `Enhanced vote bar` adapts the progress bar height (`9` px) with a darker neutral track and yes/no percentage labels inside filled segments when space permits.
-  - **Frozen tees HUD (`re_frozen_tees*`)**: disabled by default (`0`); displays team/nearby players as frozen or active tee portraits (ninja or darkened skins, optional team-only filter, optional counter text `Off` / `Alive / Total` / `Frozen / Total`, configurable tee size and max lines) in `Horizontal`, `Vertical left`, or `Vertical right` layouts.
-  - **Tile outlines (`re_outline*`)**: precomputes a tile priority grid (`TELE > GAME > FRONT`) on map load and renders configurable outline widths and HSLA+alpha colors for `Solid`, `Freeze`, `Unfreeze`, `Kill`, and `Tele` tiles (with an `Only in entities` toggle).
-  - **RGB colors (`re_rgb_*`)**: cycles `Tees`, `Weapons`, `Hook`, and optionally `Other players` through `Rainbow`, `Pulse`, `Darkness`, or `Random` modes at configurable speed.
-  - **Tee tail (`re_tee_tail*`)**: tracks per-client predicted and snapshot motion history to render configurable fading/tapering trails across 5 styles (`Simple`, `Sparkle pixels` with density/size/spread/twinkle controls, `Neon glow`, `Helix` with 2–4 strands, `Plasma orbs`) and `Solid`, `Tee color`, `RGB`, or `Speed` color modes.
-  - **Cursor draw (`re_bg_draw_*`, `+re_bg_draw`, `+re_bg_draw_erase`, `re_bg_draw_clear`)**: allows freehand drawing and erasing in the world background layer at the cursor with fade timeout, stroke limit, and clear action; heading help directs users to `Settings -> Controls -> ReNet Extented` for key binds.
-  - **Player indicators (`re_player_indicator*`)**: draws radial circles or mini tees around the local/spectated player pointing toward other players, with team-only, freeze-only, hide-visible, variable distance scaling, alive/freeze/saving colors, smooth fade/orbit/color transitions (`re_player_indicator_smooth`), optional orbital trail (`re_player_indicator_trail`), and reactive pulse/glow effects on unfreeze, hits, and saving state (`re_player_indicator_events`).
-- **Controls -> `ReNet Extented` bind group (`settings_controls.rs`)**
-  - Adds a dedicated `ReNet Extented` collapsible key-bind block in the left column below `Weapon` containing `Show jump height` (`+re_jump_height`), `Draw at cursor` (`+re_bg_draw`), `Erase cursor drawings` (`+re_bg_draw_erase`), and `Clear cursor drawings` (`re_bg_draw_clear`).
-- **QoL (`Extented -> QoL`, between `Visuals` and `Network & Input`)**
-  - Organizes conveniences under a `Misc` section box.
-  - **Hide join info (`re_hide_join_motd`)**: suppresses the visual MOTD popup when joining a server without affecting console logs or the menu Server Info panel.
-  - **Always show cursor in TAB (`re_scoreboard_always_cursor`)**: automatically unlocks the scoreboard cursor whenever the scoreboard opens, inverts `toggle_scoreboard_cursor` to hide/show it, and updates the bottom hint between `Hide cursor` and `Show cursor`.
-  - **Info panel (`re_info_panel` and `re_info_panel_*`)**: disabled by default (`re_info_panel = 0`). When enabled, replaces the standard right-side movement info box in HUD (keeping the original `render_movement_information` code intact) with a customizable card supporting all 9 TClient status bar metrics (`Local time`, `Race time`, `FPS`, `Ping`, `Prediction`, `Position`, `Velocity`, `Angle`, `Zoom`), an animated interactive drag-and-drop preview with click-to-configure item drawer and `+ Add` chips in `Extented -> QoL` (`Info panel: Preview`, `re_info_panel_order`, `re_info_panel_show_*`), anchor/offset/width/auto-fit width collapse (`re_info_panel_fit_width`, default `When labels hidden`)/font size/rounding controls (`Info panel: Style & Layout`), background/text/label/optional accent bar (`re_info_panel_accent`, off by default) colors and opacities, separate `Icons` toggle (`re_info_panel_icons`, on by default, with vector clock and signal bar icons), label text modes (`Short`, `Full`, `Hidden`), `Group dividers` (`re_info_panel_dividers`, off by default), `Single line` (default) vs `Separate X/Y` (single icon/prefix across X/Y) coordinates, 12h/seconds/timezone (`re_info_panel_timezone`, `re_info_panel_timezone_format`) clock options, optional `"ms"` suffix toggles (`re_info_panel_ping_ms`, `re_info_panel_pred_ms`), rolling `Cur / Avg / Max` FPS toggles (`re_info_panel_fps_cur`, `re_info_panel_fps_avg`, `re_info_panel_fps_max`), and dynamic color highlights.
-- **Gores mode (`re_gores_mode`, `re_gores_return_delay_ms`, `re_gores_hud_hammer`, `re_gores_buffer`)**
-  - Controls occupy a dedicated `Gores mode` section immediately below `Input` in `Extented -> Network & Input`: `Enable`, `Return delay`, `Buffer next hit`, and `Show hammer in HUD`, all using the console-tooltip wrappers. A heading `?` button opens a short localized explanation of the automatic gun/hammer switching.
-  - Disabled by default; while Hammer is logically selected, keeps the actual Gun equipped at idle. Each click switches to Hammer for one hit, then returns to Gun after the legal, tick-quantized reload plus `0..=500` ms extra delay (`0` by default). Reload timing dynamically follows active tuning (defaults: `125` ms miss, `320` ms hit).
-  - `Buffer next hit` defaults on and stores at most one pending next click, never an unlimited queue; off discards extra clicks during Hammer reload while still processing the initial switch-and-hit. Holding fire does not auto-repeat; manually selecting another weapon cancels the pending sequence.
-  - `Show hammer in HUD` defaults on and changes only the locally controlled weapon highlight to logical Hammer; off shows the actual weapon, including Hammer during attack/reload. Locally controlled main/dummy states are independent, and lifecycle resets cancel pending actions.
-  - Settings persist in `settings_extented.cfg`; runtime state lives in `crates/extented/src/features/gores.rs`, shot reload estimation in `crates/extented/src/features/gores_prediction.rs`, and settings controls in `crates/extented/src/ui/gores.rs`. This is client input/HUD behavior only and does not modify game physics.
-- **Network & Input (`Extented -> Network & Input`, AntiPing & latency tools inspired by TClient)**
-  - Organizes settings into rounded TClient-style section boxes (`Input`, `Gores mode`, `Anti Latency Tools`, `Anti Ping Smoothing`), with logic modularized under `crates/extented/src/features/` (`fast_input.rs`, `gores.rs`, `gores_prediction.rs`, `anti_latency.rs`, `antiping_smoothing.rs`).
-  - **Fast Input (`re_fast_input`, `re_fast_input_amount`, `re_fast_input_others`, `re_fast_input_repredict_hook`) & `Sub-tick aiming` shortcut (`cl_sub_tick_aiming`)**: detects mid-tick input changes (`check_fast_input`) for immediate re-prediction, projects rendered positions forward by `1..=100` ms (with separate dummy handling and disabled predicted events during overrun ticks), preserves handled predicted events when restoring the regular world to avoid replaying effects, optionally applies to other predicted players, and exposes `cl_sub_tick_aiming` alongside hook mid-tick aim re-prediction.
-  - **Anti Latency Tools (`cl_prediction_margin`, `re_remove_anti`, `re_remove_anti_ticks`, `re_remove_anti_delay_ticks`, `re_unpred_others_in_freeze`, `re_pred_margin_in_freeze`, `re_pred_margin_in_freeze_amount`)**: exposes `cl_prediction_margin` (`10..=75` ms in UI), smoothly disables prediction and antiping while frozen after a delay (`extra_predicted_world` + `smooth_freeze_tick`), can fall back to unpredicted positions for other tees while local tee is frozen, and overrides effective `prediction_margin()` while frozen.
-  - **Anti Ping Smoothing (`re_antiping_improved`, `re_antiping_stable_direction`, `re_antiping_negative_buffer`, `re_antiping_uncertainty_scale`)**: adds TClient's uncertainty/direction-variance smoothing (`pred_smoothing_world` + per-client history bounding box and confidence vectors) as an improved alternative for predicting remote players.
+- Choose from additional bundled fonts or open the custom fonts folder directly from the menu to add your own.
+- Font changes apply immediately without restarting the client.
+- Adjust the global interface and HUD font size from `70%` to `150%`.
+
+### Tee & Hammer
+
+- **Hammer mode**: keep standard hammer behavior, rotate the hammer toward your cursor, or rotate it with gun-style recoil and hand rendering.
+- **White feet**: draw custom-colored tee feet using crisp white foot textures.
+
+### Hammer hit
+
+Replaces the standard hammer hit effect with custom animated effects:
+
+- Choose from 5 visual styles: **Shockwave Nova**, **Magic Circle**, **Particle Burst**, **Blackhole Implosion**, and **Directional Slash** (aligned to the strike direction).
+- Pick the effect color from your tee color, the hit player's color, or a custom color.
+- Adjust the effect size (`50%` to `200%`).
+
+### Jump height
+
+Shows a vertical indicator from your tee up to its maximum jump apex so you can judge jump clearance before jumping.
+
+- Customize the line color, thickness, and opacity.
+- Optionally stop the indicator at overhead ceilings instead of showing full physical jump height.
+- Optionally hide the indicator when you have no air/double jump left.
+- Can also be toggled or held via the **Show jump height** key bind.
+
+> [!NOTE]
+> Some servers or communities disallow jump height indicators. Only enable this feature where it is allowed.
+
+### Nameplates
+
+- **Ping indicator**: display player latency next to nameplates as a colored **Circle**, **Numbers** (`ms`), or mobile-style **Signal** bars, placed on either the **Left** or **Right** of the name.
+- **Country flags**: show each player's country flag next to their nameplate when a non-default country is set.
+
+### HUD
+
+- **Weapon bar switch animation**: animates the HUD weapon bar with smooth spring scaling, bounce on switching active weapons, fade transitions, and horizontal sliding on pickup or drop (**Off**, **Reduced**, or **Full**).
+
+### Emote wheel
+
+- Adjust the opening and closing animation speed (`0–1000 ms`, or turn animation off).
+- Switch between **Standard** opening and clockwise **One by one** animation.
+- Enable **Enlarge on hover** to scale and nudge the hovered emote, with a separate **Hover animation speed** slider.
+
+### Detailed votes
+
+- **Voter count**: adds a compact bar right below the vote panel showing green `yes` votes on the left, `unvoted / total` in the center, and red `no` votes on the right.
+- **Enhanced vote bar**: makes the vote progress bar taller and clearer with a darker track and `yes` / `no` percentages shown inside the filled sides when space allows.
+
+### Frozen tees
+
+Displays a live HUD panel showing players as frozen or active tee portraits:
+
+- Choose between **Horizontal**, **Vertical left**, or **Vertical right** layouts.
+- Show player skins or clean silhouettes, and optionally filter to **Only in team**.
+- Show an optional counter (`Off`, `Alive / Total`, or `Frozen / Total`) and adjust portrait size and maximum rows/columns.
+
+### Tile outlines
+
+Highlights map tiles with crisp colored borders so freeze, kill, and teleport boundaries are easier to read:
+
+- Toggle outlines independently for **Solid**, **Freeze**, **Unfreeze**, **Kill**, and **Tele** tiles.
+- Customize border width and color (with transparency) for each tile type.
+- Optionally show outlines **Only in entities** mode.
+
+### RGB colors
+
+Applies animated color effects to **Tees**, **Weapons**, **Hook**, and optionally **Other players**:
+
+- Choose from **Rainbow**, **Pulse**, **Darkness**, and **Random** modes.
+- Adjust the color cycling speed.
+
+### Tee tail
+
+Draws smooth motion trails behind your tee (and optionally **Other players**):
+
+- Choose from 5 trail styles: **Simple**, **Sparkle pixels** (with density, particle size, spread, and twinkle speed controls), **Neon glow**, **Helix** (`2–4` strands), and **Plasma orbs**.
+- Color the trail using a **Solid** custom color, **Tee color**, **RGB**, or **Speed**-based coloring.
+- Customize trail width, length, opacity, **Fade**, and **Taper**.
+
+### Cursor draw
+
+Draw freehand notes or paths directly in the game world background at your cursor:
+
+- Customize brush color, stroke width, optional auto-fade timer, and maximum stored strokes.
+- Use the **Clear** button in settings or bind **Draw at cursor**, **Erase cursor drawings**, and **Clear cursor drawings** in **Controls**.
+
+### Player indicators
+
+Draws directional markers (circles or mini tees) around your camera/player pointing toward other players:
+
+- Filter targets with **Freeze only**, **Team only**, and **Hide visible** (hide players already on screen).
+- Configure separate colors for **Alive**, **Freeze**, and **Saving** states, plus indicator size, opacity, and distance-based offset scaling.
+- Optional **Smooth animations**, **Indicator trail**, and **Event reactions** (pulses when players unfreeze, get hit, or are saving).
+
+## QoL
+
+### Misc
+
+- **Hide join info**: hides the automatic MOTD popup when joining a server (you can still view server info from the menu).
+- **Always show cursor in TAB**: automatically unlocks the cursor whenever you open the scoreboard.
+- **Select hammer on connect**: automatically switches to Hammer when connecting to a server.
+
+### Info panel
+
+Replaces the default right-side movement info box with a fully customizable HUD card:
+
+- **9 live metrics**: **Local time**, **Race time**, **FPS**, **Ping**, **Prediction**, **Position**, **Velocity**, **Angle**, and **Zoom**.
+- **Interactive preview**: drag rows in settings to reorder them, click any row to configure its options, hover to hide an item, or click `+` chips below the preview to add items back.
+- **Icons & labels**: toggle item icons on or off, move icons to the **Left** or **Right** (behind values), switch labels between **Short**, **Full**, and **Hidden**, enable **Group dividers**, and enable **Dynamic colors** (for ping, velocity changes, and low race timer).
+- **Style & Layout**: choose **Bottom**, **Center**, or **Top** anchor, vertical offset, width, **Auto-fit width**, font size, corner rounding, background/text/label colors and opacity, and an optional colored **Accent bar**.
+- **Per-item formatting**: toggle 12-hour clock, seconds, and UTC timezone offset; choose `Current / Average / Max` FPS; toggle `"ms"` suffixes for ping and prediction; and switch coordinates/velocity between **Single line** and **Separate X/Y**.
+
+### Enhanced chat
+
+Configurable chat improvements with individual switches for every option:
+
+- **Remove `***` prefix from server messages**: hides the leading `*** ` from server system lines for cleaner reading.
+- **Remove `—` prefix from echo messages**: hides the leading `— ` from local echo/client messages.
+- **Hide client IDs in chat**: hides client ID prefixes inside the chat feed without affecting IDs in the scoreboard, spectator menu, or info panel.
+- **Message-type colored bar on left**: draws a thin rounded vertical accent bar along the left edge of each message bubble matching its message type color (system, client, highlight, team, or regular chat), leaving the outer top-left and bottom-left rounded corners visible while merging consecutive messages of the same color into one continuous bar.
+- **Gap between bubbles**, **Bubble rounding** & **Bubble opacity**: separates consecutive chat lines into distinct bubbles (`0–6 px` gap), lets you adjust corner rounding (`0–100%`), and lets you override chat bubble background opacity (`0–100%`).
+- **Right-click message actions**: unlocks the mouse cursor while chat is open, highlights the hovered/selected bubble, and lets you right-click any bubble for **Copy**, **Translate** (placeholder for upcoming translation), or **Mute** / **Unmute**.
+- **Select chat text (`Ctrl+C`)**: drag across chat bubbles with Left Mouse Button to select message text (including player names and IDs) and copy it via `Ctrl+C`, or drag across text inside the chat input line (`Ctrl+C`, `Ctrl+V`, `Ctrl+X`).
+- **Multi-select messages**: holding its bound key while chat is open lets you toggle or drag-select multiple bubbles and right-click to run **Copy**, **Translate**, or **Mute** across all selected messages.
+- **Player mention picker**: while chat is open, holding your bound key opens a spectator-style player grid showing teams and skins; hovering a player and releasing the key (or clicking) inserts their name into the chat input.
+- **Command suggestions on `/`**: typing `/` or `/prefix` opens a navigable list of server commands above the input line that you can browse with **Up**/**Down** arrows, scroll/hover/click with the mouse, or insert via **Tab** / **Enter**, plus shows parameter and description hints while typing arguments.
+- **Fix wrong layout in `/commands`**: automatically converts a `/command` typed in the wrong keyboard layout (such as `/еуфь 86` -> `/team 86`) when it matches a server command, leaving command arguments and ordinary chat messages untouched, and shows matching suggestions while typing.
+- **Show active keyboard layout**: displays a live layout code badge (such as `EN`, `RU`, `DE`) to the left of the chat prefix (`All:` / `Team:`) and shifts the input line slightly right, updating automatically when you switch OS layouts.
+- **Chat scroll** & **Scrollbar position**: lets you hover over open chat and scroll through the full current server session history with the mouse wheel or by dragging/clicking the scrollbar, and lets you place the scrollbar on the **Left** or **Right**. Session history is stored temporarily only for your active server connection and deleted when you disconnect or exit the game.
+- **Smooth chat animations**: separate toggles to animate opening/closing/expanding the chat, incoming and shifted chat feed messages, per-character typing and erasing transitions in the input line, and smooth cursor movement.
+
+### Enhanced chat: Translation
+
+Translates both incoming chat messages and your own outgoing messages into any target language:
+
+- **Provider**: switch between **Google** and **LibreTranslate** (with optional **LibreTranslate URL** and **LibreTranslate API key** fields when LibreTranslate is selected).
+- **Your language**: choose **As in client** (follows your active client language automatically) or pick any language supported by the client for incoming translations.
+- **Translate command**: configure the outgoing command prefix (default `!t`). Start a message with `<command> <ISO 639-1 language code> <message>` (for example `!t en Привет`, `!t ru Hello`, `!t de Привет`, or regional codes like `zh-CN`, `zh-TW`, `pt-BR`) and press **Enter** to translate before sending, or bind **Open translate chat** in **Controls** to open chat with the command pre-filled. While translating, the input shows **Translating...**; closing chat or editing/erasing cancels the request and restores your text. Once ready, the translated text replaces your input without the prefix so you can review, edit, or undo back to the original text via `Ctrl+Z` (or a custom bind in **Controls**).
+- **Instant send**: when enabled, using the translate command closes the chat immediately and sends the translated message automatically as soon as the translation finishes.
+- **Right-click Translate action**: right-click any message bubble (or multi-select several messages) and click **Translate** to translate in place or toggle back to the original text.
+
+## Network & Input
+
+### Input prediction
+
+Reduces visual input delay by projecting your movement and hook position ahead across predicted ticks:
+
+- **Prediction modes**: choose **Off** or pick from **TClient**, **Best**, **Saiko**, **Delta**, **F**, **Cloud**, **Meow**, **Snow**, **Next**, **AClient**, **aX30**, **aXv2**, and **aXv3**.
+- **Mode offset & tuning**: adjust the lookahead amount (`ms` for **TClient**, `0.01 ticks` for tick-based modes, or fine `0.001 ticks` steps for **F**), plus **Offset smoothing** (**Best**) and **Latency compensation** (**Best** and **AClient** modes).
+- **Combinable modifiers**: mix and match on top of any active mode:
+  - **Trajectory**: choose **Auto**, **Linear**, **Cubic**, **Smooth**, **Catmull-Rom**, **Monotone Hermite**, or **Harmonic PCHIP** (plus an **Auto curve** preset when using **Auto** with **Best** or **AClient**).
+  - **Adaptive jitter**: dynamically adjust prediction offset based on **Ping variance**, **RTT + Snap jitter**, **EWMA + Loss**, or **Auto**.
+  - **Boundary filter**: prevent visually extrapolated tees from clipping into solid walls or freeze tiles (**Auto**, **Line clamp**, **Binary probe**, **Axis wall-slide**, or **Off**).
+  - **Hook & other players**: enable a **Separate hook offset**, inherit the hook offset onto hooked players (**Snow hook link**), toggle **Predict other players** with an optional separate offset, **Only frozen other players**, and **Others smoothing** (**Auto**, **Immediate**, or **Smoothed**).
+
+### Input enhancements
+
+- **Sub-tick aiming**: enables finer mid-tick aim updates, or when disabled lets you enable **Repredict on mid-tick hook direction change (may lag)**.
+- **Always repredict every frame**: refreshes local physics prediction on every rendered frame instead of only on new ticks or input changes.
+- **Input debounce**: preserves ultra-short key presses (shorter than one 20 ms tick) for movement, jump, and hook so quick taps are never lost.
+- **Snap Tap (A/D priority)**: when both Left and Right are held, automatically prioritizes the key you pressed most recently, with an adjustable **Switch delay** (`0–200 ms`).
+- **A/D micro-tap (short step)**: guarantees brief Left/Right taps walk smoothly for a configurable duration (**1–5 ticks**, so ultra-fast taps are never dropped), configurable for **Always**, **Ground only**, or **Air only**, without interrupting normal walking when holding the key.
+
+### Gores mode
+
+Helps with rapid hammer-while-gun gameplay:
+
+- When Hammer is selected, keeps the Gun equipped between hits. Each fire input switches to Hammer for one strike and automatically returns to Gun after reloading.
+- Adjust the extra **Return delay** (`0–500 ms`) after reload before switching back.
+- **Buffer next hit**: queues at most one extra click during hammer reload so rapid clicks still fire cleanly without building an unwanted backlog.
+- **Show hammer in HUD**: displays Hammer as the selected weapon in your HUD even while Gun is held between hits.
+- **Notify on hammer switch**: briefly displays an animated top-center pill bubble (**Hammer active** / **Hammer inactive**) whenever your logical Gores hammer state switches, with an adjustable **Notification duration** (`50–2000 ms`, default `200 ms`).
+
+### Anti Latency Tools
+
+- Quick slider for **Prediction margin** (`10–75 ms`, unclamped) plus **Auto prediction margin**, which adjusts margin automatically from your ping and connection jitter.
+- **Fast map download (0.6)**: speeds up map downloads on 0.6 servers by requesting chunks in pipelined batches with an adjustable **Chunk window** (`10–500`).
+- **Remove prediction & antiping in freeze**: smoothly fades out prediction and antiping while your tee is frozen, with configurable **Wait before disabling** and **Transition duration** timers.
+- **Don't predict other players if you are frozen**: switches other tees to their unpredicted server positions while you are frozen.
+- **Adjust prediction margin while frozen**: applies a separate **Frozen margin** while your tee is frozen.
+
+### Anti Ping Smoothing
+
+- Quick toggles and sliders for standard Anti-Ping prediction (**Enable Anti-Ping**, **Other players**, **Predict grenades**, **Predict weapons**, **Predict gunfire**, **Use pre-inputs**, **Smooth other players**, **Anti-Ping limit**, and **Anti-Ping percent**).
+- **Use new smoothing algorithm**: uses an improved motion-uncertainty algorithm when predicting other players, tunable with **Optimistic prediction in stable direction**, **Remember instability for longer**, and **Uncertainty duration**.
+
+### World & Effects Prediction
+
+- **Predict DDNet teleports**: predicts DDNet teleport tiles locally when they have a single destination.
+- **Predict death tiles** and **Predict teleports to death**: show death particle effects immediately when touching death tiles or teleports whose exits lead into death tiles.
+- **Predict others death effects**: also show predicted death tile particle effects for other players.
+- **Predict Gores grenade teleport**: predicts Gores weapon-teleport tile behavior for grenade projectiles.
+- **Vanilla hammer wall fix**: prevents false hammer-hit feedback when aiming through solid walls on Vanilla servers.
+
+## Controls
+
+### ReNet Extented key binds
+
+In **Settings → Controls**, the **ReNet Extented** section lets you bind keys for:
+
+- **Show jump height**
+- **Draw at cursor**
+- **Erase cursor drawings**
+- **Clear cursor drawings**
+- **Chat player picker**
+- **Chat multi-select**

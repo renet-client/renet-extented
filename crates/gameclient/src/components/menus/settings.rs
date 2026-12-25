@@ -1590,6 +1590,34 @@ Based on DDRace by the DDRace developers,";
                 self.ctx.client.config_mut().cl_sub_tick_aiming = value;
             }
 
+            fn antiping_settings(&self) -> renet_extented::AntiPingUiSettings {
+                let c = self.ctx.config();
+                renet_extented::AntiPingUiSettings {
+                    antiping: c.cl_antiping,
+                    players: c.cl_antiping_players,
+                    grenade: c.cl_antiping_grenade,
+                    weapons: c.cl_antiping_weapons,
+                    smooth: c.cl_antiping_smooth,
+                    gunfire: c.cl_antiping_gunfire,
+                    preinput: c.cl_antiping_preinput,
+                    limit: c.cl_antiping_limit,
+                    percent: c.cl_antiping_percent,
+                }
+            }
+
+            fn set_antiping_settings(&mut self, s: renet_extented::AntiPingUiSettings) {
+                let c = self.ctx.client.config_mut();
+                c.cl_antiping = s.antiping;
+                c.cl_antiping_players = s.players;
+                c.cl_antiping_grenade = s.grenade;
+                c.cl_antiping_weapons = s.weapons;
+                c.cl_antiping_smooth = s.smooth;
+                c.cl_antiping_gunfire = s.gunfire;
+                c.cl_antiping_preinput = s.preinput;
+                c.cl_antiping_limit = s.limit;
+                c.cl_antiping_percent = s.percent;
+            }
+
             fn color_picker_line(
                 &mut self,
                 ui: &mut UiCtx<'_>,
@@ -1621,6 +1649,22 @@ Based on DDRace by the DDRace developers,";
 
             fn clear_cursor_draw(&mut self) {
                 self.ctx.gs.cursor_draw.reset();
+            }
+
+            fn translation_languages(&self) -> Vec<renet_extented::ChatLanguageOption> {
+                crate::localization::with_localization(|db| {
+                    db.languages()
+                        .iter()
+                        .filter_map(|l| {
+                            l.language_codes
+                                .first()
+                                .map(|code| renet_extented::ChatLanguageOption {
+                                    label: l.name.clone(),
+                                    code: code.clone(),
+                                })
+                        })
+                        .collect()
+                })
             }
         }
 

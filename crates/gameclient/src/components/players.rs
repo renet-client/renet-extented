@@ -705,13 +705,22 @@ impl Players {
         client_id: i32,
         mut intra: f32,
     ) {
-        if player_char.character_core.hook_state <= 0 {
+        let fast_hook = if client_id >= 0 {
+            crate::prediction::get_fast_input_hook_pos(ctx, client_id)
+        } else {
+            None
+        };
+        if let Some(sample) = fast_hook {
+            if !sample.active {
+                return;
+            }
+        } else if player_char.character_core.hook_state <= 0 {
             return;
         }
         let prev = *prev_char;
         let player = *player_char;
         let mut render_info = *render_info;
-        let hooked = player_char.character_core.hooked_player;
+        let hooked = fast_hook.map_or(player_char.character_core.hooked_player, |s| s.hooked_player);
 
         // don't render hooks to not active character cores
         if hooked != -1 && !ctx.gs.snap.characters[hooked as usize].active {
@@ -757,6 +766,8 @@ impl Players {
         let pos = position;
         let hook_pos = if (0..MAX_CLIENTS as i32).contains(&hooked) {
             ctx.gs.clients[hooked as usize].render_pos
+        } else if let Some(sample) = fast_hook {
+            sample.hook_pos
         } else {
             mix(
                 Vec2::new(

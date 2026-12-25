@@ -1150,8 +1150,9 @@ impl UiCtx<'_> {
 
         if ui.enabled {
             let last = ui.last_active_item;
-            if let Some(active) =
-                LineInput::active_input().filter(|a| last.is_some() && Some(a.id()) != last)
+            if LineInput::active_priority() == InputPriority::Ui
+                && let Some(active) =
+                    LineInput::active_input().filter(|a| last.is_some() && Some(a.id()) != last)
             {
                 active.deactivate(self.input);
             }

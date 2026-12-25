@@ -41,6 +41,9 @@ pub const INFO_PANEL_TZ_OFFSET: i32 = 1;
 pub const INFO_PANEL_COORDS_SEPARATE: i32 = 0;
 pub const INFO_PANEL_COORDS_SINGLE_LINE: i32 = 1;
 
+pub const INFO_PANEL_ICONS_LEFT: i32 = 0;
+pub const INFO_PANEL_ICONS_RIGHT: i32 = 1;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum InfoPanelGroup {
     Time,
@@ -596,6 +599,21 @@ fn push_xy_rows(
     });
 }
 
+fn info_panel_row_needed_width(
+    icon_w: f32,
+    icons_right: bool,
+    left_pad: f32,
+    pad_x: f32,
+    gap: f32,
+    indent_w: f32,
+    text_w: f32,
+    val_w: f32,
+) -> f32 {
+    let left_w = if icons_right { 0.0 } else { icon_w } + indent_w + text_w;
+    let right_w = val_w + if icons_right { icon_w } else { 0.0 };
+    left_pad + left_w + if left_w > 0.0 { gap } else { 0.0 } + right_w + pad_x
+}
+
 /// Computes `(width, height)` in the target coordinate space for `rows`.
 pub fn measure_info_panel_card(
     gfx: &mut Graphics,
@@ -618,6 +636,7 @@ pub fn measure_info_panel_card(
         pad_x
     };
     let show_icons = cfg.info_panel_icons != 0;
+    let icons_right = cfg.info_panel_icons_position == INFO_PANEL_ICONS_RIGHT;
     let icon_w = if show_icons { font_size * 1.3 } else { 0.0 };
     let gap = 4.0 * scale;
     let collapse = match cfg.info_panel_fit_width.clamp(0, 2) {
@@ -646,9 +665,17 @@ pub fn measure_info_panel_card(
         } else {
             text.text_width(gfx, font_size, &row.label, None, -1.0, 0)
         };
-        let left_w = icon_w + indent_w + text_w;
         let val_w = text.text_width(gfx, font_size, &row.value, None, -1.0, 0);
-        let needed = left_pad + left_w + if left_w > 0.0 { gap } else { 0.0 } + val_w + pad_x;
+        let needed = info_panel_row_needed_width(
+            icon_w,
+            icons_right,
+            left_pad,
+            pad_x,
+            gap,
+            indent_w,
+            text_w,
+            val_w,
+        );
         min_w = min_w.max(needed);
     }
 
@@ -753,7 +780,9 @@ pub fn render_info_panel_row(
         pad_x
     };
     let show_icons = cfg.info_panel_icons != 0;
+    let icons_right = cfg.info_panel_icons_position == INFO_PANEL_ICONS_RIGHT;
     let icon_w = if show_icons { font_size * 1.3 } else { 0.0 };
+    let box_size = font_size * 0.92;
     let outline = ColorRgba::new(0.0, 0.0, 0.0, 0.55 * text_alpha);
     let row_y = slot_y + (line_h - font_size) * 0.5;
 
@@ -767,16 +796,22 @@ pub fn render_info_panel_row(
             }
         });
         icon_color.a *= alpha_mul;
+        let icon_x = if icons_right {
+            card_x + card_width - pad_x - box_size
+        } else {
+            card_x + left_pad + x_shift
+        };
         render_row_icon(
             gfx,
             text,
             icon,
-            card_x + left_pad + x_shift,
+            icon_x,
             row_y,
             font_size,
             icon_color,
             bg_color,
             text_alpha,
+            icons_right,
         );
     }
 
@@ -786,11 +821,12 @@ pub fn render_info_panel_row(
             .as_deref()
             .map(|p| text.text_width(gfx, font_size, p, None, -1.0, 0))
             .unwrap_or(0.0);
+        let left_icon_w = if icons_right { 0.0 } else { icon_w };
         text.set_font_preset(FontPreset::DefaultFont);
         text.set_text_color(label_color);
         text.text(
             gfx,
-            card_x + left_pad + icon_w + indent_w + x_shift,
+            card_x + left_pad + left_icon_w + indent_w + x_shift,
             row_y,
             font_size,
             &row.label,
@@ -799,13 +835,14 @@ pub fn render_info_panel_row(
     }
 
     let val_w = text.text_width(gfx, font_size, &row.value, None, -1.0, 0);
+    let right_icon_w = if icons_right { icon_w } else { 0.0 };
     let mut val_color = row.value_color;
     val_color.a *= alpha_mul;
     text.set_font_preset(FontPreset::DefaultFont);
     text.set_text_color(val_color);
     text.text(
         gfx,
-        card_x + card_width - pad_x - val_w,
+        card_x + card_width - pad_x - right_icon_w - val_w,
         row_y,
         font_size,
         &row.value,
@@ -876,6 +913,7 @@ fn render_row_icon(
     icon_color: ColorRgba,
     bg_color: ColorRgba,
     text_alpha: f32,
+    center_glyph: bool,
 ) {
     let box_size = font_size * 0.92;
     let top_y = y + (font_size - box_size) * 0.55;
@@ -923,9 +961,16 @@ fn render_row_icon(
             gfx.quads_end();
         }
         InfoPanelIcon::Font(glyph) => {
+            let icon_font_size = font_size * 0.88;
+            let gx = if center_glyph {
+                let gw = text.text_width(gfx, icon_font_size, glyph, None, -1.0, 0);
+                x + (box_size - gw) * 0.5
+            } else {
+                x
+            };
             text.set_font_preset(FontPreset::IconFont);
             text.set_text_color(icon_color);
-            text.text(gfx, x, y, font_size * 0.88, glyph, -1.0);
+            text.text(gfx, gx, y, icon_font_size, glyph, -1.0);
             text.set_font_preset(FontPreset::DefaultFont);
         }
     }
@@ -1008,5 +1053,17 @@ mod tests {
         let step = (30.0f32 * std::f32::consts::PI / 180.0).cos();
         assert!((camera_zoom_to_console_units(1.0) - 10.0).abs() < 1e-4);
         assert!((camera_zoom_to_console_units(step) - 11.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn right_side_icons_preserve_width_and_hidden_label_padding() {
+        let left_with_label = info_panel_row_needed_width(10.0, false, 4.0, 4.0, 4.0, 0.0, 24.0, 30.0);
+        let right_with_label = info_panel_row_needed_width(10.0, true, 4.0, 4.0, 4.0, 0.0, 24.0, 30.0);
+        assert!((left_with_label - right_with_label).abs() < 1e-5);
+
+        let left_hidden = info_panel_row_needed_width(10.0, false, 4.0, 4.0, 4.0, 0.0, 0.0, 30.0);
+        let right_hidden = info_panel_row_needed_width(10.0, true, 4.0, 4.0, 4.0, 0.0, 0.0, 30.0);
+        assert!((left_hidden - (4.0 + 10.0 + 4.0 + 30.0 + 4.0)).abs() < 1e-5);
+        assert!((right_hidden - (4.0 + 30.0 + 10.0 + 4.0)).abs() < 1e-5);
     }
 }

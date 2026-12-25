@@ -8,6 +8,7 @@ use crate::commands::EXTENTED_COMMANDS;
 use crate::features::{
     DEFAULT_INFO_PANEL_ACCENT_COLOR, DEFAULT_INFO_PANEL_BG_COLOR, DEFAULT_INFO_PANEL_LABEL_COLOR,
     DEFAULT_INFO_PANEL_ORDER, DEFAULT_INFO_PANEL_TEXT_COLOR, DEFAULT_JUMP_HEIGHT_COLOR,
+    DEFAULT_LIBRE_TRANSLATE_URL, DEFAULT_TRANSLATE_CMD, DEFAULT_TRANSLATE_TARGET,
     normalize_info_panel_order,
 };
 
@@ -39,10 +40,47 @@ pub struct ExtentedConfig {
     pub fast_input_amount: i32,
     pub fast_input_others: i32,
     pub fast_input_repredict_hook: i32,
+    pub input_pred_mode: i32,
+    pub input_pred_amount_ticks: i32,
+    pub input_f_amount: i32,
+    pub input_best_smoothing: i32,
+    pub input_latency_comp: i32,
+    pub input_pred_interp: i32,
+    pub input_pred_interp_curve: i32,
+    pub input_adaptive_jitter: i32,
+    pub input_boundary_filter: i32,
+    pub input_split_hook: i32,
+    pub input_hook_amount_ms: i32,
+    pub input_hook_amount_ticks: i32,
+    pub input_snow_hook_link: i32,
+    pub input_others_separate: i32,
+    pub input_others_amount_ms: i32,
+    pub input_others_amount_ticks: i32,
+    pub input_others_only_frozen: i32,
+    pub input_others_immediate: i32,
+    pub always_repredict: i32,
+    pub input_debounce: i32,
+    pub snap_tap: i32,
+    pub snap_tap_delay_ms: i32,
+    pub micro_tap: i32,
+    pub micro_tap_condition: i32,
+    pub micro_tap_ticks: i32,
+    pub auto_margin: i32,
+    pub fast_map_download: i32,
+    pub fast_map_download_window: i32,
+    pub predict_ddnet_teleport: i32,
+    pub predict_tele_to_death: i32,
+    pub predict_death_tiles: i32,
+    pub predict_others_effects: i32,
+    pub predict_grenade_gores_tele: i32,
+    pub predict_vanilla_hammer_fix: i32,
     pub gores_mode: i32,
     pub gores_return_delay_ms: i32,
     pub gores_buffer: i32,
     pub gores_hud_hammer: i32,
+    pub gores_notify_hammer: i32,
+    pub gores_notify_hammer_ms: i32,
+    pub hud_weapon_anim: i32,
     pub remove_anti: i32,
     pub remove_anti_ticks: i32,
     pub remove_anti_delay_ticks: i32,
@@ -55,6 +93,34 @@ pub struct ExtentedConfig {
     pub antiping_uncertainty_scale: i32,
     pub hide_join_motd: i32,
     pub scoreboard_always_cursor: i32,
+    pub auto_select_hammer: i32,
+    pub chat_strip_server_prefix: i32,
+    pub chat_strip_echo_dash: i32,
+    pub chat_hide_ids: i32,
+    pub chat_bubble_gap: i32,
+    pub chat_bubble_rounding: i32,
+    pub chat_bubble_custom_opacity: i32,
+    pub chat_bubble_opacity: i32,
+    pub chat_accent_stripe: i32,
+    pub chat_actions: i32,
+    pub chat_text_select: i32,
+    pub chat_multi_select: i32,
+    pub chat_player_picker: i32,
+    pub chat_command_hints: i32,
+    pub chat_fix_layout: i32,
+    pub chat_show_layout: i32,
+    pub chat_scroll: i32,
+    pub chat_scrollbar_side: i32,
+    pub chat_anim_open: i32,
+    pub chat_anim_messages: i32,
+    pub chat_anim_typing: i32,
+    pub chat_anim_cursor: i32,
+    pub chat_translate_provider: i32,
+    pub chat_translate_target: String,
+    pub chat_translate_cmd: String,
+    pub chat_translate_instant: i32,
+    pub chat_translate_libre_url: String,
+    pub chat_translate_libre_key: String,
     pub jump_height: i32,
     pub jump_height_color: u32,
     pub jump_height_size: i32,
@@ -77,6 +143,7 @@ pub struct ExtentedConfig {
     pub info_panel_accent_color: u32,
     pub info_panel_labels: i32,
     pub info_panel_icons: i32,
+    pub info_panel_icons_position: i32,
     pub info_panel_dividers: i32,
     pub info_panel_compact: i32,
     pub info_panel_dynamic_colors: i32,
@@ -172,6 +239,7 @@ pub struct ExtentedConfig {
     pub hammer_hit_size: i32,
     pub detailed_votes_counts: i32,
     pub detailed_votes_bar: i32,
+    pub extented_binds: Vec<(String, String)>,
 }
 
 impl Default for ExtentedConfig {
@@ -193,10 +261,47 @@ impl Default for ExtentedConfig {
             fast_input_amount: 20,
             fast_input_others: 0,
             fast_input_repredict_hook: 0,
+            input_pred_mode: 0,
+            input_pred_amount_ticks: 100,
+            input_f_amount: 1000,
+            input_best_smoothing: 0,
+            input_latency_comp: 0,
+            input_pred_interp: 0,
+            input_pred_interp_curve: 1,
+            input_adaptive_jitter: 1,
+            input_boundary_filter: 1,
+            input_split_hook: 0,
+            input_hook_amount_ms: 20,
+            input_hook_amount_ticks: 100,
+            input_snow_hook_link: 0,
+            input_others_separate: 0,
+            input_others_amount_ms: 10,
+            input_others_amount_ticks: 100,
+            input_others_only_frozen: 0,
+            input_others_immediate: 0,
+            always_repredict: 0,
+            input_debounce: 0,
+            snap_tap: 0,
+            snap_tap_delay_ms: 0,
+            micro_tap: 0,
+            micro_tap_condition: 1,
+            micro_tap_ticks: 1,
+            auto_margin: 0,
+            fast_map_download: 0,
+            fast_map_download_window: 100,
+            predict_ddnet_teleport: 0,
+            predict_tele_to_death: 0,
+            predict_death_tiles: 0,
+            predict_others_effects: 0,
+            predict_grenade_gores_tele: 0,
+            predict_vanilla_hammer_fix: 0,
             gores_mode: 0,
             gores_return_delay_ms: 0,
             gores_buffer: 1,
             gores_hud_hammer: 1,
+            gores_notify_hammer: 0,
+            gores_notify_hammer_ms: 200,
+            hud_weapon_anim: 0,
             remove_anti: 0,
             remove_anti_ticks: 5,
             remove_anti_delay_ticks: 25,
@@ -209,6 +314,34 @@ impl Default for ExtentedConfig {
             antiping_uncertainty_scale: 150,
             hide_join_motd: 0,
             scoreboard_always_cursor: 0,
+            auto_select_hammer: 0,
+            chat_strip_server_prefix: 0,
+            chat_strip_echo_dash: 0,
+            chat_hide_ids: 0,
+            chat_bubble_gap: 1,
+            chat_bubble_rounding: 35,
+            chat_bubble_custom_opacity: 0,
+            chat_bubble_opacity: 35,
+            chat_accent_stripe: 0,
+            chat_actions: 0,
+            chat_text_select: 0,
+            chat_multi_select: 0,
+            chat_player_picker: 0,
+            chat_command_hints: 0,
+            chat_fix_layout: 0,
+            chat_show_layout: 0,
+            chat_scroll: 0,
+            chat_scrollbar_side: 1,
+            chat_anim_open: 0,
+            chat_anim_messages: 0,
+            chat_anim_typing: 0,
+            chat_anim_cursor: 0,
+            chat_translate_provider: 0,
+            chat_translate_target: DEFAULT_TRANSLATE_TARGET.to_owned(),
+            chat_translate_cmd: DEFAULT_TRANSLATE_CMD.to_owned(),
+            chat_translate_instant: 0,
+            chat_translate_libre_url: DEFAULT_LIBRE_TRANSLATE_URL.to_owned(),
+            chat_translate_libre_key: String::new(),
             jump_height: 0,
             jump_height_color: DEFAULT_JUMP_HEIGHT_COLOR,
             jump_height_size: 2,
@@ -231,6 +364,7 @@ impl Default for ExtentedConfig {
             info_panel_accent_color: DEFAULT_INFO_PANEL_ACCENT_COLOR,
             info_panel_labels: 0,
             info_panel_icons: 1,
+            info_panel_icons_position: 0,
             info_panel_dividers: 0,
             info_panel_compact: 1,
             info_panel_dynamic_colors: 1,
@@ -326,11 +460,28 @@ impl Default for ExtentedConfig {
             hammer_hit_size: 100,
             detailed_votes_counts: 0,
             detailed_votes_bar: 0,
+            extented_binds: Vec::new(),
         }
     }
 }
 
 impl ExtentedConfig {
+    /// Active input prediction mode, preserving legacy `re_fast_input 1` configs as `TClient` (`1`).
+    pub fn active_input_pred_mode(&self) -> i32 {
+        if self.input_pred_mode != 0 {
+            self.input_pred_mode.clamp(0, 13)
+        } else if self.fast_input != 0 {
+            1
+        } else {
+            0
+        }
+    }
+
+    /// Whether input prediction also applies to other players.
+    pub fn input_others_enabled(&self) -> i32 {
+        i32::from(self.fast_input_others != 0)
+    }
+
     /// Loads `settings_extented.cfg` from storage, returning defaults if absent.
     pub fn load(storage: &Storage) -> Self {
         let mut cfg = Self::default();
@@ -351,6 +502,19 @@ impl ExtentedConfig {
         file.write_all(body.as_bytes()).is_ok()
     }
 
+    /// Saves or replaces a `re_*` bind entry stored inside `settings_extented.cfg`.
+    pub fn set_extented_bind(&mut self, key_name: &str, command: &str) {
+        let key = key_name.trim();
+        if key.is_empty() || command.is_empty() {
+            return;
+        }
+        if let Some(entry) = self.extented_binds.iter_mut().find(|(k, _)| k == key) {
+            entry.1 = command.to_owned();
+        } else {
+            self.extented_binds.push((key.to_owned(), command.to_owned()));
+        }
+    }
+
     pub fn parse_str(&mut self, text: &str) {
         for raw_line in text.lines() {
             let line = raw_line.trim();
@@ -360,6 +524,12 @@ impl ExtentedConfig {
             let Some((key, rest)) = split_key_value(line) else {
                 continue;
             };
+            if key == "bind"
+                && let Some((bind_key, bind_cmd)) = parse_bind_entry(rest)
+            {
+                self.set_extented_bind(&bind_key, &bind_cmd);
+                continue;
+            }
             let _ = self.apply_key_value(key, rest);
         }
     }
@@ -388,6 +558,16 @@ impl ExtentedConfig {
             return Ok(());
         }
 
+        if let Some(target) = self.translate_text_field_mut(canonical) {
+            let parsed = unquote(raw_value);
+            if canonical == "re_chat_translate_target" && parsed.is_empty() {
+                *target = DEFAULT_TRANSLATE_TARGET.to_owned();
+            } else {
+                *target = parsed;
+            }
+            return Ok(());
+        }
+
         if let Some((target, has_alpha)) = self.color_field_mut(canonical) {
             *target = parse_color_u32(raw_value, canonical, has_alpha)?;
             return Ok(());
@@ -410,14 +590,65 @@ impl ExtentedConfig {
             "re_nameplate_ping_style" => self.nameplate_ping_style = val.clamp(0, 2),
             "re_nameplate_country" => self.nameplate_country = i32::from(val != 0),
             "re_white_feet" => self.white_feet = i32::from(val != 0),
-            "re_fast_input" => self.fast_input = i32::from(val != 0),
+            "re_fast_input" => {
+                self.fast_input = i32::from(val != 0);
+                if self.fast_input == 0 {
+                    self.input_pred_mode = 0;
+                } else if self.input_pred_mode == 0 {
+                    self.input_pred_mode = 1;
+                }
+            }
             "re_fast_input_amount" => self.fast_input_amount = val.clamp(1, 100),
             "re_fast_input_others" => self.fast_input_others = i32::from(val != 0),
             "re_fast_input_repredict_hook" => self.fast_input_repredict_hook = i32::from(val != 0),
+            "re_input_pred_mode" => {
+                self.input_pred_mode = val.clamp(0, 13);
+                self.fast_input = i32::from(self.input_pred_mode != 0);
+            }
+            "re_input_pred_amount_ticks" => self.input_pred_amount_ticks = val.clamp(0, 1000),
+            "re_input_f_amount" => self.input_f_amount = val.clamp(0, 5000),
+            "re_input_best_smoothing" => self.input_best_smoothing = val.clamp(0, 100),
+            "re_input_latency_comp" => self.input_latency_comp = val.clamp(0, 50),
+            "re_input_pred_interp" => self.input_pred_interp = val.clamp(0, 6),
+            "re_input_pred_interp_curve" => self.input_pred_interp_curve = val.clamp(1, 3),
+            "re_input_adaptive_jitter" => self.input_adaptive_jitter = val.clamp(0, 4),
+            "re_input_boundary_filter" => self.input_boundary_filter = val.clamp(0, 4),
+            "re_input_split_hook" => self.input_split_hook = i32::from(val != 0),
+            "re_input_hook_amount_ms" => self.input_hook_amount_ms = val.clamp(1, 100),
+            "re_input_hook_amount_ticks" => self.input_hook_amount_ticks = val.clamp(0, 3000),
+            "re_input_snow_hook_link" => self.input_snow_hook_link = i32::from(val != 0),
+            "re_input_others_separate" => self.input_others_separate = i32::from(val != 0),
+            "re_input_others_amount_ms" => self.input_others_amount_ms = val.clamp(1, 100),
+            "re_input_others_amount_ticks" => self.input_others_amount_ticks = val.clamp(0, 1000),
+            "re_input_others_only_frozen" => self.input_others_only_frozen = i32::from(val != 0),
+            "re_input_others_immediate" => self.input_others_immediate = val.clamp(0, 2),
+            "re_always_repredict" => self.always_repredict = i32::from(val != 0),
+            "re_input_debounce" => self.input_debounce = i32::from(val != 0),
+            "re_snap_tap" => self.snap_tap = i32::from(val != 0),
+            "re_snap_tap_delay_ms" => self.snap_tap_delay_ms = val.clamp(0, 200),
+            "re_micro_tap" => self.micro_tap = i32::from(val != 0),
+            "re_micro_tap_condition" => self.micro_tap_condition = val.clamp(0, 2),
+            "re_micro_tap_ticks" => self.micro_tap_ticks = val.clamp(1, 5),
+            "re_auto_margin" => self.auto_margin = i32::from(val != 0),
+            "re_fast_map_download" => self.fast_map_download = i32::from(val != 0),
+            "re_fast_map_download_window" => self.fast_map_download_window = val.clamp(10, 500),
+            "re_predict_ddnet_teleport" => self.predict_ddnet_teleport = i32::from(val != 0),
+            "re_predict_tele_to_death" => self.predict_tele_to_death = i32::from(val != 0),
+            "re_predict_death_tiles" => self.predict_death_tiles = i32::from(val != 0),
+            "re_predict_others_effects" => self.predict_others_effects = i32::from(val != 0),
+            "re_predict_grenade_gores_tele" => {
+                self.predict_grenade_gores_tele = i32::from(val != 0);
+            }
+            "re_predict_vanilla_hammer_fix" => {
+                self.predict_vanilla_hammer_fix = i32::from(val != 0);
+            }
             "re_gores_mode" => self.gores_mode = i32::from(val != 0),
             "re_gores_return_delay_ms" => self.gores_return_delay_ms = val.clamp(0, 500),
             "re_gores_buffer" => self.gores_buffer = i32::from(val != 0),
             "re_gores_hud_hammer" => self.gores_hud_hammer = i32::from(val != 0),
+            "re_gores_notify_hammer" => self.gores_notify_hammer = i32::from(val != 0),
+            "re_gores_notify_hammer_ms" => self.gores_notify_hammer_ms = val.clamp(50, 2000),
+            "re_hud_weapon_anim" => self.hud_weapon_anim = val.clamp(0, 2),
             "re_remove_anti" => self.remove_anti = i32::from(val != 0),
             "re_remove_anti_ticks" => self.remove_anti_ticks = val.clamp(0, 20),
             "re_remove_anti_delay_ticks" => self.remove_anti_delay_ticks = val.clamp(5, 150),
@@ -435,6 +666,76 @@ impl ExtentedConfig {
             "re_hide_join_motd" => self.hide_join_motd = i32::from(val != 0),
             "re_scoreboard_always_cursor" => {
                 self.scoreboard_always_cursor = i32::from(val != 0);
+            }
+            "re_auto_select_hammer" => self.auto_select_hammer = i32::from(val != 0),
+            "re_chat_strip_server_prefix" => {
+                self.chat_strip_server_prefix = i32::from(val != 0);
+            }
+            "re_chat_strip_echo_dash" => {
+                self.chat_strip_echo_dash = i32::from(val != 0);
+            }
+            "re_chat_hide_ids" => {
+                self.chat_hide_ids = i32::from(val != 0);
+            }
+            "re_chat_bubble_gap" => {
+                self.chat_bubble_gap = val.clamp(0, 6);
+            }
+            "re_chat_bubble_rounding" => {
+                self.chat_bubble_rounding = val.clamp(0, 100);
+            }
+            "re_chat_bubble_custom_opacity" => {
+                self.chat_bubble_custom_opacity = i32::from(val != 0);
+            }
+            "re_chat_bubble_opacity" => {
+                self.chat_bubble_opacity = val.clamp(0, 100);
+            }
+            "re_chat_accent_stripe" => {
+                self.chat_accent_stripe = i32::from(val != 0);
+            }
+            "re_chat_actions" => {
+                self.chat_actions = i32::from(val != 0);
+            }
+            "re_chat_text_select" => {
+                self.chat_text_select = i32::from(val != 0);
+            }
+            "re_chat_multi_select" => {
+                self.chat_multi_select = i32::from(val != 0);
+            }
+            "re_chat_player_picker" => {
+                self.chat_player_picker = i32::from(val != 0);
+            }
+            "re_chat_command_hints" => {
+                self.chat_command_hints = i32::from(val != 0);
+            }
+            "re_chat_fix_layout" => {
+                self.chat_fix_layout = i32::from(val != 0);
+            }
+            "re_chat_show_layout" => {
+                self.chat_show_layout = i32::from(val != 0);
+            }
+            "re_chat_scroll" => {
+                self.chat_scroll = i32::from(val != 0);
+            }
+            "re_chat_scrollbar_side" => {
+                self.chat_scrollbar_side = val.clamp(0, 1);
+            }
+            "re_chat_anim_open" => {
+                self.chat_anim_open = i32::from(val != 0);
+            }
+            "re_chat_anim_messages" => {
+                self.chat_anim_messages = i32::from(val != 0);
+            }
+            "re_chat_anim_typing" => {
+                self.chat_anim_typing = i32::from(val != 0);
+            }
+            "re_chat_anim_cursor" => {
+                self.chat_anim_cursor = i32::from(val != 0);
+            }
+            "re_chat_translate_provider" => {
+                self.chat_translate_provider = val.clamp(0, 1);
+            }
+            "re_chat_translate_instant" => {
+                self.chat_translate_instant = i32::from(val != 0);
             }
             "re_jump_height" => self.jump_height = i32::from(val != 0),
             "re_jump_height_size" => self.jump_height_size = val.clamp(0, 20),
@@ -457,6 +758,7 @@ impl ExtentedConfig {
             "re_info_panel_accent" => self.info_panel_accent = i32::from(val != 0),
             "re_info_panel_labels" => self.info_panel_labels = val.clamp(0, 2),
             "re_info_panel_icons" => self.info_panel_icons = i32::from(val != 0),
+            "re_info_panel_icons_position" => self.info_panel_icons_position = val.clamp(0, 1),
             "re_info_panel_dividers" => self.info_panel_dividers = i32::from(val != 0),
             "re_info_panel_compact" => self.info_panel_compact = val.clamp(0, 1),
             "re_info_panel_dynamic_colors" => {
@@ -590,10 +892,47 @@ impl ExtentedConfig {
             "re_fast_input_amount" => self.fast_input_amount,
             "re_fast_input_others" => self.fast_input_others,
             "re_fast_input_repredict_hook" => self.fast_input_repredict_hook,
+            "re_input_pred_mode" => self.active_input_pred_mode(),
+            "re_input_pred_amount_ticks" => self.input_pred_amount_ticks,
+            "re_input_f_amount" => self.input_f_amount,
+            "re_input_best_smoothing" => self.input_best_smoothing,
+            "re_input_latency_comp" => self.input_latency_comp,
+            "re_input_pred_interp" => self.input_pred_interp,
+            "re_input_pred_interp_curve" => self.input_pred_interp_curve,
+            "re_input_adaptive_jitter" => self.input_adaptive_jitter,
+            "re_input_boundary_filter" => self.input_boundary_filter,
+            "re_input_split_hook" => self.input_split_hook,
+            "re_input_hook_amount_ms" => self.input_hook_amount_ms,
+            "re_input_hook_amount_ticks" => self.input_hook_amount_ticks,
+            "re_input_snow_hook_link" => self.input_snow_hook_link,
+            "re_input_others_separate" => self.input_others_separate,
+            "re_input_others_amount_ms" => self.input_others_amount_ms,
+            "re_input_others_amount_ticks" => self.input_others_amount_ticks,
+            "re_input_others_only_frozen" => self.input_others_only_frozen,
+            "re_input_others_immediate" => self.input_others_immediate,
+            "re_always_repredict" => self.always_repredict,
+            "re_input_debounce" => self.input_debounce,
+            "re_snap_tap" => self.snap_tap,
+            "re_snap_tap_delay_ms" => self.snap_tap_delay_ms,
+            "re_micro_tap" => self.micro_tap,
+            "re_micro_tap_condition" => self.micro_tap_condition,
+            "re_micro_tap_ticks" => self.micro_tap_ticks,
+            "re_auto_margin" => self.auto_margin,
+            "re_fast_map_download" => self.fast_map_download,
+            "re_fast_map_download_window" => self.fast_map_download_window,
+            "re_predict_ddnet_teleport" => self.predict_ddnet_teleport,
+            "re_predict_tele_to_death" => self.predict_tele_to_death,
+            "re_predict_death_tiles" => self.predict_death_tiles,
+            "re_predict_others_effects" => self.predict_others_effects,
+            "re_predict_grenade_gores_tele" => self.predict_grenade_gores_tele,
+            "re_predict_vanilla_hammer_fix" => self.predict_vanilla_hammer_fix,
             "re_gores_mode" => self.gores_mode,
             "re_gores_return_delay_ms" => self.gores_return_delay_ms,
             "re_gores_buffer" => self.gores_buffer,
             "re_gores_hud_hammer" => self.gores_hud_hammer,
+            "re_gores_notify_hammer" => self.gores_notify_hammer,
+            "re_gores_notify_hammer_ms" => self.gores_notify_hammer_ms,
+            "re_hud_weapon_anim" => self.hud_weapon_anim,
             "re_remove_anti" => self.remove_anti,
             "re_remove_anti_ticks" => self.remove_anti_ticks,
             "re_remove_anti_delay_ticks" => self.remove_anti_delay_ticks,
@@ -606,6 +945,34 @@ impl ExtentedConfig {
             "re_antiping_uncertainty_scale" => self.antiping_uncertainty_scale,
             "re_hide_join_motd" => self.hide_join_motd,
             "re_scoreboard_always_cursor" => self.scoreboard_always_cursor,
+            "re_auto_select_hammer" => self.auto_select_hammer,
+            "re_chat_strip_server_prefix" => self.chat_strip_server_prefix,
+            "re_chat_strip_echo_dash" => self.chat_strip_echo_dash,
+            "re_chat_hide_ids" => self.chat_hide_ids,
+            "re_chat_bubble_gap" => self.chat_bubble_gap,
+            "re_chat_bubble_rounding" => self.chat_bubble_rounding,
+            "re_chat_bubble_custom_opacity" => self.chat_bubble_custom_opacity,
+            "re_chat_bubble_opacity" => self.chat_bubble_opacity,
+            "re_chat_accent_stripe" => self.chat_accent_stripe,
+            "re_chat_actions" => self.chat_actions,
+            "re_chat_text_select" => self.chat_text_select,
+            "re_chat_multi_select" => self.chat_multi_select,
+            "re_chat_player_picker" => self.chat_player_picker,
+            "re_chat_command_hints" => self.chat_command_hints,
+            "re_chat_fix_layout" => self.chat_fix_layout,
+            "re_chat_show_layout" => self.chat_show_layout,
+            "re_chat_scroll" => self.chat_scroll,
+            "re_chat_scrollbar_side" => self.chat_scrollbar_side,
+            "re_chat_anim_open" => self.chat_anim_open,
+            "re_chat_anim_messages" => self.chat_anim_messages,
+            "re_chat_anim_typing" => self.chat_anim_typing,
+            "re_chat_anim_cursor" => self.chat_anim_cursor,
+            "re_chat_translate_provider" => self.chat_translate_provider,
+            "re_chat_translate_instant" => self.chat_translate_instant,
+            "re_chat_translate_target" => return Some(self.chat_translate_target.clone()),
+            "re_chat_translate_cmd" => return Some(self.chat_translate_cmd.clone()),
+            "re_chat_translate_libre_url" => return Some(self.chat_translate_libre_url.clone()),
+            "re_chat_translate_libre_key" => return Some(self.chat_translate_libre_key.clone()),
             "re_jump_height" => self.jump_height,
             "re_jump_height_color" => return Some(self.jump_height_color.to_string()),
             "re_jump_height_size" => self.jump_height_size,
@@ -628,6 +995,7 @@ impl ExtentedConfig {
             "re_info_panel_accent_color" => return Some(self.info_panel_accent_color.to_string()),
             "re_info_panel_labels" => self.info_panel_labels,
             "re_info_panel_icons" => self.info_panel_icons,
+            "re_info_panel_icons_position" => self.info_panel_icons_position,
             "re_info_panel_dividers" => self.info_panel_dividers,
             "re_info_panel_compact" => self.info_panel_compact,
             "re_info_panel_dynamic_colors" => self.info_panel_dynamic_colors,
@@ -737,7 +1105,7 @@ impl ExtentedConfig {
     }
 
     pub fn to_cfg_string(&self) -> String {
-        format!(
+        let mut out = format!(
             "re_custom_font \"{}\"\n\
 re_font_size {}\n\
 re_hammer_mode {}\n\
@@ -754,10 +1122,47 @@ re_fast_input {}\n\
 re_fast_input_amount {}\n\
 re_fast_input_others {}\n\
 re_fast_input_repredict_hook {}\n\
+re_input_pred_mode {}\n\
+re_input_pred_amount_ticks {}\n\
+re_input_f_amount {}\n\
+re_input_best_smoothing {}\n\
+re_input_latency_comp {}\n\
+re_input_pred_interp {}\n\
+re_input_pred_interp_curve {}\n\
+re_input_adaptive_jitter {}\n\
+re_input_boundary_filter {}\n\
+re_input_split_hook {}\n\
+re_input_hook_amount_ms {}\n\
+re_input_hook_amount_ticks {}\n\
+re_input_snow_hook_link {}\n\
+re_input_others_separate {}\n\
+re_input_others_amount_ms {}\n\
+re_input_others_amount_ticks {}\n\
+re_input_others_only_frozen {}\n\
+re_input_others_immediate {}\n\
+re_always_repredict {}\n\
+re_input_debounce {}\n\
+re_snap_tap {}\n\
+re_snap_tap_delay_ms {}\n\
+re_micro_tap {}\n\
+re_micro_tap_condition {}\n\
+re_micro_tap_ticks {}\n\
+re_auto_margin {}\n\
+re_fast_map_download {}\n\
+re_fast_map_download_window {}\n\
+re_predict_ddnet_teleport {}\n\
+re_predict_tele_to_death {}\n\
+re_predict_death_tiles {}\n\
+re_predict_others_effects {}\n\
+re_predict_grenade_gores_tele {}\n\
+re_predict_vanilla_hammer_fix {}\n\
 re_gores_mode {}\n\
 re_gores_return_delay_ms {}\n\
 re_gores_buffer {}\n\
 re_gores_hud_hammer {}\n\
+re_gores_notify_hammer {}\n\
+re_gores_notify_hammer_ms {}\n\
+re_hud_weapon_anim {}\n\
 re_remove_anti {}\n\
 re_remove_anti_ticks {}\n\
 re_remove_anti_delay_ticks {}\n\
@@ -770,6 +1175,34 @@ re_antiping_negative_buffer {}\n\
 re_antiping_uncertainty_scale {}\n\
 re_hide_join_motd {}\n\
 re_scoreboard_always_cursor {}\n\
+re_auto_select_hammer {}\n\
+re_chat_strip_server_prefix {}\n\
+re_chat_strip_echo_dash {}\n\
+re_chat_hide_ids {}\n\
+re_chat_bubble_gap {}\n\
+re_chat_bubble_rounding {}\n\
+re_chat_bubble_custom_opacity {}\n\
+re_chat_bubble_opacity {}\n\
+re_chat_accent_stripe {}\n\
+re_chat_actions {}\n\
+re_chat_text_select {}\n\
+re_chat_multi_select {}\n\
+re_chat_player_picker {}\n\
+re_chat_command_hints {}\n\
+re_chat_fix_layout {}\n\
+re_chat_show_layout {}\n\
+re_chat_scroll {}\n\
+re_chat_scrollbar_side {}\n\
+re_chat_anim_open {}\n\
+re_chat_anim_messages {}\n\
+re_chat_anim_typing {}\n\
+re_chat_anim_cursor {}\n\
+re_chat_translate_provider {}\n\
+re_chat_translate_target \"{}\"\n\
+re_chat_translate_cmd \"{}\"\n\
+re_chat_translate_instant {}\n\
+re_chat_translate_libre_url \"{}\"\n\
+re_chat_translate_libre_key \"{}\"\n\
 re_jump_height {}\n\
 re_jump_height_color {}\n\
 re_jump_height_size {}\n\
@@ -792,6 +1225,7 @@ re_info_panel_accent {}\n\
 re_info_panel_accent_color {}\n\
 re_info_panel_labels {}\n\
 re_info_panel_icons {}\n\
+re_info_panel_icons_position {}\n\
 re_info_panel_dividers {}\n\
 re_info_panel_compact {}\n\
 re_info_panel_dynamic_colors {}\n\
@@ -903,10 +1337,47 @@ re_detailed_votes_bar {}\n",
             self.fast_input_amount.clamp(1, 100),
             i32::from(self.fast_input_others != 0),
             i32::from(self.fast_input_repredict_hook != 0),
+            self.input_pred_mode.clamp(0, 13),
+            self.input_pred_amount_ticks.clamp(0, 1000),
+            self.input_f_amount.clamp(0, 5000),
+            self.input_best_smoothing.clamp(0, 100),
+            self.input_latency_comp.clamp(0, 50),
+            self.input_pred_interp.clamp(0, 6),
+            self.input_pred_interp_curve.clamp(1, 3),
+            self.input_adaptive_jitter.clamp(0, 4),
+            self.input_boundary_filter.clamp(0, 4),
+            i32::from(self.input_split_hook != 0),
+            self.input_hook_amount_ms.clamp(1, 100),
+            self.input_hook_amount_ticks.clamp(0, 3000),
+            i32::from(self.input_snow_hook_link != 0),
+            i32::from(self.input_others_separate != 0),
+            self.input_others_amount_ms.clamp(1, 100),
+            self.input_others_amount_ticks.clamp(0, 1000),
+            i32::from(self.input_others_only_frozen != 0),
+            self.input_others_immediate.clamp(0, 2),
+            i32::from(self.always_repredict != 0),
+            i32::from(self.input_debounce != 0),
+            i32::from(self.snap_tap != 0),
+            self.snap_tap_delay_ms.clamp(0, 200),
+            i32::from(self.micro_tap != 0),
+            self.micro_tap_condition.clamp(0, 2),
+            self.micro_tap_ticks.clamp(1, 5),
+            i32::from(self.auto_margin != 0),
+            i32::from(self.fast_map_download != 0),
+            self.fast_map_download_window.clamp(10, 500),
+            i32::from(self.predict_ddnet_teleport != 0),
+            i32::from(self.predict_tele_to_death != 0),
+            i32::from(self.predict_death_tiles != 0),
+            i32::from(self.predict_others_effects != 0),
+            i32::from(self.predict_grenade_gores_tele != 0),
+            i32::from(self.predict_vanilla_hammer_fix != 0),
             i32::from(self.gores_mode != 0),
             self.gores_return_delay_ms.clamp(0, 500),
             i32::from(self.gores_buffer != 0),
             i32::from(self.gores_hud_hammer != 0),
+            i32::from(self.gores_notify_hammer != 0),
+            self.gores_notify_hammer_ms.clamp(50, 2000),
+            self.hud_weapon_anim.clamp(0, 2),
             i32::from(self.remove_anti != 0),
             self.remove_anti_ticks.clamp(0, 20),
             self.remove_anti_delay_ticks.clamp(5, 150),
@@ -919,6 +1390,38 @@ re_detailed_votes_bar {}\n",
             self.antiping_uncertainty_scale.clamp(25, 400),
             i32::from(self.hide_join_motd != 0),
             i32::from(self.scoreboard_always_cursor != 0),
+            i32::from(self.auto_select_hammer != 0),
+            i32::from(self.chat_strip_server_prefix != 0),
+            i32::from(self.chat_strip_echo_dash != 0),
+            i32::from(self.chat_hide_ids != 0),
+            self.chat_bubble_gap.clamp(0, 6),
+            self.chat_bubble_rounding.clamp(0, 100),
+            i32::from(self.chat_bubble_custom_opacity != 0),
+            self.chat_bubble_opacity.clamp(0, 100),
+            i32::from(self.chat_accent_stripe != 0),
+            i32::from(self.chat_actions != 0),
+            i32::from(self.chat_text_select != 0),
+            i32::from(self.chat_multi_select != 0),
+            i32::from(self.chat_player_picker != 0),
+            i32::from(self.chat_command_hints != 0),
+            i32::from(self.chat_fix_layout != 0),
+            i32::from(self.chat_show_layout != 0),
+            i32::from(self.chat_scroll != 0),
+            self.chat_scrollbar_side.clamp(0, 1),
+            i32::from(self.chat_anim_open != 0),
+            i32::from(self.chat_anim_messages != 0),
+            i32::from(self.chat_anim_typing != 0),
+            i32::from(self.chat_anim_cursor != 0),
+            self.chat_translate_provider.clamp(0, 1),
+            escape_quotes(if self.chat_translate_target.is_empty() {
+                DEFAULT_TRANSLATE_TARGET
+            } else {
+                &self.chat_translate_target
+            }),
+            escape_quotes(&self.chat_translate_cmd),
+            i32::from(self.chat_translate_instant != 0),
+            escape_quotes(&self.chat_translate_libre_url),
+            escape_quotes(&self.chat_translate_libre_key),
             i32::from(self.jump_height != 0),
             self.jump_height_color & 0x00FF_FFFF,
             self.jump_height_size.clamp(0, 20),
@@ -941,6 +1444,7 @@ re_detailed_votes_bar {}\n",
             self.info_panel_accent_color & 0x00FF_FFFF,
             self.info_panel_labels.clamp(0, 2),
             i32::from(self.info_panel_icons != 0),
+            self.info_panel_icons_position.clamp(0, 1),
             i32::from(self.info_panel_dividers != 0),
             self.info_panel_compact.clamp(0, 1),
             i32::from(self.info_panel_dynamic_colors != 0),
@@ -1036,7 +1540,25 @@ re_detailed_votes_bar {}\n",
             self.hammer_hit_size.clamp(50, 200),
             i32::from(self.detailed_votes_counts != 0),
             i32::from(self.detailed_votes_bar != 0),
-        )
+        );
+        for (bind_key, bind_cmd) in &self.extented_binds {
+            out.push_str("bind ");
+            out.push_str(bind_key);
+            out.push_str(" \"");
+            out.push_str(&escape_quotes(bind_cmd));
+            out.push_str("\"\n");
+        }
+        out
+    }
+
+    fn translate_text_field_mut(&mut self, canonical: &str) -> Option<&mut String> {
+        match canonical {
+            "re_chat_translate_target" => Some(&mut self.chat_translate_target),
+            "re_chat_translate_cmd" => Some(&mut self.chat_translate_cmd),
+            "re_chat_translate_libre_url" => Some(&mut self.chat_translate_libre_url),
+            "re_chat_translate_libre_key" => Some(&mut self.chat_translate_libre_key),
+            _ => None,
+        }
     }
 
     fn color_field_mut(&mut self, canonical: &str) -> Option<(&mut u32, bool)> {
@@ -1079,6 +1601,20 @@ fn parse_color_u32(raw_value: &str, canonical: &str, has_alpha: bool) -> Result<
     } else {
         parsed & 0x00FF_FFFF
     })
+}
+
+/// Returns `true` when any command token in `cmd` belongs to `re_*` settings/actions.
+pub fn is_extented_bind_command(cmd: &str) -> bool {
+    cmd.split(|c: char| c == ';' || c.is_whitespace())
+        .any(|tok| tok.trim_start_matches(['+', '-']).starts_with("re_"))
+}
+
+fn parse_bind_entry(rest: &str) -> Option<(String, String)> {
+    let trimmed = rest.trim();
+    let split_idx = trimmed.find(char::is_whitespace)?;
+    let key = unquote(&trimmed[..split_idx]);
+    let cmd = unquote(&trimmed[split_idx..]);
+    (!key.is_empty() && !cmd.is_empty()).then_some((key, cmd))
 }
 
 fn split_key_value(line: &str) -> Option<(&str, &str)> {
@@ -1128,6 +1664,8 @@ mod tests {
             ("re_gores_return_delay_ms", "0"),
             ("re_gores_buffer", "1"),
             ("re_gores_hud_hammer", "1"),
+            ("re_gores_notify_hammer", "0"),
+            ("re_gores_notify_hammer_ms", "200"),
         ] {
             let (name, expected) = i;
             assert_eq!(cfg.get_value_string(name).as_deref(), Some(expected));
@@ -1144,6 +1682,8 @@ mod tests {
             ("re_gores_return_delay_ms", "237"),
             ("re_gores_buffer", "0"),
             ("re_gores_hud_hammer", "0"),
+            ("re_gores_notify_hammer", "1"),
+            ("re_gores_notify_hammer_ms", "450"),
         ] {
             let (name, value) = i;
             cfg.apply_key_value(name, value)
@@ -1199,7 +1739,12 @@ mod tests {
     #[test]
     fn gores_boolean_settings_normalize_integers() {
         let mut cfg = ExtentedConfig::default();
-        for i in ["re_gores_mode", "re_gores_buffer", "re_gores_hud_hammer"] {
+        for i in [
+            "re_gores_mode",
+            "re_gores_buffer",
+            "re_gores_hud_hammer",
+            "re_gores_notify_hammer",
+        ] {
             let name = i;
             for i in [("0", "0"), ("1", "1"), ("-1", "1"), ("2", "1")] {
                 let (raw, expected) = i;
@@ -1256,6 +1801,7 @@ mod tests {
         assert_eq!(def.info_panel, 0);
         assert_eq!(def.info_panel_accent, 0);
         assert_eq!(def.info_panel_icons, 1);
+        assert_eq!(def.info_panel_icons_position, 0);
         assert_eq!(def.info_panel_dividers, 0);
         assert_eq!(def.info_panel_compact, 1);
         assert_eq!(def.info_panel_fit_width, 1);
@@ -1285,6 +1831,7 @@ mod tests {
             info_panel_accent_color: 444_444,
             info_panel_labels: 2,
             info_panel_icons: 0,
+            info_panel_icons_position: 1,
             info_panel_dividers: 0,
             info_panel_compact: 1,
             info_panel_dynamic_colors: 0,
@@ -1315,12 +1862,13 @@ mod tests {
 
         let mut clamped = ExtentedConfig::default();
         clamped.parse_str(
-            "re_info_panel_anchor 9\nre_info_panel_offset_y -999\nre_info_panel_width 10\nre_info_panel_font_size 500\nre_info_panel_order \"z p ? z\"\n",
+            "re_info_panel_anchor 9\nre_info_panel_offset_y -999\nre_info_panel_width 10\nre_info_panel_font_size 500\nre_info_panel_icons_position 5\nre_info_panel_order \"z p ? z\"\n",
         );
         assert_eq!(clamped.info_panel_anchor, 2);
         assert_eq!(clamped.info_panel_offset_y, -150);
         assert_eq!(clamped.info_panel_width, 55);
         assert_eq!(clamped.info_panel_font_size, 100);
+        assert_eq!(clamped.info_panel_icons_position, 1);
         assert_eq!(clamped.info_panel_order, "zplrfdcva");
     }
 
@@ -1340,6 +1888,7 @@ mod tests {
             nameplate_country: 1,
             white_feet: 1,
             fast_input: 1,
+            input_pred_mode: 1,
             fast_input_amount: 32,
             fast_input_others: 1,
             fast_input_repredict_hook: 1,
@@ -1347,6 +1896,9 @@ mod tests {
             gores_return_delay_ms: 250,
             gores_buffer: 0,
             gores_hud_hammer: 0,
+            gores_notify_hammer: 1,
+            gores_notify_hammer_ms: 350,
+            hud_weapon_anim: 2,
             remove_anti: 1,
             remove_anti_ticks: 8,
             remove_anti_delay_ticks: 40,
@@ -1359,6 +1911,34 @@ mod tests {
             antiping_uncertainty_scale: 210,
             hide_join_motd: 1,
             scoreboard_always_cursor: 1,
+            auto_select_hammer: 1,
+            chat_strip_server_prefix: 1,
+            chat_strip_echo_dash: 1,
+            chat_hide_ids: 1,
+            chat_bubble_gap: 3,
+            chat_bubble_rounding: 60,
+            chat_bubble_custom_opacity: 1,
+            chat_bubble_opacity: 80,
+            chat_accent_stripe: 1,
+            chat_actions: 1,
+            chat_text_select: 1,
+            chat_multi_select: 1,
+            chat_player_picker: 1,
+            chat_command_hints: 1,
+            chat_fix_layout: 1,
+            chat_show_layout: 1,
+            chat_scroll: 1,
+            chat_scrollbar_side: 0,
+            chat_anim_open: 1,
+            chat_anim_messages: 1,
+            chat_anim_typing: 1,
+            chat_anim_cursor: 1,
+            chat_translate_provider: 1,
+            chat_translate_target: "uk".to_owned(),
+            chat_translate_cmd: "!tr".to_owned(),
+            chat_translate_instant: 1,
+            chat_translate_libre_url: "http://localhost:5000/translate".to_owned(),
+            chat_translate_libre_key: "abc-key".to_owned(),
             jump_height: 1,
             jump_height_color: 65407,
             jump_height_size: 4,
@@ -1507,5 +2087,84 @@ mod tests {
         assert_eq!(clamped.hammer_hit_style, 4);
         assert_eq!(clamped.hammer_hit_color_mode, 2);
         assert_eq!(clamped.hammer_hit_size, 200);
+    }
+
+    #[test]
+    fn network_input_prediction_config_round_trip() {
+        let mut legacy = ExtentedConfig::default();
+        legacy.parse_str("re_fast_input 1\n");
+        assert_eq!(legacy.active_input_pred_mode(), 1);
+        assert_eq!(legacy.input_pred_mode, 1);
+
+        let cfg = ExtentedConfig {
+            fast_input: 1,
+            input_pred_mode: 10,
+            input_pred_amount_ticks: 245,
+            input_f_amount: 1750,
+            input_best_smoothing: 45,
+            input_latency_comp: 25,
+            input_pred_interp: 6,
+            input_pred_interp_curve: 2,
+            input_adaptive_jitter: 4,
+            input_boundary_filter: 3,
+            input_split_hook: 1,
+            input_hook_amount_ms: 28,
+            input_hook_amount_ticks: 1200,
+            input_snow_hook_link: 1,
+            input_others_separate: 1,
+            input_others_amount_ms: 19,
+            input_others_amount_ticks: 180,
+            input_others_only_frozen: 1,
+            input_others_immediate: 2,
+            always_repredict: 1,
+            input_debounce: 1,
+            snap_tap: 1,
+            snap_tap_delay_ms: 35,
+            micro_tap: 1,
+            micro_tap_condition: 2,
+            micro_tap_ticks: 4,
+            auto_margin: 1,
+            fast_map_download: 1,
+            fast_map_download_window: 250,
+            predict_ddnet_teleport: 1,
+            predict_tele_to_death: 1,
+            predict_death_tiles: 1,
+            predict_others_effects: 1,
+            predict_grenade_gores_tele: 1,
+            predict_vanilla_hammer_fix: 1,
+            ..ExtentedConfig::default()
+        };
+        let mut parsed = ExtentedConfig::default();
+        parsed.parse_str(&cfg.to_cfg_string());
+        assert_eq!(parsed, cfg);
+
+        let mut clamped = ExtentedConfig::default();
+        clamped.parse_str(
+            "re_input_pred_mode 99\nre_input_f_amount 99999\nre_input_latency_comp 99\nre_snap_tap_delay_ms 999\nre_micro_tap_ticks 99\nre_fast_map_download_window 1\n",
+        );
+        assert_eq!(clamped.input_pred_mode, 13);
+        assert_eq!(clamped.input_f_amount, 5000);
+        assert_eq!(clamped.input_latency_comp, 50);
+        assert_eq!(clamped.snap_tap_delay_ms, 200);
+        assert_eq!(clamped.micro_tap_ticks, 5);
+        assert_eq!(clamped.fast_map_download_window, 10);
+    }
+
+    #[test]
+    fn extented_binds_round_trip_in_settings_extented() {
+        let mut cfg = ExtentedConfig::default();
+        cfg.set_extented_bind("p", "+re_chat_player_picker");
+        cfg.set_extented_bind("ctrl+m", "+re_chat_multi_select");
+        cfg.set_extented_bind("k", "+show_chat; re_chat_translate");
+
+        let serialized = cfg.to_cfg_string();
+        assert!(serialized.lines().any(|l| l == "bind p \"+re_chat_player_picker\""));
+        assert!(serialized.lines().any(|l| l == "bind k \"+show_chat; re_chat_translate\""));
+
+        let mut parsed = ExtentedConfig::default();
+        parsed.parse_str(&serialized);
+        assert_eq!(parsed.extented_binds, cfg.extented_binds);
+        assert!(is_extented_bind_command("+show_chat; re_chat_translate"));
+        assert!(!is_extented_bind_command("say /rescue"));
     }
 }

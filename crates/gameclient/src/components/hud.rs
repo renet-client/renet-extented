@@ -47,6 +47,24 @@ fn rgba(r: f32, g: f32, b: f32, a: f32) -> ColorRgba {
     ColorRgba::new(r, g, b, a)
 }
 
+fn draw_hud_weapon_slot(
+    gfx: &mut Graphics,
+    quad_container: i32,
+    offset: i32,
+    texture: renet_graphics::TextureHandle,
+    slot: &renet_extented::HudWeaponSlot,
+    y: f32,
+    anim_enabled: bool,
+) {
+    if slot.alpha <= 0.0 {
+        return;
+    }
+    gfx.set_color_rgba(1.0, 1.0, 1.0, slot.alpha);
+    gfx.texture_set(texture);
+    let scale = if anim_enabled { slot.scale } else { 1.0 };
+    gfx.render_quad_container_as_sprite(quad_container, offset, slot.pos_x, y, scale, scale);
+}
+
 /// `SScoreInfo`.
 #[derive(Default)]
 struct ScoreInfo {
@@ -190,6 +208,8 @@ pub struct Hud {
 
     ext_info_panel_bottom_reserved: f32,
     ext_fps_history: FpsHistory,
+    ext_weapon_bar_anim: renet_extented::HudWeaponBarAnim,
+    ext_gores_hammer_toast: renet_extented::features::gores::GoresHammerToastState,
     widths: StaticWidths,
 }
 
@@ -281,6 +301,8 @@ impl Hud {
             lock_mode_offset: 0,
             ext_info_panel_bottom_reserved: 0.0,
             ext_fps_history: FpsHistory::default(),
+            ext_weapon_bar_anim: renet_extented::HudWeaponBarAnim::default(),
+            ext_gores_hammer_toast: renet_extented::features::gores::GoresHammerToastState::default(),
             widths: StaticWidths::default(),
         }
     }
@@ -1222,7 +1244,7 @@ impl Hud {
     }
 
     /// `RenderPlayerState`.
-    fn render_player_state(&self, ctx: &Ctx<'_>, gfx: &mut Graphics, client_id: i32) {
+    fn render_player_state(&mut self, ctx: &Ctx<'_>, gfx: &mut Graphics, client_id: i32) {
         gfx.set_color_rgba(1.0, 1.0, 1.0, 1.0);
         let cfg = ctx.config();
         let ci = client_id as usize;
@@ -1347,6 +1369,7 @@ impl Hud {
             } else {
                 player.weapon
             };
+            let mut targets = [renet_extented::HudWeaponTarget::default(); NUM_W];
             let mut initial_offset_added = false;
             for weapon in 0..NUM_W {
                 if !character.weapons[weapon].got {
@@ -1356,23 +1379,50 @@ impl Hud {
                     x += WEAPON_INITIAL_OFFSET[weapon];
                     initial_offset_added = true;
                 }
-                if comparison_weapon != weapon as i32 {
-                    gfx.set_color_rgba(1.0, 1.0, 1.0, 0.4);
-                }
-                gfx.quads_set_rotation(PI * 7.0 / 4.0);
-                gfx.texture_set(ctx.gs.game_skin.sprite_pickup_weapons[weapon]);
-                gfx.render_quad_container_as_sprite(
-                    idx,
-                    self.weapon_offset[weapon],
-                    x,
-                    y,
-                    1.0,
-                    1.0,
-                );
-                gfx.quads_set_rotation(0.0);
-                gfx.set_color_rgba(1.0, 1.0, 1.0, 1.0);
+                targets[weapon] = renet_extented::HudWeaponTarget {
+                    held: true,
+                    pos_x: x,
+                };
                 x += WEAPON_WIDTH[weapon];
             }
+            let anim_mode = ctx.gs.extented.hud_weapon_anim;
+            self.ext_weapon_bar_anim.update(
+                client_id,
+                comparison_weapon,
+                &targets,
+                anim_mode,
+                ctx.client.render_frame_time(),
+            );
+            let anim_enabled = anim_mode != renet_extented::HUD_WEAPON_ANIM_OFF;
+            let active_weapon = self.ext_weapon_bar_anim.active_weapon();
+            gfx.quads_set_rotation(PI * 7.0 / 4.0);
+            for weapon in 0..NUM_W {
+                if weapon as i32 != active_weapon {
+                    draw_hud_weapon_slot(
+                        gfx,
+                        idx,
+                        self.weapon_offset[weapon],
+                        ctx.gs.game_skin.sprite_pickup_weapons[weapon],
+                        self.ext_weapon_bar_anim.slot(weapon),
+                        y,
+                        anim_enabled,
+                    );
+                }
+            }
+            if active_weapon >= 0 {
+                let w = active_weapon as usize;
+                draw_hud_weapon_slot(
+                    gfx,
+                    idx,
+                    self.weapon_offset[w],
+                    ctx.gs.game_skin.sprite_pickup_weapons[w],
+                    self.ext_weapon_bar_anim.slot(w),
+                    y,
+                    anim_enabled,
+                );
+            }
+            gfx.quads_set_rotation(0.0);
+            gfx.set_color_rgba(1.0, 1.0, 1.0, 1.0);
             if character.weapons[WEAPON_NINJA as usize].got {
                 let speed = ctx.client.game_tick_speed();
                 let max = DATA.weapons.ninja.duration * speed / 1000;
@@ -2793,6 +2843,7 @@ impl Hud {
             (Vec::new(), 0.0, 0.0)
         };
 
+        let mut weapon_bar_rendered = false;
         if ctx.gs.snap.local_character_id.is_some()
             && !spec_active
             && gi.game_state_flags & GAMESTATEFLAG_GAMEOVER == 0
@@ -2814,6 +2865,7 @@ impl Hud {
                     && ctx.gs.game_info.hud_ddrace
                 {
                     self.render_player_state(ctx, &mut gfx, local_client_id);
+                    weapon_bar_rendered = true;
                 }
                 self.render_spectator_count(ctx, &mut gfx, &mut text);
             }
@@ -2841,12 +2893,16 @@ impl Hud {
                     && ctx.gs.game_info.hud_ddrace
                 {
                     self.render_player_state(ctx, &mut gfx, spectator_id);
+                    weapon_bar_rendered = true;
                 }
             }
             if !use_ext_panel {
                 self.render_movement_information(ctx);
             }
             self.render_spectator_hud(ctx);
+        }
+        if !weapon_bar_rendered {
+            self.ext_weapon_bar_anim.reset();
         }
         if use_ext_panel {
             self.render_extented_info_panel(ctx, &ext_rows, ext_w, ext_h);
@@ -2879,6 +2935,7 @@ impl Hud {
             let mut gfx = gfx_rc.borrow_mut();
             let mut text = text_rc.borrow_mut();
             let (gfx, text) = (&mut *gfx, &mut *text);
+            self.render_gores_hammer_toast(ctx, gfx, text);
             if ctx.client.state() != ClientState::DemoPlayback {
                 self.render_connection_warning(ctx, gfx, text);
             }
@@ -3028,6 +3085,83 @@ impl Hud {
             text.text(&mut gfx, tx, ty, font_size, &counter, -1.0);
         }
     }
+
+    fn resolve_gores_hammer_notify(&self, ctx: &Ctx<'_>) -> Option<bool> {
+        let local_id = ctx.gs.snap.local_client_id;
+        let gi = ctx.gs.snap.game_info_obj;
+        if ctx.gs.extented.gores_mode == 0
+            || ctx.gs.extented.gores_notify_hammer == 0
+            || ctx.client.state() != ClientState::Online
+            || ctx.gs.snap.spec_info.active
+            || ctx.gs.snap.local_character_id.is_none()
+            || local_id < 0
+            || !gi.is_some_and(|g| g.game_state_flags & GAMESTATEFLAG_GAMEOVER == 0)
+        {
+            return None;
+        }
+        let ch = &ctx.gs.clients[local_id as usize].predicted;
+        let supports = ch.weapons[WEAPON_HAMMER as usize].got
+            && ch.weapons[WEAPON_GUN as usize].got
+            && !ch.weapons[WEAPON_NINJA as usize].got;
+        if !supports {
+            return None;
+        }
+        let controls = ctx.comps.controls.as_ref().expect("controls is busy");
+        Some(controls.gores[ctx.dummy()].logical_hammer_selected())
+    }
+
+    fn render_gores_hammer_toast(&mut self, ctx: &Ctx<'_>, gfx: &mut Graphics, text: &mut TextRender) {
+        let current = self.resolve_gores_hammer_notify(ctx);
+        self.ext_gores_hammer_toast.update(
+            current,
+            ctx.gs.extented.gores_notify_hammer_ms,
+            ctx.client.render_frame_time(),
+        );
+        let Some((hammer_active, factor)) = self.ext_gores_hammer_toast.frame() else {
+            return;
+        };
+        let label = if hammer_active {
+            localize("Hammer active")
+        } else {
+            localize("Hammer inactive")
+        };
+        let font_size = 7.0;
+        let text_w = text.text_width(gfx, font_size, &label, None, -1.0, 0);
+        let box_w = text_w + 27.0;
+        let box_h = 14.5;
+        let box_x = (self.width - box_w) * 0.5;
+        let box_y = self.height * 0.25 - box_h * 0.5 - (1.0 - factor) * 4.0;
+        gfx.draw_rect(
+            box_x,
+            box_y,
+            box_w,
+            box_h,
+            rgba(0.08, 0.10, 0.14, 0.72 * factor),
+            Corners::ALL,
+            4.0,
+        );
+        let accent = if hammer_active {
+            rgba(0.30, 0.86, 0.48, 0.92 * factor)
+        } else {
+            rgba(0.86, 0.40, 0.40, 0.92 * factor)
+        };
+        gfx.draw_rect(
+            box_x + 3.5,
+            box_y + 3.0,
+            2.2,
+            box_h - 6.0,
+            accent,
+            Corners::ALL,
+            1.1,
+        );
+        text.set_text_color(rgba(1.0, 1.0, 1.0, factor));
+        text.set_text_outline_color(rgba(0.0, 0.0, 0.0, 0.45 * factor));
+        let text_x = box_x + 3.0 + (box_w - 3.0 - text_w) * 0.5;
+        let text_y = box_y + (box_h - font_size) * 0.5 - 0.6;
+        text.text(gfx, text_x, text_y, font_size, &label, -1.0);
+        text.set_text_color(DEFAULT_TEXT_COLOR);
+        text.set_text_outline_color(DEFAULT_TEXT_OUTLINE_COLOR);
+    }
 }
 
 impl Component for Hud {
@@ -3047,6 +3181,8 @@ impl Component for Hud {
         self.player_speed = [0; 2];
         self.last_player_speed_change = [SpeedChange::None; 2];
         self.last_spectator_count_tick = 0;
+        self.ext_weapon_bar_anim.reset();
+        self.ext_gores_hammer_toast.reset();
 
         self.reset_hud_containers(ctx);
     }
