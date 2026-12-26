@@ -949,6 +949,7 @@ impl Backend for SdlBackend {
         self.init_opengl(init)
     }
     fn shutdown(&mut self) -> i32 {
+        crate::desktop_notify::shutdown();
         match self.active.take() {
             Some(ActiveBackend::Gl(mut b)) => {
                 let r = b.shutdown();
@@ -1100,6 +1101,10 @@ impl Backend for SdlBackend {
         if let Some(a) = &mut self.active {
             a.window_mut().notify_window();
         }
+    }
+    fn notify_desktop(&mut self, title: &str, message: &str) {
+        let w = WINDOW.load(Ordering::Relaxed);
+        crate::desktop_notify::send(w, title, message);
     }
     fn is_screen_keyboard_shown(&mut self) -> bool {
         let w = WINDOW.load(Ordering::Relaxed);

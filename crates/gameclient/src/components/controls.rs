@@ -39,6 +39,9 @@ pub struct Controls {
     pub last_data: [NetObjPlayerInput; NUM_DUMMIES],
     pub input_direction_left: [i32; NUM_DUMMIES],
     pub input_direction_right: [i32; NUM_DUMMIES],
+    pub raw_move_left: [bool; NUM_DUMMIES],
+    pub raw_move_right: [bool; NUM_DUMMIES],
+    pub raw_move_jump: [bool; NUM_DUMMIES],
     pub show_hook_coll: [i32; NUM_DUMMIES],
     pub fast_input: renet_extented::FastInputState,
     pub gores: [renet_extented::features::gores::GoresState; NUM_DUMMIES],
@@ -78,6 +81,9 @@ impl Default for Controls {
             last_data: [NetObjPlayerInput::default(); NUM_DUMMIES],
             input_direction_left: [0; NUM_DUMMIES],
             input_direction_right: [0; NUM_DUMMIES],
+            raw_move_left: [false; NUM_DUMMIES],
+            raw_move_right: [false; NUM_DUMMIES],
+            raw_move_jump: [false; NUM_DUMMIES],
             show_hook_coll: [0; NUM_DUMMIES],
             fast_input: renet_extented::FastInputState::default(),
             gores: std::array::from_fn(|_| Default::default()),
@@ -135,6 +141,9 @@ impl Controls {
 
         self.input_direction_left[dummy] = 0;
         self.input_direction_right[dummy] = 0;
+        self.raw_move_left[dummy] = false;
+        self.raw_move_right[dummy] = false;
+        self.raw_move_jump[dummy] = false;
         self.debounce[dummy].reset();
         self.snap_tap[dummy].reset();
         self.micro_tap[dummy].reset();
@@ -185,6 +194,14 @@ impl Controls {
         handling_new_bind: bool,
         debounce_enabled: bool,
     ) {
+        // track raw left/right/jump before early return so pause and spec warnings still fire
+        let pressed = stroke != 0;
+        match var {
+            InputVar::DirectionLeft => self.raw_move_left[dummy] = pressed,
+            InputVar::DirectionRight => self.raw_move_right[dummy] = pressed,
+            InputVar::Jump => self.raw_move_jump[dummy] = pressed,
+            _ => {}
+        }
         if bug_ddrace_input_and_spec {
             return;
         }
@@ -407,6 +424,8 @@ impl Controls {
             SnapInputEnv {
                 chat_active,
                 menus_active,
+                hide_chat_status: ctx.gs.extented.hide_chat_status != 0,
+                hide_menu_status: ctx.gs.extented.hide_menu_status != 0,
                 scoreboard_active,
                 cam_spec,
                 cap_any_flag,
@@ -438,10 +457,11 @@ impl Controls {
         data: &mut [i32],
     ) -> i32 {
         let nd = 1 - d;
-        // update player state
-        if env.chat_active {
+        // update player state (local freeze always tracks raw chat/menu state)
+        let ui_frozen = env.chat_active || env.menus_active;
+        if env.chat_active && !env.hide_chat_status {
             self.input_data[d].player_flags = PLAYERFLAG_CHATTING;
-        } else if env.menus_active {
+        } else if env.menus_active && !env.hide_menu_status {
             self.input_data[d].player_flags = PLAYERFLAG_IN_MENU;
         } else {
             self.input_data[d].player_flags = PLAYERFLAG_PLAYING;
@@ -477,7 +497,7 @@ impl Controls {
         self.last_data[d].player_flags = self.input_data[d].player_flags;
 
         // we freeze the input if chat or menu is activated
-        if self.input_data[d].player_flags & PLAYERFLAG_PLAYING == 0 {
+        if ui_frozen {
             if !env.bug_ddrace_input {
                 self.reset_input(d);
             }
@@ -613,6 +633,12 @@ impl Controls {
         std::mem::size_of::<NetObjPlayerInput>() as i32
     }
 
+    /// Returns true while any movement key (left, right, jump) is held.
+    pub fn is_movement_held(&self, dummy: usize) -> bool {
+        let d = dummy.min(NUM_DUMMIES - 1);
+        self.raw_move_left[d] || self.raw_move_right[d] || self.raw_move_jump[d]
+    }
+
     /// Detects mid-tick input changes and updates buffered fast-input state.
     pub fn check_new_input(&mut self, ctx: &Ctx<'_>) -> bool {
         let d = ctx.dummy();
@@ -660,6 +686,8 @@ impl Controls {
 pub struct SnapInputEnv {
     pub chat_active: bool,
     pub menus_active: bool,
+    pub hide_chat_status: bool,
+    pub hide_menu_status: bool,
     pub scoreboard_active: bool,
     pub cam_spec: bool,
     pub cap_any_flag: bool,

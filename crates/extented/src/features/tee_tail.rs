@@ -48,14 +48,12 @@ pub struct TrailNode {
 pub struct TeeTailInput<'a> {
     pub client_id: usize,
     pub active: bool,
-    pub predicted: bool,
+    pub use_pred_history: bool,
     pub game_tick: i32,
     pub pred_tick: i32,
     pub intra_tick: f32,
     pub pred_intra_tick: f32,
     pub render_pos: Vec2,
-    pub cur_server_pos: Vec2,
-    pub prev_server_pos: Vec2,
     pub pred_ticks: &'a [i32; HISTORY_LEN],
     pub pred_positions: &'a [Vec2; HISTORY_LEN],
     pub tee_color: ColorRgba,
@@ -114,11 +112,11 @@ impl TeeTailTracker {
 
         let slot = (input.game_tick.rem_euclid(HISTORY_LEN as i32)) as usize;
         self.history[input.client_id][slot] = HistorySample {
-            pos: mix(input.prev_server_pos, input.cur_server_pos, input.intra_tick),
+            pos: input.render_pos,
             tick: input.game_tick,
         };
 
-        let (start_tick, intra) = if input.predicted {
+        let (start_tick, intra) = if input.use_pred_history {
             (input.pred_tick, input.pred_intra_tick)
         } else {
             (input.game_tick, input.intra_tick)
@@ -141,7 +139,7 @@ impl TeeTailTracker {
         intra: f32,
     ) -> Vec<TrailNode> {
         let mut req_len = cfg.tee_tail_length.clamp(5, 200) as usize;
-        if !input.predicted {
+        if !input.use_pred_history {
             req_len += 2;
         }
         let mut nodes = Vec::with_capacity(req_len);
@@ -150,7 +148,7 @@ impl TeeTailTracker {
         for i in 0..req_len {
             let pos_tick = start_tick - i as i32;
             let slot = (pos_tick.rem_euclid(HISTORY_LEN as i32)) as usize;
-            let pos = if input.predicted {
+            let pos = if input.use_pred_history {
                 if input.pred_ticks[slot] != pos_tick {
                     continue;
                 }
@@ -190,11 +188,7 @@ impl TeeTailTracker {
             return Vec::new();
         }
 
-        nodes[0].pos = if input.predicted {
-            input.render_pos
-        } else {
-            mix(input.prev_server_pos, input.cur_server_pos, intra)
-        };
+        nodes[0].pos = input.render_pos;
         if trail_full && nodes.len() >= 2 {
             let last = nodes.len() - 1;
             nodes[last].pos = mix(nodes[last].pos, nodes[last - 1].pos, intra.rem_euclid(1.0));
@@ -735,14 +729,12 @@ mod tests {
         let input = TeeTailInput {
             client_id: 0,
             active: true,
-            predicted: true,
+            use_pred_history: true,
             game_tick: 16,
             pred_tick: 16,
             intra_tick: 0.25,
             pred_intra_tick: 0.25,
             render_pos: Vec2::new(162.5, 50.0),
-            cur_server_pos: Vec2::new(160.0, 50.0),
-            prev_server_pos: Vec2::new(150.0, 50.0),
             pred_ticks: &pred_ticks,
             pred_positions: &pred_positions,
             tee_color: ColorRgba::new(1.0, 0.0, 0.0, 1.0),
@@ -756,6 +748,51 @@ mod tests {
         compute_seamless_edges(&mut nodes, 0.4, 4.0, 0.72);
         assert!(nodes[0].top.y != nodes[0].bot.y);
         assert!(nodes[4].taper_scale < nodes[0].taper_scale);
+    }
+
+    #[test]
+    fn remote_trail_follows_visual_render_pos_instead_of_ahead_pred_ring() {
+        let mut tracker = TeeTailTracker::default();
+        let mut pred_ticks = [-1; HISTORY_LEN];
+        let mut pred_positions = [Vec2::new(0.0, 0.0); HISTORY_LEN];
+        for tick in 10..=14 {
+            let slot = tick as usize;
+            pred_ticks[slot] = tick;
+            // raw predicted buffer jumps far ahead of visual render_pos
+            pred_positions[slot] = Vec2::new(tick as f32 * 10.0 + 120.0, 50.0);
+        }
+
+        let cfg = ExtentedConfig {
+            tee_tail: 1,
+            tee_tail_length: 5,
+            ..ExtentedConfig::default()
+        };
+        for tick in 10..=14 {
+            let visual_x = tick as f32 * 10.0;
+            let slot = tick as usize;
+            tracker.history[1][slot] = HistorySample {
+                pos: Vec2::new(visual_x, 50.0),
+                tick,
+            };
+        }
+        let input = TeeTailInput {
+            client_id: 1,
+            active: true,
+            use_pred_history: false,
+            game_tick: 14,
+            pred_tick: 16,
+            intra_tick: 0.25,
+            pred_intra_tick: 0.25,
+            render_pos: Vec2::new(142.5, 50.0),
+            pred_ticks: &pred_ticks,
+            pred_positions: &pred_positions,
+            tee_color: ColorRgba::new(0.0, 1.0, 0.0, 1.0),
+            alpha_mul: 1.0,
+        };
+        let nodes = tracker.build_nodes(&cfg, &input, 14, 0.25);
+        assert!(nodes.len() >= 3);
+        assert!((nodes[0].pos.x - 142.5).abs() < 1e-4);
+        assert!(nodes.iter().all(|n| n.pos.x <= 142.5 + 1e-4));
     }
 
     #[test]

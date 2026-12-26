@@ -711,6 +711,13 @@ pub fn on_reset(ctx: &mut Ctx<'_>) {
     gs.tee_tail.reset();
     gs.cursor_draw.reset();
     gs.hammer_hit_fx.reset();
+    gs.notifications.reset();
+    gs.notifications_last_friend_time = None;
+    gs.vote_ext.reset();
+    gs.desktop_moved_tracker.reset();
+    gs.unpause_move_tracker.reset();
+    gs.close_chat_move_tracker.reset();
+    gs.hooked_tracker.reset();
 
     for c in &mut gs.clients {
         c.reset_fields();
@@ -773,6 +780,296 @@ pub fn on_reset(ctx: &mut Ctx<'_>) {
 
     ctx.gs.collision = renet_map::collision::Collision::default();
     ctx.gs.layers = None;
+}
+
+fn update_floating_chat(ctx: &mut Ctx<'_>) {
+    let st = ctx.client.state();
+    if st != ClientState::Online && st != ClientState::DemoPlayback {
+        ctx.gs.floating_chat.reset();
+        return;
+    }
+
+    let enabled = ctx.gs.extented.floating_chat != 0;
+    let dt_s = ctx.client.render_frame_time().max(0.0);
+    ctx.gs.floating_chat.update(dt_s, enabled);
+    if !enabled {
+        return;
+    }
+
+    let (active, is_team, raw_text) = ctx
+        .comps
+        .chat()
+        .as_any()
+        .downcast_ref::<crate::components::chat::Chat>()
+        .map_or((false, false, String::new()), |c| c.floating_typing_state());
+
+    let local_cid = usize::try_from(ctx.gs.snap.local_client_id).ok();
+    let show_self = ctx.gs.extented.floating_chat_self != 0 && st == ClientState::Online;
+    let replace_emote = ctx.gs.extented.floating_chat_replace_emote != 0;
+    let anim_mode = ctx.gs.extented.floating_chat_anim;
+
+    let cfg = ctx.client.config();
+    let packed = if is_team {
+        cfg.cl_message_team_color
+    } else {
+        cfg.cl_message_color
+    };
+    let rgba = renet_console::ColorHSLA::from_packed(packed, false).to_rgba();
+    let local_color = renet_graphics::ColorRgba::new(rgba.x, rgba.y, rgba.z, 1.0);
+    let remote_status_color = renet_graphics::ColorRgba::new(0.88, 0.90, 0.94, 1.0);
+    let preview = if active {
+        renet_extented::format_typing_preview(
+            &raw_text,
+            is_team,
+            &localize("All"),
+            &localize("Team"),
+        )
+    } else {
+        String::new()
+    };
+    let typing_label = if ctx.gs.extented.floating_chat_status_dots_only != 0 {
+        String::new()
+    } else {
+        localize("Typing")
+    };
+
+    for cid in 0..MAX_CLIENTS as usize {
+        let info = ctx.gs.snap.player_infos[cid];
+        let active_char = ctx.gs.snap.characters[cid].active;
+        let cd = &ctx.gs.clients[cid];
+        let remote_chatting = active_char
+            && ctx.gs.snap.characters[cid].cur.player_flags & PLAYERFLAG_CHATTING != 0
+            && !cd.afk;
+        let is_local = info.is_some_and(|p| p.local != 0) || local_cid == Some(cid);
+
+        let wanted = if show_self && active && local_cid == Some(cid) {
+            Some((
+                renet_extented::FloatingStatusKind::LocalTyping,
+                preview.clone(),
+                local_color,
+            ))
+        } else if replace_emote && !is_local && remote_chatting {
+            Some((
+                renet_extented::FloatingStatusKind::RemoteTypingDots,
+                typing_label.clone(),
+                remote_status_color,
+            ))
+        } else {
+            None
+        };
+        ctx.gs.floating_chat.sync_client_status(
+            cid,
+            dt_s,
+            wanted,
+            remote_chatting,
+            anim_mode,
+        );
+    }
+}
+
+fn update_notification_center(ctx: &mut Ctx<'_>) {
+    if ctx.client.state() != ClientState::Online {
+        ctx.gs.notifications.reset();
+        ctx.gs.notifications_last_friend_time = None;
+        return;
+    }
+
+    ctx.gs.notifications.clear_occupied_rects();
+    let dt_s = ctx.client.render_frame_time().max(0.0);
+    ctx.gs.notifications.update(dt_s);
+
+    update_last_alive_notification(ctx);
+    update_pause_move_notification(ctx, dt_s);
+    update_pause_moved_notification(ctx, dt_s);
+}
+
+fn local_pause_or_spec(ctx: &Ctx<'_>) -> Option<(usize, bool, bool)> {
+    let local_id = ctx.gs.snap.local_client_id;
+    let id = usize::try_from(local_id).ok()?;
+    let client = ctx.gs.clients.get(id)?;
+    if !client.paused && !client.spec {
+        return None;
+    }
+    Some((id, client.paused, client.spec))
+}
+
+fn update_pause_move_notification(ctx: &mut Ctx<'_>, dt_s: f32) {
+    if ctx.gs.extented.notify_center == 0 || ctx.gs.extented.notify_pause_move == 0 {
+        ctx.gs.notifications.pause_tracker.reset();
+        return;
+    }
+
+    let state = local_pause_or_spec(ctx);
+    let can_notify = state.is_some()
+        && !ctx.comps.chat().is_active()
+        && !ctx.comps.menus().is_active();
+    let d = ctx.dummy();
+    let moving = ctx.comps.controls().is_movement_held(d);
+    let delay_ms = ctx.gs.extented.notify_pause_delay_ms;
+    if ctx
+        .gs
+        .notifications
+        .pause_tracker
+        .update(dt_s, can_notify, moving, delay_ms)
+        && let Some((_, _paused, spec)) = state
+    {
+        let (title, body) = if spec {
+            (
+                localize("You are spectating"),
+                localize("Your tee cannot move while spectating"),
+            )
+        } else {
+            (
+                localize("You are paused"),
+                localize("Your tee cannot move while paused"),
+            )
+        };
+        let ext = ctx.gs.extented.clone();
+        ctx.gs.notifications.push(
+            &ext,
+            renet_extented::NotificationRequest {
+                category: renet_extented::NotificationCategory::PauseMove,
+                title,
+                body,
+                visual: renet_extented::NotificationVisual::Icon(
+                    renet_extented::NotificationIcon::Font(renet_ui::font_icon::PAUSE),
+                ),
+                accent_override: None,
+                dedup_key: Some("pause_move".to_owned()),
+                duration_ms_override: None,
+            },
+        );
+    }
+}
+
+fn local_server_coords(ctx: &Ctx<'_>, id: usize) -> Option<[f32; 2]> {
+    let client = ctx.gs.clients.get(id)?;
+    if (client.paused || client.spec) && client.spec_char_present {
+        return Some([client.spec_char.x, client.spec_char.y]);
+    }
+    let ch = ctx.gs.snap.characters.get(id)?;
+    ch.active.then(|| {
+        [
+            ch.cur.character_core.x as f32,
+            ch.cur.character_core.y as f32,
+        ]
+    })
+}
+
+fn update_pause_moved_notification(ctx: &mut Ctx<'_>, dt_s: f32) {
+    if ctx.gs.extented.notify_center == 0 || ctx.gs.extented.notify_pause_pushed == 0 {
+        ctx.gs.notifications.pause_pushed_tracker.reset();
+        return;
+    }
+
+    let state = local_pause_or_spec(ctx);
+    let pos = state.and_then(|(id, _, _)| local_server_coords(ctx, id));
+
+    if ctx
+        .gs
+        .notifications
+        .pause_pushed_tracker
+        .update(dt_s, state.is_some(), pos)
+        && let Some((id, _, spec)) = state
+    {
+        let body = if spec {
+            localize("Your tee moved while spectating")
+        } else {
+            localize("Your tee moved while paused")
+        };
+        let tee = ctx.gs.clients[id].render_info;
+        let ext = ctx.gs.extented.clone();
+        ctx.gs.notifications.push(
+            &ext,
+            renet_extented::NotificationRequest {
+                category: renet_extented::NotificationCategory::PauseMove,
+                title: localize("You are being moved!"),
+                body,
+                visual: renet_extented::NotificationVisual::Tee {
+                    tee: renet_extented::NotificationTee {
+                        payload: tee,
+                        emote: EMOTE_SURPRISE,
+                        facing_x: 0.0,
+                    },
+                    badge: Some(renet_extented::NotificationIcon::Font(
+                        renet_ui::font_icon::TRIANGLE_EXCLAMATION,
+                    )),
+                },
+                accent_override: None,
+                dedup_key: Some("pause_moved".to_owned()),
+                duration_ms_override: None,
+            },
+        );
+    }
+}
+
+fn update_last_alive_notification(ctx: &mut Ctx<'_>) {
+    if ctx.gs.extented.notify_center == 0 || ctx.gs.extented.notify_last_alive == 0 {
+        ctx.gs.notifications.last_alive_tracker.reset();
+        return;
+    }
+
+    let gi = ctx.gs.snap.game_info_obj;
+    let spec = ctx.gs.snap.spec_info;
+    let target_id = if spec.active && spec.spectator_id != SPEC_FREEVIEW {
+        spec.spectator_id
+    } else {
+        ctx.gs.snap.local_client_id
+    };
+    let can_check = ctx.gs.game_info.entities_ddrace
+        && gi.is_some_and(|g| g.game_state_flags & GAMESTATEFLAG_GAMEOVER == 0)
+        && target_id >= 0
+        && ctx.gs.snap.characters.get(target_id as usize).is_some_and(|c| c.active);
+    let (active, last_id) = if can_check {
+        let local_team = ctx.gs.teams.team(target_id);
+        let team_ok = ctx.gs.extented.notify_last_alive_team_only == 0 || local_team != 0;
+        if team_ok {
+            let (entries, _) = crate::components::hud::collect_team_freeze_entries(ctx.gs, local_team);
+            let found = renet_extented::find_last_unfrozen_in_team(
+                &entries,
+                ctx.gs.extented.notify_last_alive_others != 0,
+                Some(target_id as usize),
+            );
+            (true, found)
+        } else {
+            (false, None)
+        }
+    } else {
+        (false, None)
+    };
+
+    if let Some(unfrozen_cid) = ctx.gs.notifications.last_alive_tracker.update(active, last_id)
+        && let Some(client) = ctx.gs.clients.get(unfrozen_cid)
+    {
+        let body = if unfrozen_cid == target_id as usize {
+            localize("You are the last unfrozen player in your team")
+        } else {
+            localize("%s is the last unfrozen player").replacen("%s", &client.name, 1)
+        };
+        let tee = client.render_info;
+        let ext = ctx.gs.extented.clone();
+        ctx.gs.notifications.push(
+            &ext,
+            renet_extented::NotificationRequest {
+                category: renet_extented::NotificationCategory::LastAlive,
+                title: localize("Last alive!"),
+                body,
+                visual: renet_extented::NotificationVisual::Tee {
+                    tee: renet_extented::NotificationTee {
+                        payload: tee,
+                        emote: EMOTE_SURPRISE,
+                        facing_x: 1.0,
+                    },
+                    badge: Some(renet_extented::NotificationIcon::Font(
+                        renet_ui::font_icon::TRIANGLE_EXCLAMATION,
+                    )),
+                },
+                accent_override: None,
+                dedup_key: Some("last_alive".to_owned()),
+                duration_ms_override: None,
+            },
+        );
+    }
 }
 
 /// `UpdatePositions()`.
@@ -871,6 +1168,8 @@ pub fn on_render(ctx: &mut Ctx<'_>) {
 
     // update the local character and spectate position
     update_positions(ctx);
+    update_notification_center(ctx);
+    update_floating_chat(ctx);
 
     // display warnings
     if ctx.comps.menus().can_display_warning() {
@@ -1081,6 +1380,9 @@ pub fn on_update(ctx: &mut Ctx<'_>) {
         .and_then(|id| ctx.gs.snap.player_infos.get(id).copied().flatten())
         .map(|info| info.latency);
     let dt = ctx.client.render_frame_time();
+    update_vote_queue_and_pending(ctx, dt);
+    update_coordinate_triggers(ctx, dt);
+    update_hooked_desktop_notify(ctx, dt);
     let cur_margin = ctx.client.config().cl_prediction_margin;
     if let Some(next_margin) = ctx.gs.auto_margin.update(
         ctx.gs.extented.auto_margin != 0,
@@ -1093,6 +1395,113 @@ pub fn on_update(ctx: &mut Ctx<'_>) {
     }
 
     with_local_server(ctx, |ls, ctx| ls.update(ctx));
+}
+
+fn update_vote_queue_and_pending(ctx: &mut Ctx<'_>, dt_s: f32) {
+    if ctx.client.state() != ClientState::Online {
+        ctx.gs.vote_ext.reset();
+        return;
+    }
+    let voting_active = ctx.comps.voting().is_voting();
+    let keep_failed = ctx.gs.extented.keep_failed_vote_reason != 0;
+    let queue_enabled = ctx.gs.extented.vote_queue != 0;
+    if let Some(queued) = ctx
+        .gs
+        .vote_ext
+        .update(dt_s, voting_active, keep_failed, queue_enabled)
+    {
+        crate::components::voting::Voting::dispatch_queued(ctx, &queued);
+    }
+}
+
+fn update_coordinate_triggers(ctx: &mut Ctx<'_>, dt_s: f32) {
+    if ctx.client.state() != ClientState::Online {
+        ctx.gs.unpause_move_tracker.reset();
+        ctx.gs.close_chat_move_tracker.reset();
+        ctx.gs.desktop_moved_tracker.reset();
+        return;
+    }
+    let pos = usize::try_from(ctx.gs.snap.local_client_id)
+        .ok()
+        .and_then(|id| local_server_coords(ctx, id));
+
+    if ctx.gs.extented.unpause_on_move != 0 {
+        let pause_state = local_pause_or_spec(ctx);
+        if ctx
+            .gs
+            .unpause_move_tracker
+            .update(dt_s, pause_state.is_some(), pos)
+            && let Some((_, _paused, spec)) = pause_state
+        {
+            let cmd = if spec { "/spec" } else { "/pause" };
+            let mut chat = ctx.comps.chat.take().expect("chat busy");
+            chat.send_chat(ctx, 0, cmd);
+            ctx.comps.chat = Some(chat);
+        }
+    } else {
+        ctx.gs.unpause_move_tracker.reset();
+    }
+
+    if ctx.gs.extented.close_chat_on_move != 0 {
+        let chat_open = ctx.comps.chat().is_active();
+        if ctx
+            .gs
+            .close_chat_move_tracker
+            .update(dt_s, chat_open, pos)
+        {
+            let mut chat = ctx.comps.chat.take().expect("chat busy");
+            chat.close_from_move(ctx);
+            ctx.comps.chat = Some(chat);
+        }
+    } else {
+        ctx.gs.close_chat_move_tracker.reset();
+    }
+
+    let desktop_active = ctx.gs.extented.desktop_notify != 0
+        && ctx.gs.extented.desktop_notify_moved != 0
+        && !ctx.client.graphics.window_active();
+    if ctx
+        .gs
+        .desktop_moved_tracker
+        .update(dt_s, desktop_active, pos)
+    {
+        ctx.client.notify_desktop_event(
+            &localize("Position changed"),
+            &localize("Your tee moved while the window was inactive"),
+        );
+    }
+}
+
+fn update_hooked_desktop_notify(ctx: &mut Ctx<'_>, dt_s: f32) {
+    let active = ctx.client.state() == ClientState::Online
+        && ctx.gs.extented.desktop_notify != 0
+        && ctx.gs.extented.desktop_notify_hooked != 0
+        && !ctx.client.graphics.window_active();
+    if !active {
+        ctx.gs.hooked_tracker.reset();
+        return;
+    }
+    let local_id = ctx.gs.snap.local_client_id;
+    let Ok(local_idx) = usize::try_from(local_id) else {
+        ctx.gs.hooked_tracker.reset();
+        return;
+    };
+    let hooker = ctx.gs.snap.characters.iter().enumerate().find_map(|(i, ch)| {
+        (i != local_idx
+            && ch.active
+            && ch.cur.character_core.hook_state == renet_game::gamecore::HOOK_GRABBED
+            && ch.cur.character_core.hooked_player == local_id)
+            .then_some(i)
+    });
+    if let Some(hid) = ctx.gs.hooked_tracker.update(dt_s, hooker) {
+        let name = ctx.gs.clients[hid].name.clone();
+        let body = if name.is_empty() {
+            localize("A player hooked your tee")
+        } else {
+            localize("%s hooked your tee").replacen("%s", &name, 1)
+        };
+        ctx.client.notify_desktop_event(&localize("Hooked"), &body);
+    }
 }
 
 /// `GameClient()->m_LocalServer` (kept in the game state, outside the
@@ -2500,7 +2909,7 @@ impl EngineGameClient for GameClient {
         let zoom = if camera.zooming {
             camera.zoom_smoothing_target
         } else {
-            camera.zoom
+            camera.base_zoom()
         };
         let cfg = client.config();
         let deadzone = camera.deadzone(cfg);

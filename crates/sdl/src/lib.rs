@@ -5,6 +5,7 @@
 #[cfg(target_os = "android")]
 pub mod android;
 pub mod backend;
+mod desktop_notify;
 pub mod ffi;
 pub mod input;
 pub mod layout;

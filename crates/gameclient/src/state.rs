@@ -915,6 +915,14 @@ pub struct GameState {
     pub tee_tail: renet_extented::TeeTailTracker,
     pub cursor_draw: renet_extented::CursorDrawState,
     pub hammer_hit_fx: renet_extented::HammerHitFxTracker,
+    pub notifications: renet_extented::NotificationCenter<TeeRenderInfo>,
+    pub notifications_last_friend_time: Option<f32>,
+    pub floating_chat: renet_extented::FloatingChatTracker,
+    pub vote_ext: renet_extented::VoteExtTracker,
+    pub desktop_moved_tracker: renet_extented::PositionChangeTracker,
+    pub unpause_move_tracker: renet_extented::PositionChangeTracker,
+    pub close_chat_move_tracker: renet_extented::PositionChangeTracker,
+    pub hooked_tracker: renet_extented::HookedByPlayerTracker,
 }
 
 impl GameState {
@@ -1025,6 +1033,14 @@ impl GameState {
             tee_tail: renet_extented::TeeTailTracker::default(),
             cursor_draw: renet_extented::CursorDrawState::default(),
             hammer_hit_fx: renet_extented::HammerHitFxTracker::default(),
+            notifications: renet_extented::NotificationCenter::new(),
+            notifications_last_friend_time: None,
+            floating_chat: renet_extented::FloatingChatTracker::new(),
+            vote_ext: renet_extented::VoteExtTracker::default(),
+            desktop_moved_tracker: renet_extented::PositionChangeTracker::with_cooldown(5.0),
+            unpause_move_tracker: renet_extented::PositionChangeTracker::with_cooldown(1.5),
+            close_chat_move_tracker: renet_extented::PositionChangeTracker::with_cooldown(0.3),
+            hooked_tracker: renet_extented::HookedByPlayerTracker::default(),
         }
     }
 }

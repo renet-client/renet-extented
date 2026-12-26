@@ -201,6 +201,12 @@ pub const CMD_NAMEPLATE_PING_STYLE: ExtCommandSpec = ExtCommandSpec {
     },
     help: "Visual style of the nameplate ping indicator",
 };
+pub const CMD_NAMEPLATE_PING_HIDE_MS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_nameplate_ping_hide_ms",
+    legacy_name: "re_nameplate_ping_hide_ms",
+    kind: CommandValueKind::Bool,
+    help: "Hide the ms suffix when nameplate ping style is set to Numbers",
+};
 pub const CMD_NAMEPLATE_COUNTRY: ExtCommandSpec = ExtCommandSpec {
     name: "re_nameplate_country",
     legacy_name: "ext_nameplate_country",
@@ -781,6 +787,18 @@ pub const CMD_CHAT_SHOW_LAYOUT: ExtCommandSpec = ExtCommandSpec {
     legacy_name: "re_chat_show_layout",
     kind: CommandValueKind::Bool,
     help: "Show the active keyboard layout code to the left of the chat input prefix",
+};
+pub const CMD_CHAT_SAVE_DRAFT: ExtCommandSpec = ExtCommandSpec {
+    name: "re_chat_save_draft",
+    legacy_name: "re_chat_save_draft",
+    kind: CommandValueKind::Bool,
+    help: "Keep unfinished chat text when closing and reopening chat",
+};
+pub const CMD_CHAT_DRAFT_SHARE_MODES: ExtCommandSpec = ExtCommandSpec {
+    name: "re_chat_draft_share_modes",
+    legacy_name: "re_chat_draft_share_modes",
+    kind: CommandValueKind::Bool,
+    help: "Share saved chat draft between all chat and team chat",
 };
 pub const CMD_CHAT_SCROLL: ExtCommandSpec = ExtCommandSpec {
     name: "re_chat_scroll",
@@ -1681,6 +1699,7 @@ pub const CMD_DETAILED_VOTES_BAR: ExtCommandSpec = ExtCommandSpec {
 pub const CMD_BG_DRAW_HOLD_NAME: &str = "+re_bg_draw";
 pub const CMD_BG_DRAW_ERASE_NAME: &str = "+re_bg_draw_erase";
 pub const CMD_BG_DRAW_CLEAR_NAME: &str = "re_bg_draw_clear";
+pub const CMD_VOTE_CANCEL_QUEUE_NAME: &str = "re_vote_cancel_queue";
 pub const CMD_INFO_PANEL_ORDER: ExtCommandSpec = ExtCommandSpec {
     name: "re_info_panel_order",
     legacy_name: "re_info_panel_order",
@@ -1741,6 +1760,684 @@ pub const CMD_INFO_PANEL_SHOW_ZOOM: ExtCommandSpec = ExtCommandSpec {
     kind: CommandValueKind::Bool,
     help: "Show camera zoom in the info panel",
 };
+pub const CMD_NOTIFY_CENTER: ExtCommandSpec = ExtCommandSpec {
+    name: "re_notify_center",
+    legacy_name: "re_notify_center",
+    kind: CommandValueKind::Bool,
+    help: "Enable top-right notification center while connected to a server",
+};
+pub const CMD_NOTIFY_FINISH: ExtCommandSpec = ExtCommandSpec {
+    name: "re_notify_finish",
+    legacy_name: "re_notify_finish",
+    kind: CommandValueKind::Bool,
+    help: "Show finish notifications in notification center instead of default finish messages",
+};
+pub const CMD_NOTIFY_KILL: ExtCommandSpec = ExtCommandSpec {
+    name: "re_notify_kill",
+    legacy_name: "re_notify_kill",
+    kind: CommandValueKind::Bool,
+    help: "Show death and kill notifications instead of default kill messages",
+};
+pub const CMD_NOTIFY_FRIEND_JOIN: ExtCommandSpec = ExtCommandSpec {
+    name: "re_notify_friend_join",
+    legacy_name: "re_notify_friend_join",
+    kind: CommandValueKind::Bool,
+    help: "Notify when a friend joins the server",
+};
+pub const CMD_NOTIFY_FRIEND_LEAVE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_notify_friend_leave",
+    legacy_name: "re_notify_friend_leave",
+    kind: CommandValueKind::Bool,
+    help: "Notify when a friend leaves the server",
+};
+pub const CMD_NOTIFY_PAUSE_MOVE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_notify_pause_move",
+    legacy_name: "re_notify_pause_move",
+    kind: CommandValueKind::Bool,
+    help: "Notify when pressing movement keys while paused or spectating",
+};
+pub const CMD_NOTIFY_PAUSE_PUSHED: ExtCommandSpec = ExtCommandSpec {
+    name: "re_notify_pause_pushed",
+    legacy_name: "re_notify_pause_pushed",
+    kind: CommandValueKind::Bool,
+    help: "Notify when your tee's position changes while paused or spectating",
+};
+pub const CMD_NOTIFY_PAUSE_DELAY_MS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_notify_pause_delay_ms",
+    legacy_name: "re_notify_pause_delay_ms",
+    kind: CommandValueKind::Int {
+        min: 0,
+        max: 2000,
+        unit: "ms",
+    },
+    help: "Hold duration before showing paused movement notification",
+};
+pub const CMD_NOTIFY_ICONS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_notify_icons",
+    legacy_name: "re_notify_icons",
+    kind: CommandValueKind::Bool,
+    help: "Show icons and tee skins on notifications",
+};
+pub const CMD_NOTIFY_ANIM: ExtCommandSpec = ExtCommandSpec {
+    name: "re_notify_anim",
+    legacy_name: "re_notify_anim",
+    kind: CommandValueKind::Choice {
+        choices: &["Slide & fade", "Fade", "Pop & slide", "Off"],
+    },
+    help: "Notification animation style",
+};
+pub const CMD_NOTIFY_ACCENT: ExtCommandSpec = ExtCommandSpec {
+    name: "re_notify_accent",
+    legacy_name: "re_notify_accent",
+    kind: CommandValueKind::Bool,
+    help: "Show colored category accent stripe on notifications",
+};
+pub const CMD_NOTIFY_ACCENT_SIDE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_notify_accent_side",
+    legacy_name: "re_notify_accent_side",
+    kind: CommandValueKind::Choice {
+        choices: &["Left", "Right"],
+    },
+    help: "Side of the notification card where the accent stripe is shown (0 = Left, 1 = Right)",
+};
+pub const CMD_NOTIFY_PROGRESS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_notify_progress",
+    legacy_name: "re_notify_progress",
+    kind: CommandValueKind::Bool,
+    help: "Show remaining time progress bar on notifications",
+};
+pub const CMD_NOTIFY_PROGRESS_POS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_notify_progress_pos",
+    legacy_name: "re_notify_progress_pos",
+    kind: CommandValueKind::Choice {
+        choices: &["Top", "Bottom"],
+    },
+    help: "Edge of the notification card where the progress bar is shown (0 = Top, 1 = Bottom)",
+};
+pub const CMD_NOTIFY_DURATION_MS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_notify_duration_ms",
+    legacy_name: "re_notify_duration_ms",
+    kind: CommandValueKind::Int {
+        min: 1500,
+        max: 10000,
+        unit: "ms",
+    },
+    help: "How long each notification stays on screen",
+};
+pub const CMD_NOTIFY_MAX_VISIBLE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_notify_max_visible",
+    legacy_name: "re_notify_max_visible",
+    kind: CommandValueKind::Int {
+        min: 1,
+        max: 8,
+        unit: "",
+    },
+    help: "Maximum number of visible notifications at once",
+};
+pub const CMD_NOTIFY_WIDTH: ExtCommandSpec = ExtCommandSpec {
+    name: "re_notify_width",
+    legacy_name: "re_notify_width",
+    kind: CommandValueKind::Int {
+        min: 80,
+        max: 180,
+        unit: "",
+    },
+    help: "Notification card width",
+};
+pub const CMD_NOTIFY_FONT_SIZE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_notify_font_size",
+    legacy_name: "re_notify_font_size",
+    kind: CommandValueKind::Int {
+        min: 45,
+        max: 100,
+        unit: "",
+    },
+    help: "Notification text size",
+};
+pub const CMD_NOTIFY_ROUNDING: ExtCommandSpec = ExtCommandSpec {
+    name: "re_notify_rounding",
+    legacy_name: "re_notify_rounding",
+    kind: CommandValueKind::Int {
+        min: 0,
+        max: 12,
+        unit: "",
+    },
+    help: "Notification card corner rounding",
+};
+pub const CMD_NOTIFY_OFFSET_Y: ExtCommandSpec = ExtCommandSpec {
+    name: "re_notify_offset_y",
+    legacy_name: "re_notify_offset_y",
+    kind: CommandValueKind::Int {
+        min: -20,
+        max: 120,
+        unit: "",
+    },
+    help: "Vertical offset from the top-right anchor",
+};
+pub const CMD_NOTIFY_GAP: ExtCommandSpec = ExtCommandSpec {
+    name: "re_notify_gap",
+    legacy_name: "re_notify_gap",
+    kind: CommandValueKind::Int {
+        min: 0,
+        max: 10,
+        unit: "",
+    },
+    help: "Spacing between notification cards",
+};
+pub const CMD_NOTIFY_BG_COLOR: ExtCommandSpec = ExtCommandSpec {
+    name: "re_notify_bg_color",
+    legacy_name: "re_notify_bg_color",
+    kind: CommandValueKind::Color,
+    help: "Notification background color",
+};
+pub const CMD_NOTIFY_BG_ALPHA: ExtCommandSpec = ExtCommandSpec {
+    name: "re_notify_bg_alpha",
+    legacy_name: "re_notify_bg_alpha",
+    kind: CommandValueKind::Int {
+        min: 0,
+        max: 100,
+        unit: "%",
+    },
+    help: "Notification background opacity",
+};
+pub const CMD_NOTIFY_TEXT_COLOR: ExtCommandSpec = ExtCommandSpec {
+    name: "re_notify_text_color",
+    legacy_name: "re_notify_text_color",
+    kind: CommandValueKind::Color,
+    help: "Notification text color",
+};
+pub const CMD_NOTIFY_TEXT_ALPHA: ExtCommandSpec = ExtCommandSpec {
+    name: "re_notify_text_alpha",
+    legacy_name: "re_notify_text_alpha",
+    kind: CommandValueKind::Int {
+        min: 0,
+        max: 100,
+        unit: "%",
+    },
+    help: "Notification text opacity",
+};
+pub const CMD_HUD_LAST_NOTIFY: ExtCommandSpec = ExtCommandSpec {
+    name: "re_hud_last_notify",
+    legacy_name: "re_hud_last_notify",
+    kind: CommandValueKind::Bool,
+    help: "Show HUD bubble when only one unfrozen player remains in team",
+};
+pub const CMD_HUD_LAST_NOTIFY_OTHERS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_hud_last_notify_others",
+    legacy_name: "re_hud_last_notify_others",
+    kind: CommandValueKind::Bool,
+    help: "Also show last-alive bubble when another teammate is the unfrozen player",
+};
+pub const CMD_HUD_LAST_NOTIFY_TEAM_ONLY: ExtCommandSpec = ExtCommandSpec {
+    name: "re_hud_last_notify_team_only",
+    legacy_name: "re_hud_last_notify_team_only",
+    kind: CommandValueKind::Bool,
+    help: "Show last-alive HUD bubble only when inside a DDRace team",
+};
+pub const CMD_NOTIFY_LAST_ALIVE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_notify_last_alive",
+    legacy_name: "re_notify_last_alive",
+    kind: CommandValueKind::Bool,
+    help: "Notify when only one unfrozen player remains in team",
+};
+pub const CMD_NOTIFY_LAST_ALIVE_OTHERS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_notify_last_alive_others",
+    legacy_name: "re_notify_last_alive_others",
+    kind: CommandValueKind::Bool,
+    help: "Also notify when another teammate is the last unfrozen player",
+};
+pub const CMD_NOTIFY_LAST_ALIVE_TEAM_ONLY: ExtCommandSpec = ExtCommandSpec {
+    name: "re_notify_last_alive_team_only",
+    legacy_name: "re_notify_last_alive_team_only",
+    kind: CommandValueKind::Bool,
+    help: "Notify about last alive player only when inside a DDRace team",
+};
+pub const CMD_HUD_LAST_NOTIFY_TEXT: ExtCommandSpec = ExtCommandSpec {
+    name: "re_hud_last_notify_text",
+    legacy_name: "re_hud_last_notify_text",
+    kind: CommandValueKind::Text,
+    help: "Text shown inside the last-alive HUD bubble",
+};
+pub const CMD_HUD_LAST_NOTIFY_SIZE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_hud_last_notify_size",
+    legacy_name: "re_hud_last_notify_size",
+    kind: CommandValueKind::Int {
+        min: 5,
+        max: 24,
+        unit: "",
+    },
+    help: "Font size of the last-alive HUD bubble",
+};
+pub const CMD_HUD_LAST_NOTIFY_TEXT_COLOR: ExtCommandSpec = ExtCommandSpec {
+    name: "re_hud_last_notify_text_color",
+    legacy_name: "re_hud_last_notify_text_color",
+    kind: CommandValueKind::Color,
+    help: "Text color of the last-alive HUD bubble",
+};
+pub const CMD_HUD_LAST_NOTIFY_BG_COLOR: ExtCommandSpec = ExtCommandSpec {
+    name: "re_hud_last_notify_bg_color",
+    legacy_name: "re_hud_last_notify_bg_color",
+    kind: CommandValueKind::Color,
+    help: "Background color of the last-alive HUD bubble",
+};
+pub const CMD_FLOATING_CHAT: ExtCommandSpec = ExtCommandSpec {
+    name: "re_floating_chat",
+    legacy_name: "re_floating_chat",
+    kind: CommandValueKind::Bool,
+    help: "Show sent chat messages as floating bubbles above players",
+};
+pub const CMD_FLOATING_CHAT_SELF: ExtCommandSpec = ExtCommandSpec {
+    name: "re_floating_chat_self",
+    legacy_name: "re_floating_chat_self",
+    kind: CommandValueKind::Bool,
+    help: "Show floating chat bubbles and live typing preview above your own tee",
+};
+pub const CMD_FLOATING_CHAT_REPLACE_EMOTE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_floating_chat_replace_emote",
+    legacy_name: "re_floating_chat_replace_emote",
+    kind: CommandValueKind::Bool,
+    help: "Hide the vanilla chatting emoticon and show a Typing... status bubble above chatting players",
+};
+pub const CMD_FLOATING_CHAT_STATUS_DOTS_ONLY: ExtCommandSpec = ExtCommandSpec {
+    name: "re_floating_chat_status_dots_only",
+    legacy_name: "re_floating_chat_status_dots_only",
+    kind: CommandValueKind::Bool,
+    help: "Show only the animated three dots without the Typing text in the status bubble",
+};
+pub const CMD_FLOATING_CHAT_DURATION: ExtCommandSpec = ExtCommandSpec {
+    name: "re_floating_chat_duration",
+    legacy_name: "re_floating_chat_duration",
+    kind: CommandValueKind::Int {
+        min: 1,
+        max: 30,
+        unit: "s",
+    },
+    help: "Seconds before floating chat bubbles disappear",
+};
+pub const CMD_FLOATING_CHAT_MAX_COUNT: ExtCommandSpec = ExtCommandSpec {
+    name: "re_floating_chat_max_count",
+    legacy_name: "re_floating_chat_max_count",
+    kind: CommandValueKind::Int {
+        min: 1,
+        max: 6,
+        unit: "",
+    },
+    help: "Maximum simultaneous floating chat bubbles per player",
+};
+pub const CMD_FLOATING_CHAT_ANIM: ExtCommandSpec = ExtCommandSpec {
+    name: "re_floating_chat_anim",
+    legacy_name: "re_floating_chat_anim",
+    kind: CommandValueKind::Choice {
+        choices: &["Slide & fade", "Fade", "Pop & slide", "Off"],
+    },
+    help: "Floating chat bubble enter/exit animation",
+};
+pub const CMD_FLOATING_CHAT_WIDTH: ExtCommandSpec = ExtCommandSpec {
+    name: "re_floating_chat_width",
+    legacy_name: "re_floating_chat_width",
+    kind: CommandValueKind::Int {
+        min: 120,
+        max: 500,
+        unit: "",
+    },
+    help: "Maximum width of floating chat bubbles",
+};
+pub const CMD_FLOATING_CHAT_FONT_SIZE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_floating_chat_font_size",
+    legacy_name: "re_floating_chat_font_size",
+    kind: CommandValueKind::Int {
+        min: 12,
+        max: 40,
+        unit: "",
+    },
+    help: "Font size of floating chat bubbles",
+};
+pub const CMD_FLOATING_CHAT_PADDING: ExtCommandSpec = ExtCommandSpec {
+    name: "re_floating_chat_padding",
+    legacy_name: "re_floating_chat_padding",
+    kind: CommandValueKind::Int {
+        min: 2,
+        max: 16,
+        unit: "",
+    },
+    help: "Inner padding of floating chat bubbles",
+};
+pub const CMD_FLOATING_CHAT_ROUNDING: ExtCommandSpec = ExtCommandSpec {
+    name: "re_floating_chat_rounding",
+    legacy_name: "re_floating_chat_rounding",
+    kind: CommandValueKind::Int {
+        min: 0,
+        max: 10,
+        unit: "",
+    },
+    help: "Corner rounding of floating chat bubbles",
+};
+pub const CMD_FLOATING_CHAT_GAP: ExtCommandSpec = ExtCommandSpec {
+    name: "re_floating_chat_gap",
+    legacy_name: "re_floating_chat_gap",
+    kind: CommandValueKind::Int {
+        min: 0,
+        max: 16,
+        unit: "",
+    },
+    help: "Vertical gap between stacked floating chat bubbles",
+};
+pub const CMD_FLOATING_CHAT_OFFSET_Y: ExtCommandSpec = ExtCommandSpec {
+    name: "re_floating_chat_offset_y",
+    legacy_name: "re_floating_chat_offset_y",
+    kind: CommandValueKind::Int {
+        min: 0,
+        max: 60,
+        unit: "",
+    },
+    help: "Vertical offset of floating chat bubbles above nameplate/tee",
+};
+pub const CMD_FLOATING_CHAT_BG_COLOR: ExtCommandSpec = ExtCommandSpec {
+    name: "re_floating_chat_bg_color",
+    legacy_name: "re_floating_chat_bg_color",
+    kind: CommandValueKind::Color,
+    help: "Background color of floating chat bubbles",
+};
+pub const CMD_FLOATING_CHAT_BG_ALPHA: ExtCommandSpec = ExtCommandSpec {
+    name: "re_floating_chat_bg_alpha",
+    legacy_name: "re_floating_chat_bg_alpha",
+    kind: CommandValueKind::Int {
+        min: 0,
+        max: 100,
+        unit: "%",
+    },
+    help: "Background opacity of floating chat bubbles",
+};
+pub const CMD_FLOATING_CHAT_TEXT_ALPHA: ExtCommandSpec = ExtCommandSpec {
+    name: "re_floating_chat_text_alpha",
+    legacy_name: "re_floating_chat_text_alpha",
+    kind: CommandValueKind::Int {
+        min: 10,
+        max: 100,
+        unit: "%",
+    },
+    help: "Text opacity of floating chat bubbles",
+};
+pub const CMD_FLOATING_CHAT_SELF_ALPHA: ExtCommandSpec = ExtCommandSpec {
+    name: "re_floating_chat_self_alpha",
+    legacy_name: "re_floating_chat_self_alpha",
+    kind: CommandValueKind::Int {
+        min: 15,
+        max: 95,
+        unit: "%",
+    },
+    help: "Opacity of your live typing preview bubble above self",
+};
+pub const CMD_NAMEPLATE_MENU_ICON: ExtCommandSpec = ExtCommandSpec {
+    name: "re_nameplate_menu_icon",
+    legacy_name: "re_nameplate_menu_icon",
+    kind: CommandValueKind::Bool,
+    help: "Show a white settings icon above player names while they have the menu open",
+};
+pub const CMD_HIDE_MENU_STATUS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_hide_menu_status",
+    legacy_name: "re_hide_menu_status",
+    kind: CommandValueKind::Bool,
+    help: "Hide your in-menu status flag from other players while keeping menu controls locked",
+};
+pub const CMD_HIDE_CHAT_STATUS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_hide_chat_status",
+    legacy_name: "re_hide_chat_status",
+    kind: CommandValueKind::Bool,
+    help: "Hide your chatting status flag from other players while typing in chat",
+};
+pub const CMD_MENU_TEE_CURSOR: ExtCommandSpec = ExtCommandSpec {
+    name: "re_menu_tee_cursor",
+    legacy_name: "re_menu_tee_cursor",
+    kind: CommandValueKind::Bool,
+    help: "Replace the menu cursor with your main tee skin",
+};
+pub const CMD_UNPAUSE_ON_MOVE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_unpause_on_move",
+    legacy_name: "re_unpause_on_move",
+    kind: CommandValueKind::Bool,
+    help: "Leave /pause or /spec automatically when your tee coordinates change",
+};
+pub const CMD_CLOSE_CHAT_ON_MOVE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_close_chat_on_move",
+    legacy_name: "re_close_chat_on_move",
+    kind: CommandValueKind::Bool,
+    help: "Close open chat automatically when your tee coordinates change",
+};
+pub const CMD_CAMERA_DRIFT: ExtCommandSpec = ExtCommandSpec {
+    name: "re_camera_drift",
+    legacy_name: "re_camera_drift",
+    kind: CommandValueKind::Bool,
+    help: "Lead camera horizontally in your tee movement direction",
+};
+pub const CMD_CAMERA_DRIFT_AMOUNT: ExtCommandSpec = ExtCommandSpec {
+    name: "re_camera_drift_amount",
+    legacy_name: "re_camera_drift_amount",
+    kind: CommandValueKind::Int {
+        min: 0,
+        max: 200,
+        unit: "",
+    },
+    help: "Horizontal camera drift intensity",
+};
+pub const CMD_CAMERA_DRIFT_SMOOTHNESS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_camera_drift_smoothness",
+    legacy_name: "re_camera_drift_smoothness",
+    kind: CommandValueKind::Int {
+        min: 0,
+        max: 100,
+        unit: "%",
+    },
+    help: "Horizontal camera drift transition smoothness",
+};
+pub const CMD_CAMERA_DRIFT_REVERSE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_camera_drift_reverse",
+    legacy_name: "re_camera_drift_reverse",
+    kind: CommandValueKind::Bool,
+    help: "Invert horizontal camera drift direction",
+};
+pub const CMD_DYNAMIC_FOV: ExtCommandSpec = ExtCommandSpec {
+    name: "re_dynamic_fov",
+    legacy_name: "re_dynamic_fov",
+    kind: CommandValueKind::Bool,
+    help: "Widen camera FOV dynamically based on tee speed",
+};
+pub const CMD_DYNAMIC_FOV_AMOUNT: ExtCommandSpec = ExtCommandSpec {
+    name: "re_dynamic_fov_amount",
+    legacy_name: "re_dynamic_fov_amount",
+    kind: CommandValueKind::Int {
+        min: 0,
+        max: 200,
+        unit: "",
+    },
+    help: "Dynamic FOV scaling intensity",
+};
+pub const CMD_DYNAMIC_FOV_SMOOTHNESS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_dynamic_fov_smoothness",
+    legacy_name: "re_dynamic_fov_smoothness",
+    kind: CommandValueKind::Int {
+        min: 0,
+        max: 100,
+        unit: "%",
+    },
+    help: "Dynamic FOV transition smoothness",
+};
+pub const CMD_CINEMATIC_CAMERA: ExtCommandSpec = ExtCommandSpec {
+    name: "re_cinematic_camera",
+    legacy_name: "re_cinematic_camera",
+    kind: CommandValueKind::Bool,
+    help: "Smooth freeview camera movement when spectating or watching demos",
+};
+pub const CMD_CINEMATIC_CAMERA_SMOOTHNESS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_cinematic_camera_smoothness",
+    legacy_name: "re_cinematic_camera_smoothness",
+    kind: CommandValueKind::Int {
+        min: 0,
+        max: 100,
+        unit: "%",
+    },
+    help: "Freeview camera smoothing amount",
+};
+pub const CMD_SMOOTH_ZOOM: ExtCommandSpec = ExtCommandSpec {
+    name: "re_smooth_zoom",
+    legacy_name: "re_smooth_zoom",
+    kind: CommandValueKind::Bool,
+    help: "Smoothly interpolate camera zoom changes without reducing zoom step size",
+};
+pub const CMD_SMOOTH_ZOOM_SMOOTHNESS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_smooth_zoom_smoothness",
+    legacy_name: "re_smooth_zoom_smoothness",
+    kind: CommandValueKind::Int {
+        min: 0,
+        max: 100,
+        unit: "%",
+    },
+    help: "Smooth zoom interpolation damping amount",
+};
+pub const CMD_ZOOM_INSTANT_REVERSE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_zoom_instant_reverse",
+    legacy_name: "re_zoom_instant_reverse",
+    kind: CommandValueKind::Bool,
+    help: "Immediately reverse zoom direction when pressing opposite zoom bind",
+};
+pub const CMD_KEEP_FAILED_VOTE_REASON: ExtCommandSpec = ExtCommandSpec {
+    name: "re_keep_failed_vote_reason",
+    legacy_name: "re_keep_failed_vote_reason",
+    kind: CommandValueKind::Bool,
+    help: "Keep the entered vote reason if calling the vote fails",
+};
+pub const CMD_VOTE_QUEUE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_vote_queue",
+    legacy_name: "re_vote_queue",
+    kind: CommandValueKind::Bool,
+    help: "Queue your called vote when another vote is active and send it once it finishes",
+};
+pub const CMD_DESKTOP_NOTIFY: ExtCommandSpec = ExtCommandSpec {
+    name: "re_desktop_notify",
+    legacy_name: "re_desktop_notify",
+    kind: CommandValueKind::Bool,
+    help: "Send desktop OS notifications when the game window is inactive",
+};
+pub const CMD_DESKTOP_NOTIFY_MENTION: ExtCommandSpec = ExtCommandSpec {
+    name: "re_desktop_notify_mention",
+    legacy_name: "re_desktop_notify_mention",
+    kind: CommandValueKind::Bool,
+    help: "Desktop notify on chat mention or incoming whisper",
+};
+pub const CMD_DESKTOP_NOTIFY_VOTE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_desktop_notify_vote",
+    legacy_name: "re_desktop_notify_vote",
+    kind: CommandValueKind::Bool,
+    help: "Desktop notify when a vote starts while RCON authed",
+};
+pub const CMD_DESKTOP_NOTIFY_ALERT: ExtCommandSpec = ExtCommandSpec {
+    name: "re_desktop_notify_alert",
+    legacy_name: "re_desktop_notify_alert",
+    kind: CommandValueKind::Bool,
+    help: "Desktop notify on server or moderator important alerts",
+};
+pub const CMD_DESKTOP_NOTIFY_HOOKED: ExtCommandSpec = ExtCommandSpec {
+    name: "re_desktop_notify_hooked",
+    legacy_name: "re_desktop_notify_hooked",
+    kind: CommandValueKind::Bool,
+    help: "Desktop notify when another player hooks your tee",
+};
+pub const CMD_DESKTOP_NOTIFY_MOVED: ExtCommandSpec = ExtCommandSpec {
+    name: "re_desktop_notify_moved",
+    legacy_name: "re_desktop_notify_moved",
+    kind: CommandValueKind::Bool,
+    help: "Desktop notify when your tee coordinates change while the window is inactive",
+};
+pub const CMD_DESKTOP_NOTIFY_FINISH: ExtCommandSpec = ExtCommandSpec {
+    name: "re_desktop_notify_finish",
+    legacy_name: "re_desktop_notify_finish",
+    kind: CommandValueKind::Bool,
+    help: "Desktop notify when your tee finishes a race",
+};
+pub const CMD_DESKTOP_NOTIFY_FRIEND_JOIN: ExtCommandSpec = ExtCommandSpec {
+    name: "re_desktop_notify_friend_join",
+    legacy_name: "re_desktop_notify_friend_join",
+    kind: CommandValueKind::Bool,
+    help: "Desktop notify when a friend connects to the server",
+};
+pub const CMD_BLOCK_PAUSE_IN_AIR: ExtCommandSpec = ExtCommandSpec {
+    name: "re_block_pause_in_air",
+    legacy_name: "re_block_pause_in_air",
+    kind: CommandValueKind::Bool,
+    help: "Block /pause and /spec commands while your tee is in midair",
+};
+pub const CMD_BLOCK_PAUSE_ALLOW_WALL_HOOK: ExtCommandSpec = ExtCommandSpec {
+    name: "re_block_pause_allow_wall_hook",
+    legacy_name: "re_block_pause_allow_wall_hook",
+    kind: CommandValueKind::Bool,
+    help: "Allow /pause and /spec in midair while hooked onto a wall tile",
+};
+pub const CMD_BLOCK_PAUSE_ALLOW_SOLID_BELOW: ExtCommandSpec = ExtCommandSpec {
+    name: "re_block_pause_allow_solid_below",
+    legacy_name: "re_block_pause_allow_solid_below",
+    kind: CommandValueKind::Bool,
+    help: "Allow /pause and /spec in midair when a clean solid block lies straight below your tee",
+};
+pub const CMD_BLOCK_PAUSE_NOTIFY: ExtCommandSpec = ExtCommandSpec {
+    name: "re_block_pause_notify",
+    legacy_name: "re_block_pause_notify",
+    kind: CommandValueKind::Bool,
+    help: "Show a notification center alert when /pause or /spec is blocked in midair",
+};
+pub const CMD_BLOCK_CHAT_IN_AIR: ExtCommandSpec = ExtCommandSpec {
+    name: "re_block_chat_in_air",
+    legacy_name: "re_block_chat_in_air",
+    kind: CommandValueKind::Bool,
+    help: "Block opening chat while your tee is in midair",
+};
+pub const CMD_BLOCK_CHAT_ALLOW_WALL_HOOK: ExtCommandSpec = ExtCommandSpec {
+    name: "re_block_chat_allow_wall_hook",
+    legacy_name: "re_block_chat_allow_wall_hook",
+    kind: CommandValueKind::Bool,
+    help: "Allow opening chat in midair while hooked onto a wall tile",
+};
+pub const CMD_BLOCK_CHAT_ALLOW_SOLID_BELOW: ExtCommandSpec = ExtCommandSpec {
+    name: "re_block_chat_allow_solid_below",
+    legacy_name: "re_block_chat_allow_solid_below",
+    kind: CommandValueKind::Bool,
+    help: "Allow opening chat in midair when a clean solid block lies straight below your tee",
+};
+pub const CMD_BLOCK_CHAT_NOTIFY: ExtCommandSpec = ExtCommandSpec {
+    name: "re_block_chat_notify",
+    legacy_name: "re_block_chat_notify",
+    kind: CommandValueKind::Bool,
+    help: "Show a notification center alert when opening chat is blocked in midair",
+};
+pub const CMD_HUD_LAST_NOTIFY_BG_ALPHA: ExtCommandSpec = ExtCommandSpec {
+    name: "re_hud_last_notify_bg_alpha",
+    legacy_name: "re_hud_last_notify_bg_alpha",
+    kind: CommandValueKind::Int {
+        min: 0,
+        max: 100,
+        unit: "%",
+    },
+    help: "Background opacity of the last-alive HUD bubble",
+};
+pub const CMD_HUD_LAST_NOTIFY_OFFSET_X: ExtCommandSpec = ExtCommandSpec {
+    name: "re_hud_last_notify_offset_x",
+    legacy_name: "re_hud_last_notify_offset_x",
+    kind: CommandValueKind::Int {
+        min: -250,
+        max: 250,
+        unit: "",
+    },
+    help: "Horizontal offset of the last-alive HUD bubble",
+};
+pub const CMD_HUD_LAST_NOTIFY_OFFSET_Y: ExtCommandSpec = ExtCommandSpec {
+    name: "re_hud_last_notify_offset_y",
+    legacy_name: "re_hud_last_notify_offset_y",
+    kind: CommandValueKind::Int {
+        min: -50,
+        max: 250,
+        unit: "",
+    },
+    help: "Vertical offset of the last-alive HUD bubble",
+};
 
 /// Hold-to-show stroke console command name for the jump height indicator.
 pub const CMD_JUMP_HEIGHT_HOLD_NAME: &str = "+re_jump_height";
@@ -1757,6 +2454,7 @@ pub const EXTENTED_COMMANDS: &[ExtCommandSpec] = &[
     CMD_NAMEPLATE_PING_CIRCLE,
     CMD_NAMEPLATE_PING_POSITION,
     CMD_NAMEPLATE_PING_STYLE,
+    CMD_NAMEPLATE_PING_HIDE_MS,
     CMD_NAMEPLATE_COUNTRY,
     CMD_WHITE_FEET,
     CMD_FAST_INPUT,
@@ -1832,6 +2530,8 @@ pub const EXTENTED_COMMANDS: &[ExtCommandSpec] = &[
     CMD_CHAT_COMMAND_HINTS,
     CMD_CHAT_FIX_LAYOUT,
     CMD_CHAT_SHOW_LAYOUT,
+    CMD_CHAT_SAVE_DRAFT,
+    CMD_CHAT_DRAFT_SHARE_MODES,
     CMD_CHAT_SCROLL,
     CMD_CHAT_SCROLLBAR_SIDE,
     CMD_CHAT_ANIM_OPEN,
@@ -1962,6 +2662,97 @@ pub const EXTENTED_COMMANDS: &[ExtCommandSpec] = &[
     CMD_HAMMER_HIT_SIZE,
     CMD_DETAILED_VOTES_COUNTS,
     CMD_DETAILED_VOTES_BAR,
+    CMD_NOTIFY_CENTER,
+    CMD_NOTIFY_FINISH,
+    CMD_NOTIFY_KILL,
+    CMD_NOTIFY_FRIEND_JOIN,
+    CMD_NOTIFY_FRIEND_LEAVE,
+    CMD_NOTIFY_PAUSE_MOVE,
+    CMD_NOTIFY_PAUSE_PUSHED,
+    CMD_NOTIFY_PAUSE_DELAY_MS,
+    CMD_NOTIFY_ICONS,
+    CMD_NOTIFY_ANIM,
+    CMD_NOTIFY_ACCENT,
+    CMD_NOTIFY_ACCENT_SIDE,
+    CMD_NOTIFY_PROGRESS,
+    CMD_NOTIFY_PROGRESS_POS,
+    CMD_NOTIFY_DURATION_MS,
+    CMD_NOTIFY_MAX_VISIBLE,
+    CMD_NOTIFY_WIDTH,
+    CMD_NOTIFY_FONT_SIZE,
+    CMD_NOTIFY_ROUNDING,
+    CMD_NOTIFY_OFFSET_Y,
+    CMD_NOTIFY_GAP,
+    CMD_NOTIFY_BG_COLOR,
+    CMD_NOTIFY_BG_ALPHA,
+    CMD_NOTIFY_TEXT_COLOR,
+    CMD_NOTIFY_TEXT_ALPHA,
+    CMD_HUD_LAST_NOTIFY,
+    CMD_HUD_LAST_NOTIFY_OTHERS,
+    CMD_HUD_LAST_NOTIFY_TEAM_ONLY,
+    CMD_HUD_LAST_NOTIFY_TEXT,
+    CMD_HUD_LAST_NOTIFY_SIZE,
+    CMD_HUD_LAST_NOTIFY_TEXT_COLOR,
+    CMD_HUD_LAST_NOTIFY_BG_COLOR,
+    CMD_HUD_LAST_NOTIFY_BG_ALPHA,
+    CMD_HUD_LAST_NOTIFY_OFFSET_X,
+    CMD_HUD_LAST_NOTIFY_OFFSET_Y,
+    CMD_NOTIFY_LAST_ALIVE,
+    CMD_NOTIFY_LAST_ALIVE_OTHERS,
+    CMD_NOTIFY_LAST_ALIVE_TEAM_ONLY,
+    CMD_FLOATING_CHAT,
+    CMD_FLOATING_CHAT_SELF,
+    CMD_FLOATING_CHAT_REPLACE_EMOTE,
+    CMD_FLOATING_CHAT_STATUS_DOTS_ONLY,
+    CMD_FLOATING_CHAT_DURATION,
+    CMD_FLOATING_CHAT_MAX_COUNT,
+    CMD_FLOATING_CHAT_ANIM,
+    CMD_FLOATING_CHAT_WIDTH,
+    CMD_FLOATING_CHAT_FONT_SIZE,
+    CMD_FLOATING_CHAT_PADDING,
+    CMD_FLOATING_CHAT_ROUNDING,
+    CMD_FLOATING_CHAT_GAP,
+    CMD_FLOATING_CHAT_OFFSET_Y,
+    CMD_FLOATING_CHAT_BG_COLOR,
+    CMD_FLOATING_CHAT_BG_ALPHA,
+    CMD_FLOATING_CHAT_TEXT_ALPHA,
+    CMD_FLOATING_CHAT_SELF_ALPHA,
+    CMD_NAMEPLATE_MENU_ICON,
+    CMD_HIDE_MENU_STATUS,
+    CMD_HIDE_CHAT_STATUS,
+    CMD_MENU_TEE_CURSOR,
+    CMD_UNPAUSE_ON_MOVE,
+    CMD_CLOSE_CHAT_ON_MOVE,
+    CMD_CAMERA_DRIFT,
+    CMD_CAMERA_DRIFT_AMOUNT,
+    CMD_CAMERA_DRIFT_SMOOTHNESS,
+    CMD_CAMERA_DRIFT_REVERSE,
+    CMD_DYNAMIC_FOV,
+    CMD_DYNAMIC_FOV_AMOUNT,
+    CMD_DYNAMIC_FOV_SMOOTHNESS,
+    CMD_CINEMATIC_CAMERA,
+    CMD_CINEMATIC_CAMERA_SMOOTHNESS,
+    CMD_SMOOTH_ZOOM,
+    CMD_SMOOTH_ZOOM_SMOOTHNESS,
+    CMD_ZOOM_INSTANT_REVERSE,
+    CMD_KEEP_FAILED_VOTE_REASON,
+    CMD_VOTE_QUEUE,
+    CMD_DESKTOP_NOTIFY,
+    CMD_DESKTOP_NOTIFY_MENTION,
+    CMD_DESKTOP_NOTIFY_VOTE,
+    CMD_DESKTOP_NOTIFY_ALERT,
+    CMD_DESKTOP_NOTIFY_HOOKED,
+    CMD_DESKTOP_NOTIFY_MOVED,
+    CMD_DESKTOP_NOTIFY_FINISH,
+    CMD_DESKTOP_NOTIFY_FRIEND_JOIN,
+    CMD_BLOCK_PAUSE_IN_AIR,
+    CMD_BLOCK_PAUSE_ALLOW_WALL_HOOK,
+    CMD_BLOCK_PAUSE_ALLOW_SOLID_BELOW,
+    CMD_BLOCK_PAUSE_NOTIFY,
+    CMD_BLOCK_CHAT_IN_AIR,
+    CMD_BLOCK_CHAT_ALLOW_WALL_HOOK,
+    CMD_BLOCK_CHAT_ALLOW_SOLID_BELOW,
+    CMD_BLOCK_CHAT_NOTIFY,
 ];
 
 #[cfg(test)]

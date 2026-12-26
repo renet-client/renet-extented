@@ -856,12 +856,20 @@ impl Client {
         self.global_time = (time_get() - self.global_start_time) as f32 / time_freq() as f32;
     }
 
-    /// `Notify(pTitle, pMessage)`: no desktop notifications in ReNet; only
-    /// the window is flashed.
-    pub fn notify(&mut self, _title: &str, _message: &str) {
-        if self.graphics.window_active() || self.config().cl_shownotifications == 0 {
+    /// Sends a desktop notification and flashes the window when inactive and allowed.
+    pub fn notify(&mut self, title: &str, message: &str) {
+        if self.config().cl_shownotifications == 0 {
             return;
         }
+        self.notify_desktop_event(title, message);
+    }
+
+    /// Sends a desktop notification and flashes the window when inactive (`re_desktop_notify`).
+    pub fn notify_desktop_event(&mut self, title: &str, message: &str) {
+        if self.graphics.window_active() {
+            return;
+        }
+        self.graphics.notify_desktop(title, message);
         self.graphics.notify_window();
     }
 

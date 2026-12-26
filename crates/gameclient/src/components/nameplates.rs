@@ -12,7 +12,9 @@ use renet_console::ColorHSLA;
 use renet_game::vmath::{Vec2, distance};
 use renet_graphics::{ColorRgba, Graphics, QuadItem, Vec2 as GVec2};
 use renet_protocol::data::*;
-use renet_protocol::game::{NetObjPlayerInfo, SPEC_FREEVIEW, TEAM_BLUE, TEAM_RED};
+use renet_protocol::game::{
+    NetObjPlayerInfo, PLAYERFLAG_IN_MENU, SPEC_FREEVIEW, TEAM_BLUE, TEAM_RED,
+};
 use renet_text::TextRender;
 use renet_text::{
     FontPreset, TEXT_RENDER_FLAG_NO_FIRST_CHARACTER_X_BEARING,
@@ -42,6 +44,7 @@ enum HookStrongWeakState {
 struct NamePlateData {
     in_game: bool,
     color: ColorRgba,
+    show_menu_icon: bool,
     show_name: bool,
     name: String,
     show_friend_mark: bool,
@@ -69,6 +72,7 @@ struct NamePlateData {
     ping: i32,
     ping_position: i32,
     ping_style: i32,
+    ping_hide_ms: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -86,6 +90,7 @@ enum Direction {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum PartKind {
+    MenuIcon,
     CountryFlag,
     Ping(PingSide),
     NewLine,
@@ -179,7 +184,8 @@ impl Part {
     fn is_text(&self) -> bool {
         matches!(
             self.kind,
-            PartKind::ClientId { .. }
+            PartKind::MenuIcon
+                | PartKind::ClientId { .. }
                 | PartKind::FriendMark
                 | PartKind::Name
                 | PartKind::Clan
@@ -198,6 +204,15 @@ impl Part {
     /// `UpdateNeeded` of the text parts.
     fn update_needed(&mut self, d: &NamePlateData) -> bool {
         match self.kind {
+            PartKind::MenuIcon => {
+                self.visible = d.show_menu_icon;
+                if !self.visible {
+                    return false;
+                }
+                self.color = ColorRgba::new(1.0, 1.0, 1.0, d.color.a);
+                let wanted = d.font_size * 0.9;
+                (self.font_size - wanted).abs() > f32::EPSILON
+            }
             PartKind::ClientId { separate_line } => {
                 self.visible = d.show_client_id && (d.client_id_separate_line == separate_line);
                 if !self.visible {
@@ -247,6 +262,19 @@ impl Part {
     fn update_text(&mut self, text: &mut TextRender, gfx: &mut Graphics, d: &NamePlateData) {
         let mut cursor = TextCursor::default();
         match self.kind {
+            PartKind::MenuIcon => {
+                self.font_size = d.font_size * 0.9;
+                text.set_font_preset(FontPreset::IconFont);
+                cursor.font_size = self.font_size;
+                text.create_or_append_text_container(
+                    gfx,
+                    &mut self.container,
+                    &mut cursor,
+                    renet_ui::font_icon::GEAR,
+                    None,
+                );
+                text.set_font_preset(FontPreset::DefaultFont);
+            }
             PartKind::ClientId { separate_line } => {
                 self.font_size = d.font_size_client_id;
                 self.id = d.client_id;
@@ -424,7 +452,8 @@ impl Part {
 
                 match d.ping_style {
                     renet_extented::NAMEPLATE_PING_STYLE_NUMBERS => {
-                        let formatted = renet_extented::format_nameplate_ping_ms(d.ping);
+                        let formatted =
+                            renet_extented::format_nameplate_ping_ms(d.ping, d.ping_hide_ms);
                         if self.container.valid() && self.font_size == d.font_size && self.text == formatted {
                             return;
                         }
@@ -612,6 +641,8 @@ impl NamePlate {
             Direction(self::Direction::Up),
             Direction(self::Direction::Right),
             NewLine,
+            MenuIcon,
+            NewLine,
             CountryFlag,
             Ping(PingSide::Left),
             FriendMark,
@@ -711,6 +742,7 @@ impl NamePlate {
 /// `CNamePlates`.
 pub struct NamePlates {
     name_plates: Vec<NamePlate>,
+    floating_chat: crate::components::floating_chat::FloatingChatRenderer,
 }
 
 impl Default for NamePlates {
@@ -723,6 +755,7 @@ impl NamePlates {
     pub fn new() -> Self {
         NamePlates {
             name_plates: (0..MAX_CLIENTS).map(|_| NamePlate::default()).collect(),
+            floating_chat: Default::default(),
         }
     }
 
@@ -733,6 +766,8 @@ impl NamePlates {
         position: Vec2,
         info: &NetObjPlayerInfo,
         mut alpha: f32,
+        draw_nameplate: bool,
+        allow_typing: bool,
     ) {
         let Some(text) = ctx.media.text.clone() else {
             return;
@@ -785,9 +820,14 @@ impl NamePlates {
         }) != 0;
         let font_size = 18.0 + 20.0 * cfg.cl_nameplates_size as f32 / 100.0;
         let client_id_separate_line = cfg.cl_nameplates_ids_seperate_line != 0;
+        let in_menu = ctx.gs.extented.nameplate_menu_icon != 0
+            && ctx.gs.snap.characters.get(cid as usize).is_some_and(|ch| {
+                ch.active && ch.cur.player_flags & PLAYERFLAG_IN_MENU != 0
+            });
         let mut d = NamePlateData {
             in_game: true,
             color: ColorRgba::new(1.0, 1.0, 1.0, 1.0),
+            show_menu_icon: show_name && in_menu,
             show_name,
             name: client_data.name.clone(),
             show_friend_mark: show_name && cfg.cl_nameplates_friendmark != 0 && client_data.friend,
@@ -819,7 +859,10 @@ impl NamePlates {
             ping: info.latency,
             ping_position: ctx.gs.extented.nameplate_ping_position,
             ping_style: ctx.gs.extented.nameplate_ping_style,
+            ping_hide_ms: ctx.gs.extented.nameplate_ping_hide_ms != 0,
         };
+
+        let chat_alpha = alpha * if other_team { cfg.cl_show_others_alpha as f32 / 100.0 } else { 1.0 };
 
         let dummy = ctx.client.cl_dummy();
         if cfg.cl_nameplates_always == 0 {
@@ -919,9 +962,33 @@ impl NamePlates {
 
         let offset = cfg.cl_nameplates_offset as f32;
         let camera_center = ctx.comps.camera().center;
-        let plate = &mut self.name_plates[cid as usize];
-        plate.update(ctx.gs, &mut text, &mut gfx, camera_center, &d);
-        plate.render(&mut text, &mut gfx, position - Vec2::new(0.0, offset));
+        let plate_height = if draw_nameplate {
+            let plate = &mut self.name_plates[cid as usize];
+            plate.update(ctx.gs, &mut text, &mut gfx, camera_center, &d);
+            plate.render(&mut text, &mut gfx, position - Vec2::new(0.0, offset));
+            plate.size().y
+        } else {
+            0.0
+        };
+
+        if ctx.gs.extented.floating_chat != 0 {
+            let anchor_y = if plate_height > 0.0 {
+                position.y - offset - plate_height
+            } else {
+                position.y - offset.max(40.0)
+            };
+            self.floating_chat.render_for_client(
+                ctx,
+                &mut text,
+                &mut gfx,
+                cid as usize,
+                local,
+                allow_typing,
+                position.x,
+                anchor_y,
+                chat_alpha,
+            );
+        }
     }
 
     /// `ResetNamePlates`.
@@ -934,6 +1001,7 @@ impl NamePlates {
         for plate in &mut self.name_plates {
             plate.reset(&mut text, &mut gfx);
         }
+        self.floating_chat.reset(&mut text, &mut gfx);
     }
 
     /// Updates cached direction arrow textures on all active nameplates after
@@ -968,11 +1036,17 @@ impl Component for NamePlates {
         if renet_video::is_current() {
             show_direction = cfg.cl_video_show_direction;
         }
-        if cfg.cl_nameplates == 0
-            && cfg.cl_nameplates_own == 0
-            && show_direction == 0
-            && !scoreboard_active
-        {
+        let draw_nameplate = cfg.cl_nameplates != 0
+            || cfg.cl_nameplates_own != 0
+            || show_direction != 0
+            || scoreboard_active;
+        let floating_enabled = ctx.gs.extented.floating_chat != 0;
+        if !draw_nameplate && !floating_enabled {
+            if let Some(text_rc) = ctx.media.text.clone() {
+                let mut text = text_rc.borrow_mut();
+                let mut gfx = ctx.media.graphics.borrow_mut();
+                self.floating_chat.cleanup_stale(&ctx.gs.floating_chat, false, &mut text, &mut gfx);
+            }
             return;
         }
 
@@ -980,17 +1054,32 @@ impl Component for NamePlates {
             let Some(info) = ctx.gs.snap.player_infos[i] else {
                 continue;
             };
+            let active_char = ctx.gs.snap.characters[i].active;
 
             // Each player can also have a spectator char whose name plate is displayed independently
             if ctx.gs.clients[i].spec_char_present {
                 let render_pos = ctx.gs.clients[i].spec_char;
-                self.render_name_plate_game(ctx, render_pos, &info, 0.4);
+                self.render_name_plate_game(
+                    ctx,
+                    render_pos,
+                    &info,
+                    0.4,
+                    draw_nameplate,
+                    !active_char,
+                );
             }
             // Only render name plates for active characters
-            if ctx.gs.snap.characters[i].active {
+            if active_char {
                 let render_pos = ctx.gs.clients[i].render_pos;
-                self.render_name_plate_game(ctx, render_pos, &info, 1.0);
+                self.render_name_plate_game(ctx, render_pos, &info, 1.0, draw_nameplate, true);
             }
+        }
+
+        if let Some(text_rc) = ctx.media.text.clone() {
+            let mut text = text_rc.borrow_mut();
+            let mut gfx = ctx.media.graphics.borrow_mut();
+            self.floating_chat
+                .cleanup_stale(&ctx.gs.floating_chat, floating_enabled, &mut text, &mut gfx);
         }
     }
 
@@ -1105,6 +1194,7 @@ pub fn render_name_plate_preview(
     let mut d = NamePlateData {
         in_game: false,
         color,
+        show_menu_icon: false,
         show_name,
         name,
         show_friend_mark: show_name && cfg.cl_nameplates_friendmark != 0,
@@ -1136,6 +1226,7 @@ pub fn render_name_plate_preview(
         ping: (1 + dummy) * 25,
         ping_position: ctx.gs.extented.nameplate_ping_position,
         ping_style: ctx.gs.extented.nameplate_ping_style,
+        ping_hide_ms: ctx.gs.extented.nameplate_ping_hide_ms != 0,
     };
     if dummy == cfg.cl_dummy {
         d.hook_strong_weak_state = HookStrongWeakState::Neutral;

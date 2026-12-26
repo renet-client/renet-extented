@@ -37,12 +37,37 @@ Shows a vertical indicator from your tee up to its maximum jump apex so you can 
 
 ### Nameplates
 
-- **Ping indicator**: display player latency next to nameplates as a colored **Circle**, **Numbers** (`ms`), or mobile-style **Signal** bars, placed on either the **Left** or **Right** of the name.
+- **Ping indicator**: display player latency next to nameplates as a colored **Circle**, **Numbers** (`ms`, with an optional **Hide "ms" suffix** toggle to show digits only), or mobile-style **Signal** bars, placed on either the **Left** or **Right** of the name.
 - **Country flags**: show each player's country flag next to their nameplate when a non-default country is set.
+- **Show "in menu" status icon**: renders a small white settings gear icon above players who currently have a menu open.
+- **Hide my "in menu" status**: prevents sending your own in-menu status flag to other players while keeping your menu controls unaffected.
+
+### Menu
+
+- **Use main tee skin as cursor**: replaces the default menu arrow cursor with your main tee skin, centered where the cursor points.
+
+### Camera
+
+- **Camera drift**: smoothly drifts the camera toward velocity/movement direction with adjustable **Drift amount**, **Drift smoothness**, and **Reverse drift**.
+- **Dynamic FOV**: dynamically scales camera zoom according to speed with adjustable **Dynamic FOV amount** and **Dynamic FOV smoothness** without altering your base zoom level.
+- **Smooth freeview camera**: applies smooth easing to freeview spectator/demo camera movement with configurable **Freeview smoothness**.
+- **Smooth zoom**: smoothly eases camera zoom transitions toward each zoom step without shrinking the step size, with an adjustable **Zoom smoothness** slider.
+- **Instant zoom reverse**: snaps zoom velocity cleanly when reversing zoom direction.
+
+### Floating chat
+
+Displays sent chat messages in rounded rectangles directly above each player's nameplate (or tee, enabled by default):
+
+- **Colors & filters**: preserves normal, team, mention/highlight, and incoming whisper colors and respects your client chat filters.
+- **Stacking & lifetime**: configure the **Message duration** (defaulting to `4 s`), **Max messages per player** (defaulting to `2`, smoothly fading out the oldest when exceeded), and bubble **Animation** (**Slide & fade**, **Fade**, **Pop & slide**, or **Off**).
+- **Show above self** (enabled by default): displays your own sent messages and a dimmed live typing preview above your tee (`All:` / `Team:` while the input is empty, switching to your typed text with typing/erase animations and `!t` translation support, and morphing smoothly into the sent bubble when submitted).
+- **Replace typing emote with status**: hides the default chatting emoticon for all players and shows a **Typing...** status bubble with animated dots above chatting players (with an **Animation only** option to display just the three animated dots without text), smoothly expanding into their sent message when submitted or fading out if cancelled.
+- **Appearance**: customize **Max width**, **Font size**, **Padding**, **Corner rounding**, **Gap**, **Vertical offset**, **Background color**, **Background opacity** (default `40%`), **Text opacity**, and **Typing preview opacity**.
 
 ### HUD
 
 - **Weapon bar switch animation**: animates the HUD weapon bar with smooth spring scaling, bounce on switching active weapons, fade transitions, and horizontal sliding on pickup or drop (**Off**, **Reduced**, or **Full**).
+- **Notify when last alive**: displays a rounded HUD bubble when only one unfrozen player remains in your team (defaulting to centered below the race timer, or in the timer's place when the timer is hidden). Configure **If another player is unfrozen** (enabled by default), **Only in team**, custom **Text**, **Font size**, **Text color**, **Background color** and **Background opacity**, plus **Horizontal offset** and **Vertical offset**.
 
 ### Emote wheel
 
@@ -108,6 +133,39 @@ Draws directional markers (circles or mini tees) around your camera/player point
 - **Hide join info**: hides the automatic MOTD popup when joining a server (you can still view server info from the menu).
 - **Always show cursor in TAB**: automatically unlocks the cursor whenever you open the scoreboard.
 - **Select hammer on connect**: automatically switches to Hammer when connecting to a server.
+- **Hide my chatting status**: hides your outgoing chatting status flag from other players while keeping local chat input controls active.
+- **Unpause/unspec on position change**: automatically leaves pause or spectator mode when your tee's server coordinates change (for example, when pushed or moved by others).
+- **Close chat on position change**: automatically closes open chat input (preserving drafts if **Save chat draft** is enabled) when your tee's server coordinates shift.
+
+### Accidental press protection
+
+- **Block pause in midair**: blocks `/pause` and `/spec` commands whenever your tee is not on the ground (does not block unpausing or exiting spectator mode), with independent options to **Allow when hooked to wall**, **Allow when solid surface below** (hookable or unhookable solid blocks directly beneath your tee with no freeze/death obstacles in the way), and **Notify in notification center** (shown when **Notification center** is enabled).
+- **Block chat in midair**: blocks opening chat input while your tee is not on the ground, with its own **Allow when hooked to wall**, **Allow when solid surface below**, and **Notify in notification center** options.
+
+### Voting
+
+- **Keep failed vote reason**: restores the entered vote reason inside the server control menu if the server rejects calling the vote.
+- **Vote queue**: lets you queue a vote from the call-vote menu or console while another vote is already running, displays a **Queued vote** panel under the active vote HUD, and allows cancelling via the menu button or key bind.
+
+### Desktop notifications
+
+Displays operating-system desktop notifications when the game window is inactive:
+
+- Separate toggles for the standard triggers (all enabled by default): **Chat mention / highlight**, **Vote started (RCON)**, and **Server & mod alerts**.
+- Optional event triggers (off by default): **Tee hooked** (another player hooks your tee), **Position changed** (your server coordinates change in any state while the window is inactive), **Local finish** (your tee finishes a run), and **Friend joined** (works independently of the in-game notification center).
+
+### Notification center
+
+Displays animated toast notifications in the top-right corner while connected to a server:
+
+- **Event toggles** (available once enabled):
+  - **Finish messages** (enabled by default): displays race finishes and personal records in the notification center and disables the default **Show finish messages** option in **Appearance** until turned back off.
+  - **Death & kill messages** (enabled by default): displays kills, deaths, and team deaths in the notification center and disables the default **Show kill messages** option in **Appearance** until turned back off. When either finish or death/kill notifications are turned off, any remaining default top-right messages automatically shift left while overlapped by active notifications.
+  - **Friend joined server** and **Friend left server**: notifies you when a friend connects to or disconnects from the server, showing their nickname and tee skin.
+  - **Tee movement while paused**: notifies you when you press **Left**, **Right**, or **Jump** while locally paused or spectating (with a configurable hold threshold defaulting to `500 ms`, repeating every 2 seconds during continuous movement).
+  - **Tee moved while paused/spec**: records your tee's position when entering pause or spectate and notifies you whenever external forces (such as another player pushing or hooking your tee) move it to new coordinates, updating the saved position after each move so repeated pushes continue notifying.
+  - **Last alive in team**: notifies you once whenever only one unfrozen player remains in your team, with **If another player is unfrozen** (enabled by default) and **Only in team** filters.
+- **Appearance & effects**: toggle icons and tee previews on or off, pick an animation style (**Slide & fade**, **Fade**, **Pop & slide**, or **Off**), toggle the colored category **Accent bar** (**Left** / **Right**) and lifetime **Progress bar** (**Top** / **Bottom**), and customize notification **Duration**, **Max visible**, **Width**, **Font size**, **Corner rounding**, **Vertical offset**, **Gap**, **Background color** / opacity, and **Text color** / opacity.
 
 ### Info panel
 
@@ -135,6 +193,7 @@ Configurable chat improvements with individual switches for every option:
 - **Command suggestions on `/`**: typing `/` or `/prefix` opens a navigable list of server commands above the input line that you can browse with **Up**/**Down** arrows, scroll/hover/click with the mouse, or insert via **Tab** / **Enter**, plus shows parameter and description hints while typing arguments.
 - **Fix wrong layout in `/commands`**: automatically converts a `/command` typed in the wrong keyboard layout (such as `/еуфь 86` -> `/team 86`) when it matches a server command, leaving command arguments and ordinary chat messages untouched, and shows matching suggestions while typing.
 - **Show active keyboard layout**: displays a live layout code badge (such as `EN`, `RU`, `DE`) to the left of the chat prefix (`All:` / `Team:`) and shifts the input line slightly right, updating automatically when you switch OS layouts.
+- **Save chat draft**: preserves unfinished message text when closing chat and restores it the next time you open chat until the message is sent; includes an optional **Share between all and team chat** toggle to carry one shared draft between all chat and team chat instead of keeping them separate.
 - **Chat scroll** & **Scrollbar position**: lets you hover over open chat and scroll through the full current server session history with the mouse wheel or by dragging/clicking the scrollbar, and lets you place the scrollbar on the **Left** or **Right**. Session history is stored temporarily only for your active server connection and deleted when you disconnect or exit the game.
 - **Smooth chat animations**: separate toggles to animate opening/closing/expanding the chat, incoming and shifted chat feed messages, per-character typing and erasing transitions in the input line, and smooth cursor movement.
 
@@ -213,3 +272,6 @@ In **Settings → Controls**, the **ReNet Extented** section lets you bind keys 
 - **Clear cursor drawings**
 - **Chat player picker**
 - **Chat multi-select**
+- **Open translate chat**
+- **Undo chat translation**
+- **Cancel queued vote**

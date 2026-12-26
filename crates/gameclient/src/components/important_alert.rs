@@ -116,7 +116,12 @@ impl ImportantAlert {
             // IMPORTANT_ALERT_COLOR
             crate::util::log_info_color([255, 0, 0], log_group, line);
         }
-        // `Client()->Notify` (desktop notification) when not in a demo
+        if ctx.client.state() != ClientState::DemoPlayback
+            && ctx.gs.extented.desktop_notify != 0
+            && ctx.gs.extented.desktop_notify_alert != 0
+        {
+            ctx.client.notify(title, message);
+        }
     }
 
     /// `RenderImportantAlert`.

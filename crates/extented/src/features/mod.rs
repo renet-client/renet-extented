@@ -1,15 +1,19 @@
 //! Custom visual and gameplay feature modules for ReNet Extented.
 
+pub mod accidental_press;
 pub mod anti_latency;
 pub mod antiping_smoothing;
 pub mod auto_margin;
+pub mod camera;
 pub mod chat_session;
 pub mod chat_translate;
 pub mod cursor_draw;
+pub mod desktop_notify;
 pub mod detailed_votes;
 pub mod emote_wheel;
 pub mod enhanced_chat;
 pub mod fast_input;
+pub mod floating_chat;
 pub mod fonts;
 pub mod frozen_tees;
 pub mod gores;
@@ -21,11 +25,14 @@ pub mod info_panel;
 pub mod input_enhancements;
 pub mod input_prediction;
 pub mod jump_height;
+pub mod last_notify;
 pub mod nameplates;
+pub mod notifications;
 pub mod outlines;
 pub mod player_indicator;
 pub mod rgb;
 pub mod tee_tail;
+pub mod voting_ext;
 pub mod world_prediction;
 
 pub use anti_latency::{
@@ -34,6 +41,12 @@ pub use anti_latency::{
 };
 pub use antiping_smoothing::{ImprovedAntiPingClientState, update_improved_antiping_client};
 pub use auto_margin::AutoMarginTracker;
+pub use camera::{
+    CameraDriftState, DynamicFovZoom, FreeviewCameraSmoothing, FreeviewSnapshot,
+    smooth_log_zoom_step, transition_progress, zoom_derivative_on_retarget,
+    zoom_target_base_on_retarget,
+};
+pub use desktop_notify::{HookedByPlayerTracker, PositionChangeTracker};
 pub use chat_session::{
     CHAT_SCROLLBAR_LEFT, CHAT_SCROLLBAR_LEFT_SHIFT, CHAT_SCROLLBAR_RIGHT,
     CHAT_SCROLLBAR_WIDTH, ChatScrollState, ChatSessionRecord, ChatSessionStore,
@@ -50,7 +63,8 @@ pub use chat_translate::{
 pub use cursor_draw::{CursorDrawMode, CursorDrawState};
 pub use detailed_votes::{
     DetailedVoteBreakdown, VOTE_BAR_BASE_HEIGHT, VOTE_BAR_ENHANCED_HEIGHT,
-    render_enhanced_vote_bar, render_vote_counts_panel, vote_panel_height,
+    render_enhanced_vote_bar, render_vote_counts_panel, vote_counts_panel_rect,
+    vote_panel_height,
 };
 pub use emote_wheel::{
     EMOTE_WHEEL_ANIM_ONE_BY_ONE, EMOTE_WHEEL_ANIM_STANDARD, EMOTE_WHEEL_NUM_EMOTICONS,
@@ -58,7 +72,8 @@ pub use emote_wheel::{
 };
 pub use enhanced_chat::{
     ChatAccentInput, ChatAccentStripeGroup, ChatAccentStripeItem, ChatAnimState, ChatBubbleRect,
-    ChatCommandSuggestState, ChatInputAnimState, ChatMultiSelectState, ChatSlashQuery,
+    ChatCommandSuggestState, ChatDraftStore, ChatInputAnimState, ChatMultiSelectState,
+    ChatSlashQuery,
     ChatTextSelectionState, DyingGlyph, ENHANCED_CHAT_CLIENT_MSG, ENHANCED_CHAT_MAX_LINES,
     ENHANCED_CHAT_SERVER_MSG, build_multi_select_payload, chat_accent_bar_width,
     chat_message_accent_color, filter_command_indices, find_hovered_bubble,
@@ -69,6 +84,12 @@ pub use enhanced_chat::{
 pub use fast_input::{
     FastInputState, compute_fast_input_pos, dummy_fast_input, fast_input_subtick,
     fast_input_ticks_ceil,
+};
+pub use floating_chat::{
+    DEFAULT_FLOATING_CHAT_BG_COLOR, FLOATING_CHAT_ANIM_FADE, FLOATING_CHAT_ANIM_OFF,
+    FLOATING_CHAT_ANIM_POP_SLIDE, FLOATING_CHAT_ANIM_SLIDE_FADE,
+    FLOATING_CHAT_DEFAULT_DURATION_S, FloatingChatMessage, FloatingChatTracker,
+    FloatingClientStatus, FloatingStatusKind, clamp_floating_box_rounding, format_typing_preview,
 };
 pub use input_enhancements::{
     DebounceAction, InputDebounceState, MICRO_TAP_AIR_ONLY, MICRO_TAP_ALWAYS,
@@ -124,10 +145,24 @@ pub use info_panel::{
 pub use jump_height::{
     DEFAULT_JUMP_HEIGHT_COLOR, DEFAULT_JUMP_HEIGHT_RGBA, compute_jump_apex_y, jump_line_width,
 };
+pub use last_notify::{
+    DEFAULT_LAST_NOTIFY_BG_COLOR, DEFAULT_LAST_NOTIFY_TEXT, DEFAULT_LAST_NOTIFY_TEXT_COLOR,
+    LastNotifyAnimator, default_last_notify_bg_rgba, find_last_unfrozen_in_team,
+    render_last_notify_bubble, should_show_last_notify,
+};
 pub use nameplates::{
     NAMEPLATE_PING_POS_LEFT, NAMEPLATE_PING_POS_RIGHT, NAMEPLATE_PING_SIGNAL_BARS,
     NAMEPLATE_PING_STYLE_CIRCLE, NAMEPLATE_PING_STYLE_NUMBERS, NAMEPLATE_PING_STYLE_SIGNAL,
     format_nameplate_ping_ms, nameplate_ping_signal_bars,
+};
+pub use notifications::{
+    DEFAULT_NOTIFY_BG_COLOR, DEFAULT_NOTIFY_TEXT_COLOR, FriendPresenceEvent, FriendPresenceTracker,
+    LastAliveTracker, NOTIFY_ANIM_FADE, NOTIFY_ANIM_OFF, NOTIFY_ANIM_POP_SLIDE,
+    NOTIFY_ANIM_SLIDE_FADE, NotificationCategory, NotificationCenter, NotificationIcon,
+    NotificationItem, NotificationOccupiedRect, NotificationRenderHost, NotificationRequest,
+    NotificationTee, NotificationVisual, PauseMoveTracker, PauseMovedTracker,
+    TrackedClientSnapshot,
+    notifications_override_finish, notifications_override_kill, render_notifications,
 };
 pub use outlines::{
     OutlineMapGrid, OutlineTileKind, render_tile_outlines, unpack_hsla_alpha_color,
@@ -144,3 +179,8 @@ pub use tee_tail::{
     TEE_TAIL_STYLE_HELIX, TEE_TAIL_STYLE_NEON_GLOW, TEE_TAIL_STYLE_PLASMA_ORBS,
     TEE_TAIL_STYLE_SIMPLE, TEE_TAIL_STYLE_SPARKLE_PIXELS, TeeTailInput, TeeTailTracker, TrailNode,
 };
+pub use accidental_press::{
+    AirPauseCommandKind, has_solid_surface_below, is_pause_or_spec_chat_command,
+    parse_pause_or_spec_chat_command, should_block_midair_action,
+};
+pub use voting_ext::{QueuedVote, VoteCallKind, VoteExtTracker};

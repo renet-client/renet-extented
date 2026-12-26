@@ -147,7 +147,7 @@ fn render_popup_row(
 }
 
 #[derive(Default)]
-pub(super) struct GlyphPosCache {
+pub(crate) struct GlyphPosCache {
     text: String,
     origin_x: f32,
     origin_y: f32,
@@ -157,7 +157,7 @@ pub(super) struct GlyphPosCache {
 }
 
 impl GlyphPosCache {
-    fn positions_for(
+    pub(crate) fn positions_for(
         &mut self,
         gfx: &mut Graphics,
         text: &mut TextRender,
@@ -633,6 +633,7 @@ pub(super) struct ChatEnhancedState {
     pub translate_jobs: Vec<TranslateJob>,
     pub input_translate_job: Option<PendingInputTranslateJob>,
     pub translate_undo_input: Option<String>,
+    pub drafts: renet_extented::ChatDraftStore,
 }
 
 pub(super) struct PendingInputTranslateJob {
@@ -693,6 +694,7 @@ impl Default for ChatEnhancedState {
             translate_jobs: Vec::new(),
             input_translate_job: None,
             translate_undo_input: None,
+            drafts: renet_extented::ChatDraftStore::default(),
         }
     }
 }
@@ -720,6 +722,7 @@ impl ChatEnhancedState {
             job.req.abort();
         }
         self.translate_undo_input = None;
+        self.drafts.reset();
     }
 
     pub fn clear_older_lines(&mut self, gfx: &mut Graphics, mut text: Option<&mut TextRender>) {
@@ -1422,18 +1425,28 @@ pub(super) fn render_animated_input_text(
     );
 
     if animate_typing {
-        draw_animated_input_chars(
+        let white = ColorRgba::new(1.0, 1.0, 1.0, 1.0);
+        render_colored_animated_chars(
             &st.input_anim,
             gfx,
             text,
             display_text,
             positions,
             origin,
+            (0.0, 0.0),
             font_size,
             line_width,
+            white,
+            0.3,
             open_factor,
         );
-        draw_erase_particles(st.input_anim.dying_glyphs(), gfx, open_factor);
+        render_colored_erase_particles(
+            st.input_anim.dying_glyphs(),
+            gfx,
+            (0.0, 0.0),
+            white,
+            open_factor,
+        );
     } else {
         text.set_text_color(ColorRgba::new(1.0, 1.0, 1.0, open_factor));
         text.set_text_outline_color(ColorRgba::new(0.0, 0.0, 0.0, 0.3 * open_factor));
@@ -1479,16 +1492,19 @@ pub(super) fn render_animated_input_text(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn draw_animated_input_chars(
+pub(crate) fn render_colored_animated_chars(
     anim: &ChatInputAnimState,
     gfx: &mut Graphics,
     text: &mut TextRender,
     display_text: &str,
     positions: &[(f32, f32)],
     origin: (f32, f32),
+    draw_offset: (f32, f32),
     font_size: f32,
     line_width: f32,
-    open_factor: f32,
+    base_color: ColorRgba,
+    outline_factor: f32,
+    alpha_scale: f32,
 ) {
     let mut color_splits = Vec::new();
     let mut run_start: Option<usize> = None;
@@ -1516,10 +1532,19 @@ fn draw_animated_input_chars(
         ));
     }
 
-    text.set_text_color(ColorRgba::new(1.0, 1.0, 1.0, open_factor));
-    text.set_text_outline_color(ColorRgba::new(0.0, 0.0, 0.0, 0.3 * open_factor));
+    let settled_a = (base_color.a * alpha_scale).clamp(0.0, 1.0);
+    text.set_text_color(ColorRgba::new(
+        base_color.r,
+        base_color.g,
+        base_color.b,
+        settled_a,
+    ));
+    text.set_text_outline_color(ColorRgba::new(0.0, 0.0, 0.0, outline_factor * settled_a));
     let mut cur = TextCursor::default();
-    cur.set_position(GVec2::new(origin.0, origin.1));
+    cur.set_position(GVec2::new(
+        origin.0 + draw_offset.0,
+        origin.1 + draw_offset.1,
+    ));
     cur.font_size = font_size;
     cur.line_width = line_width;
     cur.color_splits = color_splits;
@@ -1531,7 +1556,7 @@ fn draw_animated_input_chars(
         if alpha >= 0.999 {
             continue;
         }
-        let a = (alpha * open_factor).clamp(0.0, 1.0);
+        let a = (alpha * base_color.a * alpha_scale).clamp(0.0, 1.0);
         if a <= 0.01 {
             continue;
         }
@@ -1539,9 +1564,16 @@ fn draw_animated_input_chars(
             continue;
         };
         let s = ch.encode_utf8(&mut ch_buf);
-        text.set_text_color(ColorRgba::new(1.0, 1.0, 1.0, a));
-        text.set_text_outline_color(ColorRgba::new(0.0, 0.0, 0.0, 0.3 * a));
-        text.text(gfx, gx, gy + y_off, font_size * scale, s, -1.0);
+        text.set_text_color(ColorRgba::new(base_color.r, base_color.g, base_color.b, a));
+        text.set_text_outline_color(ColorRgba::new(0.0, 0.0, 0.0, outline_factor * a));
+        text.text(
+            gfx,
+            gx + draw_offset.0,
+            gy + draw_offset.1 + y_off,
+            font_size * scale,
+            s,
+            -1.0,
+        );
     }
 }
 
@@ -1555,7 +1587,13 @@ fn particle_hash(seed: u32) -> f32 {
     (x & 0xFFFF) as f32 / 65535.0
 }
 
-fn draw_erase_particles(dying: &[DyingGlyph], gfx: &mut Graphics, open_factor: f32) {
+pub(crate) fn render_colored_erase_particles(
+    dying: &[DyingGlyph],
+    gfx: &mut Graphics,
+    draw_offset: (f32, f32),
+    base_color: ColorRgba,
+    alpha_scale: f32,
+) {
     if dying.is_empty() {
         return;
     }
@@ -1563,7 +1601,7 @@ fn draw_erase_particles(dying: &[DyingGlyph], gfx: &mut Graphics, open_factor: f
     for g in dying {
         let p = g.progress.clamp(0.0, 1.0);
         let inv = 1.0 - p;
-        let base_alpha = (inv * inv * open_factor).clamp(0.0, 1.0);
+        let base_alpha = (inv * inv * base_color.a * alpha_scale).clamp(0.0, 1.0);
         if base_alpha <= 0.01 {
             continue;
         }
@@ -1579,8 +1617,12 @@ fn draw_erase_particles(dying: &[DyingGlyph], gfx: &mut Graphics, open_factor: f
             let h3 = particle_hash(s ^ 0x6A09_E667);
             let h4 = particle_hash(s ^ 0xBB67_AE85);
 
-            let px = g.x + g.font_size * (0.08 + 0.14 * h0) + ease * g.font_size * (0.55 + 1.55 * h2);
-            let py = g.y
+            let px = draw_offset.0
+                + g.x
+                + g.font_size * (0.08 + 0.14 * h0)
+                + ease * g.font_size * (0.55 + 1.55 * h2);
+            let py = draw_offset.1
+                + g.y
                 + g.font_size * (0.18 + 0.64 * h1)
                 + ease * g.font_size * ((h3 - 0.5) * 0.95 - 0.10);
             let sz = (g.font_size * (0.075 + 0.055 * h4) * (0.35 + 0.65 * inv)).max(0.25);
@@ -1589,7 +1631,12 @@ fn draw_erase_particles(dying: &[DyingGlyph], gfx: &mut Graphics, open_factor: f
                 py - sz * 0.5,
                 sz,
                 sz,
-                ColorRgba::new(1.0, 1.0, 1.0, (0.65 + 0.35 * h0) * base_alpha),
+                ColorRgba::new(
+                    base_color.r,
+                    base_color.g,
+                    base_color.b,
+                    (0.65 + 0.35 * h0) * base_alpha,
+                ),
                 Corners::ALL,
                 sz * 0.5,
             );

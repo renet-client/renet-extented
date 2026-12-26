@@ -1,18 +1,26 @@
 //! Settings UI for the `Extented` section (`Visuals`, `QoL`, `Network & Input`).
 
+mod camera;
+mod desktop_notify;
+mod floating_chat;
 mod gores;
 mod info_panel;
 mod jump_height;
 mod network_input;
 mod network_input_latency;
+mod notifications;
 mod qol;
 mod visuals;
 mod visuals_extra;
 mod widgets;
 
+use camera::CameraUiState;
+use desktop_notify::QolExtraUiState;
+use floating_chat::FloatingChatUiState;
 use info_panel::InfoPanelUiState;
 use network_input::NetworkInputUiState;
-use qol::{ChatTranslationUiState, EnhancedChatUiState};
+use notifications::NotificationCenterUiState;
+use qol::{AccidentalPressUiState, ChatTranslationUiState, EnhancedChatUiState};
 use visuals_extra::VisualsExtraUiState;
 
 use renet_graphics::{ColorRgba, Corners};
@@ -117,19 +125,41 @@ pub struct ExtentedUiState {
     pub(super) ping_circle_id: UiId,
     pub(super) ping_position_toggle: ExtToggleSelectorState,
     pub(super) ping_style_drop_down: ExtDropDownState,
+    pub(super) ping_hide_ms_id: UiId,
     pub(super) country_flag_id: UiId,
+    pub(super) nameplate_menu_icon_id: UiId,
+    pub(super) hide_menu_status_id: UiId,
+    pub(super) menu_tee_cursor_id: UiId,
+    pub(super) camera: CameraUiState,
     pub(super) emote_wheel_anim: ExtSliderState,
     pub(super) emote_wheel_anim_mode_toggle: ExtToggleSelectorState,
     pub(super) emote_wheel_hover_scale_id: UiId,
     pub(super) emote_wheel_hover_anim: ExtSliderState,
     pub(super) hud_weapon_anim_drop_down: ExtDropDownState,
+    pub(super) hud_last_notify_id: UiId,
+    pub(super) hud_last_notify_others_id: UiId,
+    pub(super) hud_last_notify_team_only_id: UiId,
+    pub(super) hud_last_notify_text: ExtEditBoxState,
+    pub(super) hud_last_notify_size: ExtSliderState,
+    pub(super) hud_last_notify_text_color: ExtColorPickerState,
+    pub(super) hud_last_notify_bg_color: ExtColorPickerState,
+    pub(super) hud_last_notify_bg_alpha: ExtSliderState,
+    pub(super) hud_last_notify_offset_x: ExtSliderState,
+    pub(super) hud_last_notify_offset_y: ExtSliderState,
     visuals_extra: VisualsExtraUiState,
+    floating_chat: FloatingChatUiState,
     pub(super) hide_join_motd_id: UiId,
     pub(super) scoreboard_always_cursor_id: UiId,
     pub(super) auto_select_hammer_id: UiId,
+    pub(super) hide_chat_status_id: UiId,
+    pub(super) unpause_on_move_id: UiId,
+    pub(super) close_chat_on_move_id: UiId,
+    accidental_press: AccidentalPressUiState,
     enhanced_chat: EnhancedChatUiState,
     chat_translation: ChatTranslationUiState,
     info_panel: InfoPanelUiState,
+    notifications: NotificationCenterUiState,
+    qol_extra: QolExtraUiState,
     pub(super) gores_mode_id: UiId,
     pub(super) gores_help_button: ButtonContainer,
     pub(super) gores_return_delay_ms: ExtSliderState,
@@ -161,19 +191,45 @@ impl Default for ExtentedUiState {
             ping_circle_id: UiId::new_unique(),
             ping_position_toggle: ExtToggleSelectorState::default(),
             ping_style_drop_down: ExtDropDownState::default(),
+            ping_hide_ms_id: UiId::new_unique(),
             country_flag_id: UiId::new_unique(),
+            nameplate_menu_icon_id: UiId::new_unique(),
+            hide_menu_status_id: UiId::new_unique(),
+            menu_tee_cursor_id: UiId::new_unique(),
+            camera: CameraUiState::default(),
             emote_wheel_anim: ExtSliderState::default(),
             emote_wheel_anim_mode_toggle: ExtToggleSelectorState::default(),
             emote_wheel_hover_scale_id: UiId::new_unique(),
             emote_wheel_hover_anim: ExtSliderState::default(),
             hud_weapon_anim_drop_down: ExtDropDownState::default(),
+            hud_last_notify_id: UiId::new_unique(),
+            hud_last_notify_others_id: UiId::new_unique(),
+            hud_last_notify_team_only_id: UiId::new_unique(),
+            hud_last_notify_text: {
+                let s = ExtEditBoxState::default();
+                s.input.set_empty_text(Some(crate::features::DEFAULT_LAST_NOTIFY_TEXT));
+                s
+            },
+            hud_last_notify_size: ExtSliderState::default(),
+            hud_last_notify_text_color: ExtColorPickerState::default(),
+            hud_last_notify_bg_color: ExtColorPickerState::default(),
+            hud_last_notify_bg_alpha: ExtSliderState::default(),
+            hud_last_notify_offset_x: ExtSliderState::default(),
+            hud_last_notify_offset_y: ExtSliderState::default(),
             visuals_extra: VisualsExtraUiState::default(),
+            floating_chat: FloatingChatUiState::default(),
             hide_join_motd_id: UiId::new_unique(),
             scoreboard_always_cursor_id: UiId::new_unique(),
             auto_select_hammer_id: UiId::new_unique(),
+            hide_chat_status_id: UiId::new_unique(),
+            unpause_on_move_id: UiId::new_unique(),
+            close_chat_on_move_id: UiId::new_unique(),
+            accidental_press: AccidentalPressUiState::default(),
             enhanced_chat: EnhancedChatUiState::default(),
             chat_translation: ChatTranslationUiState::default(),
             info_panel: InfoPanelUiState::default(),
+            notifications: NotificationCenterUiState::default(),
+            qol_extra: QolExtraUiState::default(),
             gores_mode_id: UiId::new_unique(),
             gores_help_button: ButtonContainer::new(),
             gores_return_delay_ms: ExtSliderState::default(),

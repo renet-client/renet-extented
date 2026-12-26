@@ -1376,7 +1376,9 @@ impl Players {
         let cd = &ctx.gs.clients[client_id as usize];
         let mut gfx = ctx.media.graphics.borrow_mut();
         let quad_offset_to_emoticon = NUM_WEAPONS * 2 + 2 + 2;
-        if player.player_flags & PLAYERFLAG_CHATTING != 0 && !cd.afk {
+        let hide_chat_emote = ctx.gs.extented.floating_chat != 0
+            && ctx.gs.extented.floating_chat_replace_emote != 0;
+        if player.player_flags & PLAYERFLAG_CHATTING != 0 && !cd.afk && !hide_chat_emote {
             let cur_emoticon = SPRITE_DOTDOT - SPRITE_OOP;
             gfx.texture_set(ctx.gs.emoticons_skin.sprite_emoticons[cur_emoticon as usize]);
             let quad_offset = quad_offset_to_emoticon + cur_emoticon;
@@ -1828,7 +1830,6 @@ fn render_tee_tail_for_client(
         1.0
     };
     let c = &ctx.gs.clients[idx];
-    let ch = &ctx.gs.snap.characters[idx];
     let tee_color = if render_info.custom_colored_skin {
         render_info.color_body
     } else if ctx.client.is_sixup() {
@@ -1846,14 +1847,12 @@ fn render_tee_tail_for_client(
     let input = renet_extented::TeeTailInput {
         client_id: idx,
         active: !c.paused,
-        predicted: c.is_predicted,
+        use_pred_history: c.is_predicted && c.is_predicted_local,
         game_tick: ctx.client.game_tick(dummy),
         pred_tick: ctx.client.pred_game_tick(dummy),
         intra_tick: ctx.client.intra_game_tick(dummy),
         pred_intra_tick: ctx.client.pred_intra_game_tick(dummy),
         render_pos: c.render_pos,
-        cur_server_pos: char_pos(&ch.cur),
-        prev_server_pos: char_pos(&ch.prev),
         pred_ticks: &c.pred_tick,
         pred_positions: &c.pred_pos,
         tee_color,

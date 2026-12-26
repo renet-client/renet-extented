@@ -3269,6 +3269,10 @@ impl Graphics {
         self.backend.notify_window();
     }
 
+    pub fn notify_desktop(&mut self, title: &str, message: &str) {
+        self.backend.notify_desktop(title, message);
+    }
+
     /// `ReadPixel`: the color is filled in during the next [`Self::swap`].
     pub fn read_pixel(&mut self, position: IVec2, color: Arc<Mutex<ColorRgba>>) {
         assert!(

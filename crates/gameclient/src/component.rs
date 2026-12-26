@@ -301,6 +301,8 @@ pub trait ChatApi: Component {
     fn is_active(&self) -> bool {
         false
     }
+    /// Closes open chat input on external coordinate shift.
+    fn close_from_move(&mut self, _ctx: &mut Ctx<'_>) {}
 }
 
 /// What other code calls on `CMenus`.

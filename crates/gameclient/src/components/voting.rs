@@ -169,6 +169,25 @@ impl Voting {
         ((self.closetime - time_get()) / time_freq()) as i32
     }
 
+    /// Sends a queued vote and begins tracking it for rejection recovery.
+    pub fn dispatch_queued(ctx: &mut Ctx<'_>, vote: &renet_extented::QueuedVote) {
+        let ty = match vote.kind {
+            renet_extented::VoteCallKind::Option => "option",
+            renet_extented::VoteCallKind::Kick => "kick",
+            renet_extented::VoteCallKind::Spectate => "spectate",
+        };
+        Self::callvote(ctx, ty, &vote.value, &vote.reason);
+        ctx.gs.vote_ext.record_call_attempt(&vote.reason);
+    }
+
+    /// Returns description for an option index if present.
+    pub fn option_description(&self, option_id: i32) -> Option<&str> {
+        usize::try_from(option_id)
+            .ok()
+            .and_then(|i| self.options.get(i))
+            .map(|s| s.as_str())
+    }
+
     /// `IsVoting()`.
     pub fn is_voting(&self) -> bool {
         self.closetime != 0
@@ -210,111 +229,196 @@ impl Voting {
         use renet_text::{DEFAULT_TEXT_COLOR, TEXTALIGN_ML, TEXTALIGN_MR};
         use renet_ui::{LabelProperties, ProgressSpinnerProperties, UiRect};
 
-        if (ctx.config().cl_show_votes_after_voting == 0
+        let show_active = !(ctx.config().cl_show_votes_after_voting == 0
             && !crate::components::scoreboard::is_active(ctx)
             && self.taken_choice() != 0)
-            || !self.is_voting()
-        {
+            && self.is_voting();
+        if !show_active && ctx.gs.vote_ext.queued.is_none() {
             return;
         }
-        let seconds = self.seconds_left();
-        if seconds < 0 {
-            Component::on_reset(self, ctx);
-            return;
-        }
-
         let show_counts = ctx.gs.extented.detailed_votes_counts != 0;
         let enhanced_bar = ctx.gs.extented.detailed_votes_bar != 0;
         let view_h = renet_extented::vote_panel_height(enhanced_bar);
-        let view = UiRect::new(0.0, 60.0, 120.0, view_h);
-        let vote_panel = view;
-        view.draw(ui.gfx, ColorRgba::new(0.0, 0.0, 0.0, 0.4), Corners::R, 3.0);
-        let view = view.margin(3.0);
+        let vote_panel = UiRect::new(0.0, 60.0, 120.0, view_h);
 
-        let mut props = LabelProperties {
-            ellipsis_at_end: true,
-            ..Default::default()
-        };
+        if show_active {
+            let seconds = self.seconds_left();
+            if seconds < 0 {
+                Component::on_reset(self, ctx);
+                return;
+            }
 
-        let buf = crate::localization::localize("%ds left").replacen("%d", &seconds.to_string(), 1);
+            let view = vote_panel;
+            view.draw(ui.gfx, ColorRgba::new(0.0, 0.0, 0.0, 0.4), Corners::R, 3.0);
+            let view = view.margin(3.0);
 
-        let (row, view) = view.h_split_top(6.0);
-        let w = ui.text.text_width(ui.gfx, 6.0, &buf, None, -1.0, 0);
-        let (left_column, right_column) = row.v_split_right(w);
-        let (left_column, _) = left_column.v_split_right(2.0);
-        let (left_column, progress_spinner) = left_column.v_split_right(6.0);
-        let (left_column, _) = left_column.v_split_right(2.0);
+            let mut props = LabelProperties {
+                ellipsis_at_end: true,
+                ..Default::default()
+            };
 
-        let progress_props = ProgressSpinnerProperties {
-            progress: ((time_get() - self.opentime) as f32
-                / (self.closetime - self.opentime) as f32)
-                .clamp(0.0, 1.0),
-            ..Default::default()
-        };
-        ui.render_progress_spinner(
-            progress_spinner.center(),
-            progress_spinner.h / 2.0,
-            &progress_props,
-        );
+            let buf = crate::localization::localize("%ds left").replacen("%d", &seconds.to_string(), 1);
 
-        ui.label(&right_column, &buf, 6.0, TEXTALIGN_MR);
+            let (row, view) = view.h_split_top(6.0);
+            let w = ui.text.text_width(ui.gfx, 6.0, &buf, None, -1.0, 0);
+            let (left_column, right_column) = row.v_split_right(w);
+            let (left_column, _) = left_column.v_split_right(2.0);
+            let (left_column, progress_spinner) = left_column.v_split_right(6.0);
+            let (left_column, _) = left_column.v_split_right(2.0);
 
-        props.max_width = left_column.w;
-        ui.do_label(&left_column, &self.description, 6.0, TEXTALIGN_ML, &props);
+            let progress_props = ProgressSpinnerProperties {
+                progress: ((time_get() - self.opentime) as f32
+                    / (self.closetime - self.opentime) as f32)
+                    .clamp(0.0, 1.0),
+                ..Default::default()
+            };
+            ui.render_progress_spinner(
+                progress_spinner.center(),
+                progress_spinner.h / 2.0,
+                &progress_props,
+            );
 
-        let (_, view) = view.h_split_top(3.0);
-        let (row, view) = view.h_split_top(6.0);
-        let buf = format!(
-            "{} {}",
-            crate::localization::localize("Reason:"),
-            self.reason
-        );
-        props.max_width = row.w;
-        ui.do_label(&row, &buf, 6.0, TEXTALIGN_ML, &props);
+            ui.label(&right_column, &buf, 6.0, TEXTALIGN_MR);
 
-        let (_, view) = view.h_split_top(3.0);
-        let bar_h = if enhanced_bar {
-            renet_extented::VOTE_BAR_ENHANCED_HEIGHT
-        } else {
-            renet_extented::VOTE_BAR_BASE_HEIGHT
-        };
-        let (row, view) = view.h_split_top(bar_h);
-        let breakdown = renet_extented::DetailedVoteBreakdown::from_counts(
-            self.yes, self.no, self.pass, self.total,
-        );
-        if enhanced_bar {
-            renet_extented::render_enhanced_vote_bar(ui, row, &breakdown);
-        } else {
-            self.render_bars(ui, row);
+            props.max_width = left_column.w;
+            ui.do_label(&left_column, &self.description, 6.0, TEXTALIGN_ML, &props);
+
+            let (_, view) = view.h_split_top(3.0);
+            let (row, view) = view.h_split_top(6.0);
+            let buf = format!(
+                "{} {}",
+                crate::localization::localize("Reason:"),
+                self.reason
+            );
+            props.max_width = row.w;
+            ui.do_label(&row, &buf, 6.0, TEXTALIGN_ML, &props);
+
+            let (_, view) = view.h_split_top(3.0);
+            let bar_h = if enhanced_bar {
+                renet_extented::VOTE_BAR_ENHANCED_HEIGHT
+            } else {
+                renet_extented::VOTE_BAR_BASE_HEIGHT
+            };
+            let (row, view) = view.h_split_top(bar_h);
+            let breakdown = renet_extented::DetailedVoteBreakdown::from_counts(
+                self.yes, self.no, self.pass, self.total,
+            );
+            if enhanced_bar {
+                renet_extented::render_enhanced_vote_bar(ui, row, &breakdown);
+            } else {
+                self.render_bars(ui, row);
+            }
+
+            let (_, view) = view.h_split_top(3.0);
+            let (row, _) = view.h_split_top(6.0);
+            let (left_column, right_column) = row.v_split_mid(4.0);
+
+            let key = ctx.comps.binds().shared.borrow().get_key("vote yes", 64);
+            let buf = format!("{} - {}", key, crate::localization::localize("Vote yes"));
+            ui.text.set_text_color(if self.taken_choice() == 1 {
+                ColorRgba::new(0.2, 0.9, 0.2, 0.85)
+            } else {
+                DEFAULT_TEXT_COLOR
+            });
+            ui.label(&left_column, &buf, 6.0, TEXTALIGN_ML);
+
+            let key = ctx.comps.binds().shared.borrow().get_key("vote no", 64);
+            let buf = format!("{} - {}", crate::localization::localize("Vote no"), key);
+            ui.text.set_text_color(if self.taken_choice() == -1 {
+                ColorRgba::new(0.95, 0.25, 0.25, 0.85)
+            } else {
+                DEFAULT_TEXT_COLOR
+            });
+            ui.label(&right_column, &buf, 6.0, TEXTALIGN_MR);
+
+            ui.text.set_text_color(DEFAULT_TEXT_COLOR);
+
+            if show_counts {
+                renet_extented::render_vote_counts_panel(ui, vote_panel, &breakdown);
+            }
         }
 
-        let (_, view) = view.h_split_top(3.0);
-        let (row, _) = view.h_split_top(6.0);
-        let (left_column, right_column) = row.v_split_mid(4.0);
+        if let Some(queued) = ctx.gs.vote_ext.queued.clone() {
+            let queued_y = if show_active {
+                let bottom = if show_counts {
+                    let counts_rect = renet_extented::vote_counts_panel_rect(vote_panel);
+                    counts_rect.y + counts_rect.h
+                } else {
+                    vote_panel.y + vote_panel.h
+                };
+                bottom + 3.0
+            } else {
+                60.0
+            };
+            Self::render_queued_box(ui, ctx, queued_y, &queued);
+        }
+    }
 
-        let key = ctx.comps.binds().shared.borrow().get_key("vote yes", 64);
-        let buf = format!("{} - {}", key, crate::localization::localize("Vote yes"));
-        ui.text.set_text_color(if self.taken_choice() == 1 {
-            ColorRgba::new(0.2, 0.9, 0.2, 0.85)
-        } else {
-            DEFAULT_TEXT_COLOR
-        });
-        ui.label(&left_column, &buf, 6.0, TEXTALIGN_ML);
+    /// Draws the queued-vote status panel below the vote HUD box.
+    fn render_queued_box(
+        ui: &mut renet_ui::UiCtx<'_>,
+        ctx: &mut Ctx<'_>,
+        y: f32,
+        queued: &renet_extented::QueuedVote,
+    ) {
+        use renet_graphics::{ColorRgba, Corners};
+        use renet_text::{DEFAULT_TEXT_COLOR, TEXTALIGN_ML, TEXTALIGN_MR};
+        use renet_ui::{LabelProperties, UiRect};
 
-        let key = ctx.comps.binds().shared.borrow().get_key("vote no", 64);
-        let buf = format!("{} - {}", crate::localization::localize("Vote no"), key);
-        ui.text.set_text_color(if self.taken_choice() == -1 {
-            ColorRgba::new(0.95, 0.25, 0.25, 0.85)
+        let box_rect = UiRect::new(0.0, y, 120.0, 21.0);
+        box_rect.draw(ui.gfx, ColorRgba::new(0.0, 0.0, 0.0, 0.4), Corners::R, 3.0);
+        let inner = box_rect.margin(3.0);
+
+        let (top_row, rest) = inner.h_split_top(6.0);
+        let (_, bottom_row) = rest.h_split_top(3.0);
+        let (bottom_row, _) = bottom_row.h_split_top(6.0);
+
+        let key = ctx
+            .comps
+            .binds()
+            .shared
+            .borrow()
+            .get_key(renet_extented::CMD_VOTE_CANCEL_QUEUE_NAME, 64);
+        let hint = if key.is_empty() {
+            crate::localization::localize("Cancel")
         } else {
-            DEFAULT_TEXT_COLOR
-        });
-        ui.label(&right_column, &buf, 6.0, TEXTALIGN_MR);
+            format!("{} - {}", key, crate::localization::localize("Cancel"))
+        };
+        let hint_w = ui.text.text_width(ui.gfx, 5.5, &hint, None, -1.0, 0);
+        let (title_rect, hint_rect) = top_row.v_split_right(hint_w + 2.0);
+
+        ui.text.set_text_color(ColorRgba::new(0.95, 0.78, 0.3, 0.95));
+        ui.do_label(
+            &title_rect,
+            &crate::localization::localize("Queued vote"),
+            6.0,
+            TEXTALIGN_ML,
+            &LabelProperties {
+                max_width: title_rect.w,
+                ellipsis_at_end: true,
+                ..Default::default()
+            },
+        );
+        ui.text.set_text_color(ColorRgba::new(0.75, 0.75, 0.75, 0.85));
+        ui.label(&hint_rect, &hint, 5.5, TEXTALIGN_MR);
 
         ui.text.set_text_color(DEFAULT_TEXT_COLOR);
-
-        if show_counts {
-            renet_extented::render_vote_counts_panel(ui, vote_panel, &breakdown);
-        }
+        let desc = if queued.reason.is_empty() {
+            queued.display_label.clone()
+        } else {
+            format!("{} ({})", queued.display_label, queued.reason)
+        };
+        ui.do_label(
+            &bottom_row,
+            &desc,
+            6.0,
+            TEXTALIGN_ML,
+            &LabelProperties {
+                max_width: bottom_row.w,
+                ellipsis_at_end: true,
+                ..Default::default()
+            },
+        );
     }
 
     /// `RenderBars(Bars)`.
@@ -391,7 +495,45 @@ impl Component for Voting {
                     String::new()
                 };
                 Some(Box::new(move |ctx: &mut Ctx<'_>| {
-                    Voting::callvote(ctx, &ty, &value, &reason)
+                    let is_voting = ctx.comps.voting().is_voting();
+                    if ctx.gs.extented.vote_queue != 0 && is_voting {
+                        let kind = if ty.eq_ignore_ascii_case("kick") {
+                            Some(renet_extented::VoteCallKind::Kick)
+                        } else if ty.eq_ignore_ascii_case("spectate") {
+                            Some(renet_extented::VoteCallKind::Spectate)
+                        } else if ty.eq_ignore_ascii_case("option") {
+                            Some(renet_extented::VoteCallKind::Option)
+                        } else {
+                            None
+                        };
+                        if let Some(kind) = kind {
+                            let label = if kind == renet_extented::VoteCallKind::Option {
+                                value.clone()
+                            } else {
+                                format!("{ty} {value}")
+                            };
+                            ctx.gs.vote_ext.enqueue(renet_extented::QueuedVote {
+                                kind,
+                                value,
+                                reason,
+                                display_label: label,
+                            });
+                            return;
+                        }
+                    }
+                    Voting::callvote(ctx, &ty, &value, &reason);
+                    ctx.gs.vote_ext.record_call_attempt(&reason);
+                }))
+            },
+        );
+        ctx.register(
+            renet_extented::CMD_VOTE_CANCEL_QUEUE_NAME,
+            "",
+            CFGFLAG_CLIENT,
+            "Cancel queued vote",
+            |_c, _r| {
+                Some(Box::new(move |ctx: &mut Ctx<'_>| {
+                    ctx.gs.vote_ext.cancel();
                 }))
             },
         );
@@ -422,11 +564,23 @@ impl Component for Voting {
             NetMsg::SvVoteSet(m) => {
                 self.on_reset(ctx);
                 if m.timeout != 0 {
+                    ctx.gs.vote_ext.on_vote_started();
                     self.description = str_copy(&m.description, VOTE_DESC_LENGTH);
                     self.reason = str_copy(&m.reason, VOTE_REASON_LENGTH);
                     self.opentime = time_get();
                     self.closetime = time_get() + time_freq() * m.timeout as i64;
                     if ctx.client.rcon_authed() {
+                        if ctx.gs.extented.desktop_notify != 0
+                            && ctx.gs.extented.desktop_notify_vote != 0
+                        {
+                            let body = if self.reason.is_empty() {
+                                self.description.clone()
+                            } else {
+                                format!("{} ({})", self.description, self.reason)
+                            };
+                            ctx.client
+                                .notify(&crate::localization::localize("Vote"), &body);
+                        }
                         let mut s = ctx.comps.sounds.take().expect("sounds busy");
                         s.play(
                             ctx,

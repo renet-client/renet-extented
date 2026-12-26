@@ -142,6 +142,7 @@ pub trait Backend {
     /// `GetDisplayCutoutInsets`: (left, right), zero except on iOS.
     fn display_cutout_insets(&mut self) -> (i32, i32);
     fn notify_window(&mut self);
+    fn notify_desktop(&mut self, _title: &str, _message: &str) {}
     fn is_screen_keyboard_shown(&mut self) -> bool;
 
     fn window_destroy_ntf(&mut self, window_id: u32);

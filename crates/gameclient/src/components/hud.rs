@@ -210,6 +210,7 @@ pub struct Hud {
     ext_fps_history: FpsHistory,
     ext_weapon_bar_anim: renet_extented::HudWeaponBarAnim,
     ext_gores_hammer_toast: renet_extented::features::gores::GoresHammerToastState,
+    ext_last_notify_anim: renet_extented::LastNotifyAnimator,
     widths: StaticWidths,
 }
 
@@ -303,6 +304,7 @@ impl Hud {
             ext_fps_history: FpsHistory::default(),
             ext_weapon_bar_anim: renet_extented::HudWeaponBarAnim::default(),
             ext_gores_hammer_toast: renet_extented::features::gores::GoresHammerToastState::default(),
+            ext_last_notify_anim: renet_extented::LastNotifyAnimator::default(),
             widths: StaticWidths::default(),
         }
     }
@@ -2936,6 +2938,7 @@ impl Hud {
             let mut text = text_rc.borrow_mut();
             let (gfx, text) = (&mut *gfx, &mut *text);
             self.render_gores_hammer_toast(ctx, gfx, text);
+            self.render_last_notify_bubble(ctx, gfx, text);
             if ctx.client.state() != ClientState::DemoPlayback {
                 self.render_connection_warning(ctx, gfx, text);
             }
@@ -2949,6 +2952,46 @@ impl Hud {
             let mut text = text_rc.borrow_mut();
             self.render_record(ctx, &mut gfx, &mut text);
         }
+        self.render_notification_center(ctx);
+    }
+
+    fn render_last_notify_bubble(&mut self, ctx: &Ctx<'_>, gfx: &mut Graphics, text: &mut TextRender) {
+        let gi = ctx.gs.snap.game_info_obj;
+        let spec = ctx.gs.snap.spec_info;
+        let target_id = if spec.active && spec.spectator_id != SPEC_FREEVIEW {
+            spec.spectator_id
+        } else {
+            ctx.gs.snap.local_client_id
+        };
+        let active = ctx.gs.extented.hud_last_notify != 0
+            && ctx.gs.game_info.entities_ddrace
+            && gi.is_some_and(|g| g.game_state_flags & GAMESTATEFLAG_GAMEOVER == 0)
+            && target_id >= 0
+            && ctx.gs.snap.characters.get(target_id as usize).is_some_and(|c| c.active)
+            && {
+                let local_team = ctx.gs.teams.team(target_id);
+                let (entries, _) = collect_team_freeze_entries(ctx.gs, local_team);
+                renet_extented::should_show_last_notify(
+                    &ctx.gs.extented,
+                    local_team,
+                    &entries,
+                    Some(target_id as usize),
+                )
+            };
+        let factor = self
+            .ext_last_notify_anim
+            .update(active, ctx.client.render_frame_time());
+        let timer_visible = ctx.config().cl_showhud_timer != 0
+            || gi.is_some_and(|g| g.game_state_flags & GAMESTATEFLAG_SUDDENDEATH != 0);
+        renet_extented::render_last_notify_bubble(
+            gfx,
+            text,
+            &ctx.gs.extented,
+            factor,
+            self.width,
+            self.height,
+            timer_visible,
+        );
     }
 
     fn render_frozen_tees(&self, ctx: &mut Ctx<'_>) {
@@ -2971,31 +3014,7 @@ impl Hud {
             return;
         }
 
-        let mut entries = Vec::new();
-        let mut num_frozen = 0usize;
-        for cid in 0..MAX_CLIENTS {
-            let idx = cid as usize;
-            if !ctx.gs.snap.characters[idx].active || ctx.gs.snap.player_infos[idx].is_none() {
-                continue;
-            }
-            if ctx.gs.teams.team(cid) != local_team {
-                continue;
-            }
-            let c = &ctx.gs.clients[idx];
-            let ch = &ctx.gs.snap.characters[idx];
-            let frozen = if cid == ctx.gs.local_ids[0] || cid == ctx.gs.local_ids[1] {
-                c.predicted.freeze_end != 0
-            } else {
-                c.freeze_end != 0 || (ch.has_extended_data && ch.extended_data.freeze_end != 0)
-            };
-            if frozen {
-                num_frozen += 1;
-            }
-            entries.push(renet_extented::FrozenTeeEntry {
-                client_id: idx,
-                frozen,
-            });
-        }
+        let (entries, num_frozen) = collect_team_freeze_entries(ctx.gs, local_team);
         let show_fps_or_pred = ctx.config().cl_showfps != 0
             || (ctx.config().cl_showpred != 0 && ctx.client.state() != ClientState::DemoPlayback);
         let Some(layout) = renet_extented::compute_frozen_tees_layout(
@@ -3162,6 +3181,154 @@ impl Hud {
         text.set_text_color(DEFAULT_TEXT_COLOR);
         text.set_text_outline_color(DEFAULT_TEXT_OUTLINE_COLOR);
     }
+
+    fn render_notification_center(&self, ctx: &mut Ctx<'_>) {
+        if ctx.client.state() != ClientState::Online || ctx.gs.extented.notify_center == 0 {
+            return;
+        }
+        if ctx.gs.notifications.items().is_empty() {
+            return;
+        }
+        let Some(text_rc) = ctx.media.text.clone() else {
+            return;
+        };
+        let gfx_rc = ctx.media.graphics.clone();
+
+        struct HudNotifyHost<'a, 'b> {
+            ctx: &'a Ctx<'b>,
+        }
+
+        impl renet_extented::NotificationRenderHost<renet_render::render_tools::TeeRenderInfo>
+            for HudNotifyHost<'_, '_>
+        {
+            fn render_tee(
+                &mut self,
+                gfx: &mut Graphics,
+                tee: &renet_render::render_tools::TeeRenderInfo,
+                pos: GVec2,
+                size: f32,
+                emote: i32,
+                dir: GVec2,
+                alpha: f32,
+            ) {
+                let rt = self.ctx.media.render_tools.borrow();
+                if let Some(rt) = rt.as_ref() {
+                    let mut ri = *tee;
+                    ri.size = size;
+                    let config = crate::components::map_layers::render_config(self.ctx);
+                    rt.render_idle_tee_at_center(gfx, &config, &ri, pos, emote, dir, alpha);
+                }
+            }
+
+            fn render_race_flag(&mut self, gfx: &mut Graphics, x: f32, y: f32, size: f32, alpha: f32) {
+                if let Some(tex) = self
+                    .ctx
+                    .gs
+                    .image_textures
+                    .get(renet_protocol::data::IMAGE_RACEFLAG as usize)
+                    .copied()
+                {
+                    gfx.texture_set(tex);
+                    gfx.quads_begin();
+                    gfx.quads_set_subset(0.0, 0.0, 1.0, 1.0);
+                    gfx.set_color_rgba(1.0, 1.0, 1.0, alpha);
+                    gfx.quads_draw_tl(&[QuadItem::new(x, y, size, size)]);
+                    gfx.quads_end();
+                }
+            }
+
+            fn render_weapon(
+                &mut self,
+                gfx: &mut Graphics,
+                weapon: i32,
+                x: f32,
+                y: f32,
+                size: f32,
+                alpha: f32,
+            ) {
+                let Ok(idx) = usize::try_from(weapon) else {
+                    return;
+                };
+                if let (Some(&tex), Some(spec)) = (
+                    self.ctx.gs.game_skin.sprite_weapons.get(idx),
+                    DATA.weapons.id.get(idx),
+                ) {
+                    let scale = Graphics::sprite_scale_of(spec.sprite_body);
+                    let max_dim = scale.x.max(scale.y).max(0.001);
+                    let w = size * (scale.x / max_dim);
+                    let h = size * (scale.y / max_dim);
+                    gfx.texture_set(tex);
+                    gfx.quads_begin();
+                    gfx.quads_set_subset(0.0, 0.0, 1.0, 1.0);
+                    gfx.set_color_rgba(1.0, 1.0, 1.0, alpha);
+                    gfx.quads_draw_tl(&[QuadItem::new(x - w * 0.5, y - h * 0.5, w, h)]);
+                    gfx.quads_end();
+                }
+            }
+        }
+
+        let cfg_ext = ctx.gs.extented.clone();
+        let show_fps = if renet_video::is_current() {
+            0
+        } else {
+            ctx.config().cl_showfps
+        };
+        let show_pred = ctx.config().cl_showpred;
+        let base_top_y = 5.0
+            + if show_fps != 0 { 16.7 } else { 0.0 }
+            + if show_pred != 0 { 16.7 } else { 0.0 };
+        let dt_s = ctx.client.render_frame_time().max(0.0);
+
+        let mut center = std::mem::take(&mut ctx.gs.notifications);
+        {
+            let mut gfx = gfx_rc.borrow_mut();
+            let mut text = text_rc.borrow_mut();
+            let host = &mut HudNotifyHost { ctx };
+            renet_extented::render_notifications(
+                &mut gfx,
+                &mut text,
+                &cfg_ext,
+                &mut center,
+                host,
+                self.width,
+                base_top_y,
+                dt_s,
+            );
+        }
+        ctx.gs.notifications = center;
+    }
+}
+
+pub(crate) fn collect_team_freeze_entries(
+    gs: &crate::state::GameState,
+    local_team: i32,
+) -> (Vec<renet_extented::FrozenTeeEntry>, usize) {
+    let mut entries = Vec::new();
+    let mut num_frozen = 0usize;
+    for cid in 0..MAX_CLIENTS {
+        let idx = cid as usize;
+        if !gs.snap.characters[idx].active || gs.snap.player_infos[idx].is_none() {
+            continue;
+        }
+        if gs.teams.team(cid) != local_team {
+            continue;
+        }
+        let c = &gs.clients[idx];
+        let ch = &gs.snap.characters[idx];
+        let frozen = if cid == gs.local_ids[0] || cid == gs.local_ids[1] {
+            c.predicted.freeze_end != 0
+        } else {
+            c.freeze_end != 0 || (ch.has_extended_data && ch.extended_data.freeze_end != 0)
+        };
+        if frozen {
+            num_frozen += 1;
+        }
+        entries.push(renet_extented::FrozenTeeEntry {
+            client_id: idx,
+            frozen,
+        });
+    }
+    (entries, num_frozen)
 }
 
 impl Component for Hud {
@@ -3183,6 +3350,7 @@ impl Component for Hud {
         self.last_spectator_count_tick = 0;
         self.ext_weapon_bar_anim.reset();
         self.ext_gores_hammer_toast.reset();
+        self.ext_last_notify_anim.reset();
 
         self.reset_hud_containers(ctx);
     }

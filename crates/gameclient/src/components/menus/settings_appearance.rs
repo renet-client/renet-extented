@@ -88,6 +88,8 @@ const ID_LASER_DRAGGER_IN: usize = 30;
 const ID_ALL_TO_RIFLE: usize = 31;
 const ID_ALL_TO_DEFAULT: usize = 32;
 const ID_DUMMY_NAME_PLATE_PREVIEW: usize = 33;
+const ID_KILL_OVERRIDDEN: usize = 34;
+const ID_FINISH_OVERRIDDEN: usize = 35;
 
 fn hsla_rgb(packed: u32, alpha: bool) -> ColorRgba {
     let c = ColorHSLA::from_packed(packed, alpha).to_rgba();
@@ -1060,9 +1062,27 @@ impl Menus {
             left_view = left_view.h_split_top(MARGIN_SMALL).1;
 
             // General info messages settings
+            let override_kill = renet_extented::notifications_override_kill(&ctx.gs.extented);
             let (button, rest) = left_view.h_split_top(LINE_SIZE);
             left_view = rest;
-            if checkbox!(
+            if override_kill {
+                ui.text.set_text_color(ColorRgba::new(0.6, 0.6, 0.6, 0.65));
+                let _ = self.do_button_checkbox_common(
+                    ui,
+                    st.ids[ID_KILL_OVERRIDDEN],
+                    &localize("Show kill messages"),
+                    "",
+                    &button,
+                    BUTTONFLAG_NONE,
+                );
+                ui.text.set_text_color(renet_text::DEFAULT_TEXT_COLOR);
+                ui.do_tooltip(
+                    st.ids[ID_KILL_OVERRIDDEN],
+                    &button,
+                    &localize("Controlled by Extented -> QoL -> Notification center"),
+                    -1.0,
+                );
+            } else if checkbox!(
                 cl_showkillmessages,
                 &localize("Show kill messages"),
                 ctx.config().cl_showkillmessages != 0,
@@ -1071,9 +1091,27 @@ impl Menus {
                 ctx.client.config_mut().cl_showkillmessages ^= 1;
             }
 
+            let override_finish = renet_extented::notifications_override_finish(&ctx.gs.extented);
             let (button, rest) = left_view.h_split_top(LINE_SIZE);
             left_view = rest;
-            if checkbox!(
+            if override_finish {
+                ui.text.set_text_color(ColorRgba::new(0.6, 0.6, 0.6, 0.65));
+                let _ = self.do_button_checkbox_common(
+                    ui,
+                    st.ids[ID_FINISH_OVERRIDDEN],
+                    &localize("Show finish messages"),
+                    "",
+                    &button,
+                    BUTTONFLAG_NONE,
+                );
+                ui.text.set_text_color(renet_text::DEFAULT_TEXT_COLOR);
+                ui.do_tooltip(
+                    st.ids[ID_FINISH_OVERRIDDEN],
+                    &button,
+                    &localize("Controlled by Extented -> QoL -> Notification center"),
+                    -1.0,
+                );
+            } else if checkbox!(
                 cl_show_finish_messages,
                 &localize("Show finish messages"),
                 ctx.config().cl_show_finish_messages != 0,

@@ -10,22 +10,53 @@ use super::widgets::{
 };
 use super::{ExtentedUiHost, ExtentedUiState};
 use crate::commands::{
-    CMD_CHAT_ACCENT_STRIPE, CMD_CHAT_ACTIONS, CMD_CHAT_ANIM_CURSOR, CMD_CHAT_ANIM_MESSAGES,
-    CMD_CHAT_ANIM_OPEN, CMD_CHAT_ANIM_TYPING, CMD_CHAT_BUBBLE_CUSTOM_OPACITY,
-    CMD_CHAT_BUBBLE_GAP, CMD_CHAT_BUBBLE_OPACITY, CMD_CHAT_BUBBLE_ROUNDING,
-    CMD_CHAT_COMMAND_HINTS, CMD_CHAT_FIX_LAYOUT, CMD_CHAT_HIDE_IDS, CMD_CHAT_MULTI_SELECT,
-    CMD_CHAT_PLAYER_PICKER, CMD_CHAT_SCROLL, CMD_CHAT_SCROLLBAR_SIDE, CMD_CHAT_SHOW_LAYOUT,
+    CMD_AUTO_SELECT_HAMMER, CMD_BLOCK_CHAT_ALLOW_SOLID_BELOW, CMD_BLOCK_CHAT_ALLOW_WALL_HOOK,
+    CMD_BLOCK_CHAT_IN_AIR, CMD_BLOCK_CHAT_NOTIFY, CMD_BLOCK_PAUSE_ALLOW_SOLID_BELOW,
+    CMD_BLOCK_PAUSE_ALLOW_WALL_HOOK, CMD_BLOCK_PAUSE_IN_AIR, CMD_BLOCK_PAUSE_NOTIFY,
+    CMD_CHAT_ACCENT_STRIPE, CMD_CHAT_ACTIONS, CMD_CHAT_ANIM_CURSOR,
+    CMD_CHAT_ANIM_MESSAGES, CMD_CHAT_ANIM_OPEN, CMD_CHAT_ANIM_TYPING,
+    CMD_CHAT_BUBBLE_CUSTOM_OPACITY, CMD_CHAT_BUBBLE_GAP, CMD_CHAT_BUBBLE_OPACITY,
+    CMD_CHAT_BUBBLE_ROUNDING, CMD_CHAT_COMMAND_HINTS, CMD_CHAT_DRAFT_SHARE_MODES,
+    CMD_CHAT_FIX_LAYOUT, CMD_CHAT_HIDE_IDS, CMD_CHAT_MULTI_SELECT, CMD_CHAT_PLAYER_PICKER,
+    CMD_CHAT_SAVE_DRAFT, CMD_CHAT_SCROLL, CMD_CHAT_SCROLLBAR_SIDE, CMD_CHAT_SHOW_LAYOUT,
     CMD_CHAT_STRIP_ECHO_DASH, CMD_CHAT_STRIP_SERVER_PREFIX, CMD_CHAT_TEXT_SELECT,
-    CMD_CHAT_TRANSLATE_CMD,
-    CMD_CHAT_TRANSLATE_INSTANT, CMD_CHAT_TRANSLATE_LIBRE_KEY, CMD_CHAT_TRANSLATE_LIBRE_URL,
-    CMD_CHAT_TRANSLATE_PROVIDER, CMD_CHAT_TRANSLATE_TARGET, CMD_AUTO_SELECT_HAMMER,
-    CMD_HIDE_JOIN_MOTD, CMD_SCOREBOARD_ALWAYS_CURSOR,
+    CMD_CHAT_TRANSLATE_CMD, CMD_CHAT_TRANSLATE_INSTANT, CMD_CHAT_TRANSLATE_LIBRE_KEY,
+    CMD_CHAT_TRANSLATE_LIBRE_URL, CMD_CHAT_TRANSLATE_PROVIDER, CMD_CHAT_TRANSLATE_TARGET,
+    CMD_CLOSE_CHAT_ON_MOVE, CMD_HIDE_CHAT_STATUS, CMD_HIDE_JOIN_MOTD,
+    CMD_SCOREBOARD_ALWAYS_CURSOR, CMD_UNPAUSE_ON_MOVE,
 };
 use crate::config::ExtentedConfig;
 use crate::features::{
     DEFAULT_LIBRE_TRANSLATE_URL, DEFAULT_TRANSLATE_CMD, DEFAULT_TRANSLATE_TARGET,
     TRANSLATE_PROVIDER_LIBRE,
 };
+
+/// Persistent widget IDs for `Accidental press protection` section.
+pub(super) struct AccidentalPressUiState {
+    pub pause_air_id: UiId,
+    pub pause_wall_hook_id: UiId,
+    pub pause_solid_below_id: UiId,
+    pub pause_notify_id: UiId,
+    pub chat_air_id: UiId,
+    pub chat_wall_hook_id: UiId,
+    pub chat_solid_below_id: UiId,
+    pub chat_notify_id: UiId,
+}
+
+impl Default for AccidentalPressUiState {
+    fn default() -> Self {
+        Self {
+            pause_air_id: UiId::new_unique(),
+            pause_wall_hook_id: UiId::new_unique(),
+            pause_solid_below_id: UiId::new_unique(),
+            pause_notify_id: UiId::new_unique(),
+            chat_air_id: UiId::new_unique(),
+            chat_wall_hook_id: UiId::new_unique(),
+            chat_solid_below_id: UiId::new_unique(),
+            chat_notify_id: UiId::new_unique(),
+        }
+    }
+}
 
 /// Persistent widget IDs for the `Enhanced chat` section.
 pub(super) struct EnhancedChatUiState {
@@ -45,6 +76,8 @@ pub(super) struct EnhancedChatUiState {
     pub command_hints_id: UiId,
     pub fix_layout_id: UiId,
     pub show_layout_id: UiId,
+    pub save_draft_id: UiId,
+    pub draft_share_modes_id: UiId,
     pub scroll_id: UiId,
     pub scrollbar_side_toggle: ExtToggleSelectorState,
     pub anim_open_id: UiId,
@@ -72,6 +105,8 @@ impl Default for EnhancedChatUiState {
             command_hints_id: UiId::new_unique(),
             fix_layout_id: UiId::new_unique(),
             show_layout_id: UiId::new_unique(),
+            save_draft_id: UiId::new_unique(),
+            draft_share_modes_id: UiId::new_unique(),
             scroll_id: UiId::new_unique(),
             scrollbar_side_toggle: ExtToggleSelectorState::default(),
             anim_open_id: UiId::new_unique(),
@@ -128,6 +163,22 @@ pub(super) fn render_qol_tab(
     right = right.v_split_left(COLUMN_GAP).1;
 
     let mut changed = render_misc_box(ui, scroll, &mut left, state, cfg, host);
+    changed |= render_accidental_press_box(
+        ui,
+        scroll,
+        &mut left,
+        &mut state.accidental_press,
+        cfg,
+        host,
+    );
+    changed |= super::notifications::render_notification_center_column(
+        ui,
+        scroll,
+        &mut left,
+        &mut state.notifications,
+        cfg,
+        host,
+    );
     changed |= render_enhanced_chat_box(ui, scroll, &mut left, state, cfg, host);
     changed |= render_chat_translation_box(ui, scroll, &mut left, state, cfg, host);
     changed |= super::info_panel::render_info_panel_column(
@@ -135,6 +186,22 @@ pub(super) fn render_qol_tab(
         scroll,
         &mut right,
         state,
+        cfg,
+        host,
+    );
+    changed |= super::desktop_notify::render_voting_box(
+        ui,
+        scroll,
+        &mut right,
+        &mut state.qol_extra,
+        cfg,
+        host,
+    );
+    changed |= super::desktop_notify::render_desktop_notify_box(
+        ui,
+        scroll,
+        &mut right,
+        &mut state.qol_extra,
         cfg,
         host,
     );
@@ -154,7 +221,7 @@ fn render_misc_box(
         scroll,
         col,
         &host.localize("Misc"),
-        3,
+        6,
         SectionBoxOptions::default(),
         host,
     );
@@ -206,6 +273,198 @@ fn render_misc_box(
         changed = true;
     }
 
+    let hide_chat_row = next_row(&mut box_area);
+    changed |= ext_checkbox(
+        ui,
+        host,
+        state.hide_chat_status_id,
+        &host.localize("Hide my chatting status"),
+        &mut cfg.hide_chat_status,
+        &hide_chat_row,
+        ROW_HEIGHT,
+        &CMD_HIDE_CHAT_STATUS,
+    );
+
+    let unpause_row = next_row(&mut box_area);
+    changed |= ext_checkbox(
+        ui,
+        host,
+        state.unpause_on_move_id,
+        &host.localize("Unpause/unspec on position change"),
+        &mut cfg.unpause_on_move,
+        &unpause_row,
+        ROW_HEIGHT,
+        &CMD_UNPAUSE_ON_MOVE,
+    );
+
+    let close_chat_row = next_row(&mut box_area);
+    changed |= ext_checkbox(
+        ui,
+        host,
+        state.close_chat_on_move_id,
+        &host.localize("Close chat on position change"),
+        &mut cfg.close_chat_on_move,
+        &close_chat_row,
+        ROW_HEIGHT,
+        &CMD_CLOSE_CHAT_ON_MOVE,
+    );
+
+    changed
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_air_block_group(
+    ui: &mut UiCtx<'_>,
+    host: &mut dyn ExtentedUiHost,
+    area: &mut UiRect,
+    notify_center_enabled: bool,
+    ids: [UiId; 4],
+    main_label: &str,
+    enabled_val: &mut i32,
+    main_cmd: &'static crate::commands::ExtCommandSpec,
+    wall_hook_val: &mut i32,
+    wall_hook_cmd: &'static crate::commands::ExtCommandSpec,
+    solid_below_val: &mut i32,
+    solid_below_cmd: &'static crate::commands::ExtCommandSpec,
+    notify_val: &mut i32,
+    notify_cmd: &'static crate::commands::ExtCommandSpec,
+) -> bool {
+    let main_row = next_row(area);
+    let mut changed = ext_checkbox(
+        ui,
+        host,
+        ids[0],
+        main_label,
+        enabled_val,
+        &main_row,
+        ROW_HEIGHT,
+        main_cmd,
+    );
+    if *enabled_val == 0 {
+        return changed;
+    }
+
+    let hook_row = next_row(area).v_split_left(14.0).1;
+    changed |= ext_checkbox(
+        ui,
+        host,
+        ids[1],
+        &host.localize("Allow when hooked to wall"),
+        wall_hook_val,
+        &hook_row,
+        ROW_HEIGHT,
+        wall_hook_cmd,
+    );
+
+    let solid_row = next_row(area).v_split_left(14.0).1;
+    changed |= ext_checkbox(
+        ui,
+        host,
+        ids[2],
+        &host.localize("Allow when solid surface below"),
+        solid_below_val,
+        &solid_row,
+        ROW_HEIGHT,
+        solid_below_cmd,
+    );
+
+    if notify_center_enabled {
+        let notify_row = next_row(area).v_split_left(14.0).1;
+        changed |= ext_checkbox(
+            ui,
+            host,
+            ids[3],
+            &host.localize("Notify in notification center"),
+            notify_val,
+            &notify_row,
+            ROW_HEIGHT,
+            notify_cmd,
+        );
+    }
+
+    changed
+}
+
+fn render_accidental_press_box(
+    ui: &mut UiCtx<'_>,
+    scroll: &mut ScrollRegion,
+    col: &mut UiRect,
+    state: &mut AccidentalPressUiState,
+    cfg: &mut ExtentedConfig,
+    host: &mut dyn ExtentedUiHost,
+) -> bool {
+    let notify_on = cfg.notify_center != 0;
+    let pause_sub = if cfg.block_pause_in_air != 0 {
+        2 + usize::from(notify_on)
+    } else {
+        0
+    };
+    let chat_sub = if cfg.block_chat_in_air != 0 {
+        2 + usize::from(notify_on)
+    } else {
+        0
+    };
+    let (mut box_area, clipped) = begin_section_box(
+        ui,
+        scroll,
+        col,
+        &host.localize("Accidental press protection"),
+        2 + pause_sub + chat_sub,
+        SectionBoxOptions::default(),
+        host,
+    );
+    if clipped {
+        return false;
+    }
+
+    let pause_ids = [
+        state.pause_air_id,
+        state.pause_wall_hook_id,
+        state.pause_solid_below_id,
+        state.pause_notify_id,
+    ];
+    let pause_label = host.localize("Block pause in midair");
+    let mut changed = render_air_block_group(
+        ui,
+        host,
+        &mut box_area,
+        notify_on,
+        pause_ids,
+        &pause_label,
+        &mut cfg.block_pause_in_air,
+        &CMD_BLOCK_PAUSE_IN_AIR,
+        &mut cfg.block_pause_allow_wall_hook,
+        &CMD_BLOCK_PAUSE_ALLOW_WALL_HOOK,
+        &mut cfg.block_pause_allow_solid_below,
+        &CMD_BLOCK_PAUSE_ALLOW_SOLID_BELOW,
+        &mut cfg.block_pause_notify,
+        &CMD_BLOCK_PAUSE_NOTIFY,
+    );
+
+    let chat_ids = [
+        state.chat_air_id,
+        state.chat_wall_hook_id,
+        state.chat_solid_below_id,
+        state.chat_notify_id,
+    ];
+    let chat_label = host.localize("Block chat in midair");
+    changed |= render_air_block_group(
+        ui,
+        host,
+        &mut box_area,
+        notify_on,
+        chat_ids,
+        &chat_label,
+        &mut cfg.block_chat_in_air,
+        &CMD_BLOCK_CHAT_IN_AIR,
+        &mut cfg.block_chat_allow_wall_hook,
+        &CMD_BLOCK_CHAT_ALLOW_WALL_HOOK,
+        &mut cfg.block_chat_allow_solid_below,
+        &CMD_BLOCK_CHAT_ALLOW_SOLID_BELOW,
+        &mut cfg.block_chat_notify,
+        &CMD_BLOCK_CHAT_NOTIFY,
+    );
+
     changed
 }
 
@@ -218,8 +477,9 @@ fn render_enhanced_chat_box(
     host: &mut dyn ExtentedUiHost,
 ) -> bool {
     let help = host.localize("Enhanced chat improves server/echo messages, separates bubbles with custom opacity and left color bars, adds RMB bubble actions, mouse text selection (Ctrl+C), multi-select and player mention key binds, /command suggestions, and smooth animations.");
-    let rows = 19
+    let rows = 20
         + usize::from(cfg.chat_bubble_custom_opacity != 0)
+        + usize::from(cfg.chat_save_draft != 0)
         + usize::from(cfg.chat_scroll != 0);
     let (mut area, clipped) = begin_section_box(
         ui,
@@ -380,6 +640,31 @@ fn render_enhanced_chat_box(
     for (id, label, val, cmd) in bottom_checks {
         let row = next_row(&mut area);
         changed |= ext_checkbox(ui, host, id, &host.localize(label), val, &row, ROW_HEIGHT, cmd);
+    }
+
+    let save_draft_row = next_row(&mut area);
+    changed |= ext_checkbox(
+        ui,
+        host,
+        st.save_draft_id,
+        &host.localize("Save chat draft"),
+        &mut cfg.chat_save_draft,
+        &save_draft_row,
+        ROW_HEIGHT,
+        &CMD_CHAT_SAVE_DRAFT,
+    );
+    if cfg.chat_save_draft != 0 {
+        let share_row = next_row(&mut area);
+        changed |= ext_checkbox(
+            ui,
+            host,
+            st.draft_share_modes_id,
+            &host.localize("Share between all and team chat"),
+            &mut cfg.chat_draft_share_modes,
+            &share_row,
+            ROW_HEIGHT,
+            &CMD_CHAT_DRAFT_SHARE_MODES,
+        );
     }
 
     let scroll_row = next_row(&mut area);

@@ -509,13 +509,29 @@ impl Component for Menus {
                 ui.render_back_button();
                 if !cfg!(any(target_os = "android", target_os = "ios")) {
                     let pos = ui.ui.mouse_pos();
+                    let use_tee_cursor = ctx.gs.extented.menu_tee_cursor != 0;
+                    let main_tee = use_tee_cursor.then(|| main_tee_cursor_info(ctx));
                     if let Some(rt) = ctx.media.render_tools.borrow().as_ref() {
-                        rt.render_cursor(
-                            ui.gfx,
-                            cursor_texture,
-                            renet_graphics::Vec2::new(pos.x, pos.y),
-                            24.0,
-                        );
+                        if let Some(mut tee_info) = main_tee {
+                            let rc = crate::components::map_layers::render_config(ctx);
+                            tee_info.size = 28.0;
+                            rt.render_idle_tee_at_center(
+                                ui.gfx,
+                                &rc,
+                                &tee_info,
+                                renet_graphics::Vec2::new(pos.x, pos.y),
+                                renet_protocol::game::EMOTE_NORMAL,
+                                renet_graphics::Vec2::new(1.0, 0.0),
+                                1.0,
+                            );
+                        } else {
+                            rt.render_cursor(
+                                ui.gfx,
+                                cursor_texture,
+                                renet_graphics::Vec2::new(pos.x, pos.y),
+                                24.0,
+                            );
+                        }
                     }
                 }
             }
@@ -654,4 +670,37 @@ impl MenusApi for Menus {
         let mut ui = ctx.media.ui.borrow_mut();
         self.popup_message_ex(&mut ui, title, message, button, POPUP_NONE);
     }
+}
+
+fn main_tee_cursor_info(ctx: &mut Ctx<'_>) -> renet_render::render_tools::TeeRenderInfo {
+    let local_id = ctx.gs.local_ids[0];
+    if ctx.client.state() == ClientState::Online
+        && local_id >= 0
+        && let Some(c) = ctx.gs.clients.get(local_id as usize)
+        && c.active
+    {
+        return c.render_info;
+    }
+
+    let cfg = ctx.client.config();
+    let skins = ctx.comps.skins();
+    let default_skin = skins.find(cfg, "default");
+    let lookup = if cfg.player_skin.is_empty() {
+        "default"
+    } else {
+        cfg.player_skin.as_str()
+    };
+    let skin = skins
+        .find_container_or_none(cfg, lookup)
+        .and_then(|n| skins.container(&n))
+        .filter(|c| !c.is_special())
+        .and_then(|c| c.skin().copied());
+    let mut info = renet_render::render_tools::TeeRenderInfo::default();
+    info.apply(skin.as_ref().unwrap_or(&default_skin));
+    info.apply_colors(
+        cfg.player_use_custom_color != 0,
+        cfg.player_color_body as i32,
+        cfg.player_color_feet as i32,
+    );
+    info
 }

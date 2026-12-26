@@ -5,16 +5,26 @@ use renet_ui::{BUTTONFLAG_LEFT, ScrollRegion, UiCtx, UiRect, font_icon};
 
 use super::widgets::{
     COLUMN_GAP, ROW_HEIGHT, SectionBoxOptions, ToggleSelectorLayout, begin_section_box,
-    ext_checkbox, ext_dropdown, ext_slider, ext_toggle_selector, next_row,
+    ext_checkbox, ext_color_picker, ext_dropdown, ext_edit_box, ext_slider, ext_toggle_selector,
+    next_row,
 };
 use super::{ExtentedUiHost, ExtentedUiState};
 use crate::commands::{
     CMD_CUSTOM_FONT, CMD_EMOTE_WHEEL_ANIM_MODE, CMD_EMOTE_WHEEL_ANIM_MS,
     CMD_EMOTE_WHEEL_HOVER_ANIM_MS, CMD_EMOTE_WHEEL_HOVER_SCALE, CMD_FONT_SIZE, CMD_HAMMER_MODE,
-    CMD_HUD_WEAPON_ANIM, CMD_NAMEPLATE_COUNTRY, CMD_NAMEPLATE_PING_CIRCLE,
-    CMD_NAMEPLATE_PING_POSITION, CMD_NAMEPLATE_PING_STYLE, CMD_WHITE_FEET,
+    CMD_HUD_LAST_NOTIFY, CMD_HUD_LAST_NOTIFY_BG_ALPHA, CMD_HUD_LAST_NOTIFY_BG_COLOR,
+    CMD_HUD_LAST_NOTIFY_OFFSET_X, CMD_HUD_LAST_NOTIFY_OFFSET_Y, CMD_HUD_LAST_NOTIFY_OTHERS,
+    CMD_HUD_LAST_NOTIFY_SIZE, CMD_HUD_LAST_NOTIFY_TEAM_ONLY, CMD_HUD_LAST_NOTIFY_TEXT,
+    CMD_HUD_LAST_NOTIFY_TEXT_COLOR,
+    CMD_HUD_WEAPON_ANIM, CMD_HIDE_MENU_STATUS, CMD_MENU_TEE_CURSOR, CMD_NAMEPLATE_COUNTRY,
+    CMD_NAMEPLATE_MENU_ICON, CMD_NAMEPLATE_PING_CIRCLE,
+    CMD_NAMEPLATE_PING_HIDE_MS, CMD_NAMEPLATE_PING_POSITION, CMD_NAMEPLATE_PING_STYLE,
+    CMD_WHITE_FEET,
 };
 use crate::config::ExtentedConfig;
+use crate::features::{
+    DEFAULT_INFO_PANEL_TEXT_RGBA, NAMEPLATE_PING_STYLE_NUMBERS, default_last_notify_bg_rgba,
+};
 
 pub(super) fn render_visuals_tab(
     ui: &mut UiCtx<'_>,
@@ -37,7 +47,24 @@ pub(super) fn render_visuals_tab(
         super::visuals_extra::render_frozen_tees_box(ui, scroll, &mut left, state, cfg, host);
     changed |= super::visuals_extra::render_rgb_box(ui, scroll, &mut left, state, cfg, host);
     changed |= super::visuals_extra::render_tee_tail_box(ui, scroll, &mut left, state, cfg, host);
+    changed |= super::camera::render_camera_box(
+        ui,
+        scroll,
+        &mut left,
+        &mut state.camera,
+        cfg,
+        host,
+    );
     changed |= render_nameplates_box(ui, scroll, &mut right, state, cfg, host);
+    changed |= render_menu_box(ui, scroll, &mut right, state, cfg, host);
+    changed |= super::floating_chat::render_floating_chat_box(
+        ui,
+        scroll,
+        &mut right,
+        &mut state.floating_chat,
+        cfg,
+        host,
+    );
     changed |= render_hud_box(ui, scroll, &mut right, state, cfg, host);
     changed |= render_emote_wheel_box(ui, scroll, &mut right, state, cfg, host);
     changed |=
@@ -208,12 +235,14 @@ fn render_hud_box(
     cfg: &mut ExtentedConfig,
     host: &mut dyn ExtentedUiHost,
 ) -> bool {
+    let last_enabled = cfg.hud_last_notify != 0;
+    let rows = if last_enabled { 11 } else { 2 };
     let (mut box_area, clipped) = begin_section_box(
         ui,
         scroll,
         col,
         &host.localize("HUD"),
-        1,
+        rows,
         SectionBoxOptions::default(),
         host,
     );
@@ -221,6 +250,7 @@ fn render_hud_box(
         return false;
     }
 
+    let mut changed = false;
     let anim_labels = [
         host.localize("Off"),
         host.localize("Reduced"),
@@ -241,9 +271,147 @@ fn render_hud_box(
     );
     if next != cur {
         cfg.hud_weapon_anim = next.clamp(0, 2);
-        return true;
+        changed = true;
     }
-    false
+
+    let last_row = next_row(&mut box_area);
+    changed |= ext_checkbox(
+        ui,
+        host,
+        state.hud_last_notify_id,
+        &host.localize("Notify when last alive"),
+        &mut cfg.hud_last_notify,
+        &last_row,
+        ROW_HEIGHT,
+        &CMD_HUD_LAST_NOTIFY,
+    );
+    if cfg.hud_last_notify == 0 {
+        return changed;
+    }
+
+    let others_row = next_row(&mut box_area);
+    changed |= ext_checkbox(
+        ui,
+        host,
+        state.hud_last_notify_others_id,
+        &host.localize("If another player is unfrozen"),
+        &mut cfg.hud_last_notify_others,
+        &others_row,
+        ROW_HEIGHT,
+        &CMD_HUD_LAST_NOTIFY_OTHERS,
+    );
+
+    let team_row = next_row(&mut box_area);
+    changed |= ext_checkbox(
+        ui,
+        host,
+        state.hud_last_notify_team_only_id,
+        &host.localize("Only in team"),
+        &mut cfg.hud_last_notify_team_only,
+        &team_row,
+        ROW_HEIGHT,
+        &CMD_HUD_LAST_NOTIFY_TEAM_ONLY,
+    );
+
+    let text_row = next_row(&mut box_area);
+    changed |= ext_edit_box(
+        ui,
+        host,
+        &state.hud_last_notify_text,
+        &text_row,
+        &host.localize("Text"),
+        &mut cfg.hud_last_notify_text,
+        Corners::ALL,
+        &CMD_HUD_LAST_NOTIFY_TEXT,
+    );
+
+    let size_row = next_row(&mut box_area);
+    changed |= ext_slider(
+        ui,
+        host,
+        &state.hud_last_notify_size,
+        &mut cfg.hud_last_notify_size,
+        &size_row,
+        &host.localize("Font size"),
+        5,
+        24,
+        0,
+        "",
+        &CMD_HUD_LAST_NOTIFY_SIZE,
+    );
+
+    let text_color_row = next_row(&mut box_area);
+    let text_color_lbl = host.localize("Text color");
+    changed |= ext_color_picker(
+        ui,
+        host,
+        &state.hud_last_notify_text_color,
+        &text_color_row,
+        &text_color_lbl,
+        &mut cfg.hud_last_notify_text_color,
+        DEFAULT_INFO_PANEL_TEXT_RGBA,
+        &CMD_HUD_LAST_NOTIFY_TEXT_COLOR,
+    );
+
+    let bg_color_row = next_row(&mut box_area);
+    let bg_color_lbl = host.localize("Background color");
+    changed |= ext_color_picker(
+        ui,
+        host,
+        &state.hud_last_notify_bg_color,
+        &bg_color_row,
+        &bg_color_lbl,
+        &mut cfg.hud_last_notify_bg_color,
+        default_last_notify_bg_rgba(),
+        &CMD_HUD_LAST_NOTIFY_BG_COLOR,
+    );
+
+    let bg_alpha_row = next_row(&mut box_area);
+    changed |= ext_slider(
+        ui,
+        host,
+        &state.hud_last_notify_bg_alpha,
+        &mut cfg.hud_last_notify_bg_alpha,
+        &bg_alpha_row,
+        &host.localize("Background opacity"),
+        0,
+        100,
+        0,
+        "%",
+        &CMD_HUD_LAST_NOTIFY_BG_ALPHA,
+    );
+
+    let offset_x_row = next_row(&mut box_area);
+    changed |= ext_slider(
+        ui,
+        host,
+        &state.hud_last_notify_offset_x,
+        &mut cfg.hud_last_notify_offset_x,
+        &offset_x_row,
+        &host.localize("Horizontal offset"),
+        -250,
+        250,
+        0,
+        "",
+        &CMD_HUD_LAST_NOTIFY_OFFSET_X,
+    );
+
+    let offset_y_row = next_row(&mut box_area);
+    changed |= ext_slider(
+        ui,
+        host,
+        &state.hud_last_notify_offset_y,
+        &mut cfg.hud_last_notify_offset_y,
+        &offset_y_row,
+        &host.localize("Vertical offset"),
+        -50,
+        250,
+        0,
+        "",
+        &CMD_HUD_LAST_NOTIFY_OFFSET_Y,
+    );
+
+    changed
 }
 
 fn render_nameplates_box(
@@ -255,12 +423,14 @@ fn render_nameplates_box(
     host: &mut dyn ExtentedUiHost,
 ) -> bool {
     let ping_enabled = cfg.nameplate_ping_circle != 0;
+    let ping_numbers = ping_enabled && cfg.nameplate_ping_style == NAMEPLATE_PING_STYLE_NUMBERS;
+    let rows = 4 + 2 * usize::from(ping_enabled) + usize::from(ping_numbers);
     let (mut box_area, clipped) = begin_section_box(
         ui,
         scroll,
         col,
         &host.localize("Nameplates"),
-        if ping_enabled { 4 } else { 2 },
+        rows,
         SectionBoxOptions::default(),
         host,
     );
@@ -322,6 +492,20 @@ fn render_nameplates_box(
             cfg.nameplate_ping_style = next_style.clamp(0, 2);
             changed = true;
         }
+
+        if cfg.nameplate_ping_style == NAMEPLATE_PING_STYLE_NUMBERS {
+            let hide_ms_row = next_row(&mut box_area);
+            changed |= ext_checkbox(
+                ui,
+                host,
+                state.ping_hide_ms_id,
+                &host.localize("Hide \"ms\" suffix"),
+                &mut cfg.nameplate_ping_hide_ms,
+                &hide_ms_row,
+                ROW_HEIGHT,
+                &CMD_NAMEPLATE_PING_HIDE_MS,
+            );
+        }
     }
 
     let country_row = next_row(&mut box_area);
@@ -338,7 +522,64 @@ fn render_nameplates_box(
         changed = true;
     }
 
+    let menu_icon_row = next_row(&mut box_area);
+    changed |= ext_checkbox(
+        ui,
+        host,
+        state.nameplate_menu_icon_id,
+        &host.localize("Show \"in menu\" status icon"),
+        &mut cfg.nameplate_menu_icon,
+        &menu_icon_row,
+        ROW_HEIGHT,
+        &CMD_NAMEPLATE_MENU_ICON,
+    );
+
+    let hide_menu_row = next_row(&mut box_area);
+    changed |= ext_checkbox(
+        ui,
+        host,
+        state.hide_menu_status_id,
+        &host.localize("Hide my \"in menu\" status"),
+        &mut cfg.hide_menu_status,
+        &hide_menu_row,
+        ROW_HEIGHT,
+        &CMD_HIDE_MENU_STATUS,
+    );
+
     changed
+}
+
+fn render_menu_box(
+    ui: &mut UiCtx<'_>,
+    scroll: &mut ScrollRegion,
+    col: &mut UiRect,
+    state: &mut ExtentedUiState,
+    cfg: &mut ExtentedConfig,
+    host: &mut dyn ExtentedUiHost,
+) -> bool {
+    let (mut box_area, clipped) = begin_section_box(
+        ui,
+        scroll,
+        col,
+        &host.localize("Menu"),
+        1,
+        SectionBoxOptions::default(),
+        host,
+    );
+    if clipped {
+        return false;
+    }
+    let row = next_row(&mut box_area);
+    ext_checkbox(
+        ui,
+        host,
+        state.menu_tee_cursor_id,
+        &host.localize("Use main tee skin as cursor"),
+        &mut cfg.menu_tee_cursor,
+        &row,
+        ROW_HEIGHT,
+        &CMD_MENU_TEE_CURSOR,
+    )
 }
 
 fn render_emote_wheel_box(

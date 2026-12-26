@@ -308,6 +308,57 @@ pub fn find_hovered_bubble<'a>(
     })
 }
 
+/// Stores unsent chat input drafts per mode (`all`/`team`) and as a shared cross-mode draft.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ChatDraftStore {
+    all: String,
+    team: String,
+    shared: String,
+}
+
+impl ChatDraftStore {
+    pub fn reset(&mut self) {
+        self.all.clear();
+        self.team.clear();
+        self.shared.clear();
+    }
+
+    /// Saves unfinished input on chat close; mirrors into the shared slot so toggling sharing works immediately.
+    pub fn save(&mut self, is_team: bool, _share_modes: bool, text: String) {
+        if is_team {
+            self.team = text.clone();
+        } else {
+            self.all = text.clone();
+        }
+        self.shared = text;
+    }
+
+    /// Returns the draft to restore when opening all or team chat.
+    pub fn load(&self, is_team: bool, share_modes: bool) -> &str {
+        if share_modes {
+            &self.shared
+        } else if is_team {
+            &self.team
+        } else {
+            &self.all
+        }
+    }
+
+    /// Clears the draft after sending a message.
+    pub fn clear(&mut self, is_team: bool, share_modes: bool) {
+        if share_modes {
+            self.reset();
+            return;
+        }
+        if is_team {
+            self.team.clear();
+        } else {
+            self.all.clear();
+        }
+        self.shared.clear();
+    }
+}
+
 /// Parsed `/` chat command input state.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ChatSlashQuery<'a> {
@@ -992,5 +1043,26 @@ mod tests {
             resolve_slash_prefix("еуф", cmds.iter().copied(), &[], true),
             "team".chars().take(3).collect::<String>()
         );
+    }
+
+    #[test]
+    fn draft_store_keeps_separate_or_shared_drafts_and_clears_on_send() {
+        let mut store = ChatDraftStore::default();
+        store.save(false, false, "hi all".to_owned());
+        store.save(true, false, "hi team".to_owned());
+        assert_eq!(store.load(false, false), "hi all");
+        assert_eq!(store.load(true, false), "hi team");
+
+        store.clear(false, false);
+        assert_eq!(store.load(false, false), "");
+        assert_eq!(store.load(true, false), "hi team");
+
+        store.save(false, true, "shared msg".to_owned());
+        assert_eq!(store.load(true, true), "shared msg");
+        assert_eq!(store.load(false, true), "shared msg");
+
+        store.clear(true, true);
+        assert_eq!(store.load(false, true), "");
+        assert_eq!(store.load(true, false), "");
     }
 }

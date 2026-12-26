@@ -212,6 +212,7 @@ pub trait EngineGraphics: GraphCanvas {
     fn set_vsync(&mut self, _state: bool) {}
     fn resize_to_screen(&mut self) {}
     fn notify_window(&mut self) {}
+    fn notify_desktop(&mut self, _title: &str, _message: &str) {}
     fn warn_pnglite_incompatible_images(&mut self, _warn: bool) {}
     /// Merges the `gfx_*` variables between `g_Config` and the frontend's
     /// copy. Upstream both read and write the one `g_Config`; here the

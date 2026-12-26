@@ -181,6 +181,7 @@ impl Default for ControlsState {
             (Extented, "Chat multi-select", "+re_chat_multi_select"),
             (Extented, "Open translate chat", "+show_chat; re_chat_translate"),
             (Extented, "Undo chat translation", "+re_chat_translate_undo"),
+            (Extented, "Cancel queued vote", renet_extented::CMD_VOTE_CANCEL_QUEUE_NAME),
             (Voting, "Vote yes", "vote yes"),
             (Voting, "Vote no", "vote no"),
             (Chat, "Chat", "+show_chat; chat all"),
