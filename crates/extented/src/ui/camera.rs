@@ -10,7 +10,8 @@ use super::widgets::{
 use crate::commands::{
     CMD_CAMERA_DRIFT, CMD_CAMERA_DRIFT_AMOUNT, CMD_CAMERA_DRIFT_REVERSE,
     CMD_CAMERA_DRIFT_SMOOTHNESS, CMD_CINEMATIC_CAMERA, CMD_CINEMATIC_CAMERA_SMOOTHNESS,
-    CMD_DYNAMIC_FOV, CMD_DYNAMIC_FOV_AMOUNT, CMD_DYNAMIC_FOV_SMOOTHNESS, CMD_SMOOTH_ZOOM,
+    CMD_DYNAMIC_FOV, CMD_DYNAMIC_FOV_AMOUNT, CMD_DYNAMIC_FOV_SMOOTHNESS,
+    CMD_SMOOTH_SPEC_TRANSITION, CMD_SMOOTH_SPEC_TRANSITION_SMOOTHNESS, CMD_SMOOTH_ZOOM,
     CMD_SMOOTH_ZOOM_SMOOTHNESS, CMD_ZOOM_INSTANT_REVERSE,
 };
 use crate::config::ExtentedConfig;
@@ -27,6 +28,8 @@ pub(crate) struct CameraUiState {
     pub dyn_fov_smoothness: ExtSliderState,
     pub cinematic_id: UiId,
     pub cinematic_smoothness: ExtSliderState,
+    pub smooth_spec_transition_id: UiId,
+    pub smooth_spec_transition_smoothness: ExtSliderState,
     pub smooth_zoom_id: UiId,
     pub smooth_zoom_smoothness: ExtSliderState,
     pub instant_zoom_reverse_id: UiId,
@@ -45,6 +48,8 @@ impl Default for CameraUiState {
             dyn_fov_smoothness: ExtSliderState::default(),
             cinematic_id: UiId::new_unique(),
             cinematic_smoothness: ExtSliderState::default(),
+            smooth_spec_transition_id: UiId::new_unique(),
+            smooth_spec_transition_smoothness: ExtSliderState::default(),
             smooth_zoom_id: UiId::new_unique(),
             smooth_zoom_smoothness: ExtSliderState::default(),
             instant_zoom_reverse_id: UiId::new_unique(),
@@ -63,14 +68,16 @@ pub(super) fn render_camera_box(
     let drift_on = cfg.camera_drift != 0;
     let fov_on = cfg.dynamic_fov != 0;
     let cine_on = cfg.cinematic_camera != 0;
+    let spec_trans_on = cfg.smooth_spec_transition != 0;
     let smooth_zoom_on = cfg.smooth_zoom != 0;
-    let rows = 5
+    let rows = 6
         + 3 * usize::from(drift_on)
         + 2 * usize::from(fov_on)
         + usize::from(cine_on)
+        + usize::from(spec_trans_on)
         + usize::from(smooth_zoom_on);
     let help = host.localize(
-        "Smooth camera effects: velocity-based horizontal drift, dynamic speed FOV zoom, smoothed free-spectate/demo camera, and instant zoom direction reversal.",
+        "Smooth camera effects: velocity-based horizontal drift, dynamic speed FOV zoom, smoothed free-spectate/demo camera, smooth spectator target/mode transitions, and instant zoom direction reversal.",
     );
     let (mut area, clipped) = begin_section_box(
         ui,
@@ -212,6 +219,34 @@ pub(super) fn render_camera_box(
             0,
             "%",
             &CMD_CINEMATIC_CAMERA_SMOOTHNESS,
+        );
+    }
+
+    let spec_trans_row = next_row(&mut area);
+    changed |= ext_checkbox(
+        ui,
+        host,
+        state.smooth_spec_transition_id,
+        &host.localize("Smooth spectator target transition"),
+        &mut cfg.smooth_spec_transition,
+        &spec_trans_row,
+        ROW_HEIGHT,
+        &CMD_SMOOTH_SPEC_TRANSITION,
+    );
+    if spec_trans_on {
+        let sm_row = next_row(&mut area);
+        changed |= ext_slider(
+            ui,
+            host,
+            &state.smooth_spec_transition_smoothness,
+            &mut cfg.smooth_spec_transition_smoothness,
+            &sm_row,
+            &host.localize("Transition smoothness"),
+            10,
+            100,
+            0,
+            "%",
+            &CMD_SMOOTH_SPEC_TRANSITION_SMOOTHNESS,
         );
     }
 

@@ -29,7 +29,7 @@ pub const BINDWHEEL_COLOR_FX_SHIFTING_RAINBOW: i32 = 1;
 pub const BINDWHEEL_COLOR_FX_WAVE: i32 = 2;
 pub const BINDWHEEL_COLOR_FX_PULSE: i32 = 3;
 
-fn hsl_to_rgb(h_deg: f32, s: f32, l: f32) -> (f32, f32, f32) {
+pub(super) fn hsl_to_rgb(h_deg: f32, s: f32, l: f32) -> (f32, f32, f32) {
     let h = h_deg.rem_euclid(360.0) / 360.0;
     let s = s.clamp(0.0, 1.0);
     let l = l.clamp(0.0, 1.0);

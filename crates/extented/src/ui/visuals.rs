@@ -74,6 +74,22 @@ pub(super) fn render_visuals_tab(
     changed |= render_mention_bubbles_box(ui, scroll, &mut right, state, cfg, host);
     changed |= render_hud_box(ui, scroll, &mut right, state, cfg, host);
     changed |= render_emote_wheel_box(ui, scroll, &mut right, state, cfg, host);
+    changed |= super::freeze_hook::render_hook_wheel_box(
+        ui,
+        scroll,
+        &mut right,
+        &mut state.freeze_hook,
+        cfg,
+        host,
+    );
+    changed |= super::freeze_hook::render_freeze_timer_box(
+        ui,
+        scroll,
+        &mut right,
+        &mut state.freeze_hook,
+        cfg,
+        host,
+    );
     changed |=
         super::visuals_extra::render_detailed_votes_box(ui, scroll, &mut right, state, cfg, host);
     changed |= super::visuals_extra::render_outlines_box(ui, scroll, &mut right, state, cfg, host);
@@ -208,12 +224,13 @@ fn render_tee_hammer_box(
     cfg: &mut ExtentedConfig,
     host: &mut dyn ExtentedUiHost,
 ) -> bool {
+    let rows = 2 + super::freeze_hook::tee_hammer_extra_rows(cfg);
     let (mut box_area, clipped) = begin_section_box(
         ui,
         scroll,
         col,
         &host.localize("Tee & Hammer"),
-        2,
+        rows,
         SectionBoxOptions::default(),
         host,
     );
@@ -258,6 +275,14 @@ fn render_tee_hammer_box(
     ) {
         changed = true;
     }
+
+    changed |= super::freeze_hook::render_tee_frozen_controls(
+        ui,
+        &mut box_area,
+        &mut state.freeze_hook,
+        cfg,
+        host,
+    );
 
     changed
 }

@@ -27,6 +27,13 @@ pub const DEFAULT_BINDWHEEL_BG_COLOR: u32 = (145 << 16) | (48 << 8) | 18;
 pub const DEFAULT_BINDWHEEL_ACCENT_COLOR: u32 = (130 << 16) | (210 << 8) | 135;
 pub const DEFAULT_BINDWHEEL_BORDER_COLOR: u32 = 220;
 pub const MAX_BINDWHEEL_BINDS: usize = 64;
+pub const DEFAULT_FROZEN_SKIN_COLOR: u32 = (135 << 16) | (200 << 8) | 160;
+pub const DEFAULT_HOOK_WHEEL_COLOR: u32 = (146 << 16) | (255 << 8) | 153;
+pub const DEFAULT_HOOK_WHEEL_WARNING_COLOR: u32 = (27 << 16) | (255 << 8) | 147;
+pub const DEFAULT_HOOK_WHEEL_URGENT_COLOR: u32 = (0 << 16) | (255 << 8) | 159;
+pub const DEFAULT_FREEZE_TIMER_SAFE_COLOR: u32 = (85 << 16) | (235 << 8) | 160;
+pub const DEFAULT_FREEZE_TIMER_WARN_COLOR: u32 = (22 << 16) | (245 << 8) | 150;
+pub const DEFAULT_FREEZE_TIMER_DANGER_COLOR: u32 = (0 << 16) | (245 << 8) | 150;
 
 /// Single slot entry stored inside the Bind Wheel (`bindwheel "<name>" "<cmd>" [color]`).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -330,6 +337,8 @@ pub struct ExtentedConfig {
     pub dynamic_fov_smoothness: i32,
     pub cinematic_camera: i32,
     pub cinematic_camera_smoothness: i32,
+    pub smooth_spec_transition: i32,
+    pub smooth_spec_transition_smoothness: i32,
     pub smooth_zoom: i32,
     pub smooth_zoom_smoothness: i32,
     pub zoom_instant_reverse: i32,
@@ -392,6 +401,35 @@ pub struct ExtentedConfig {
     pub block_chat_allow_wall_hook: i32,
     pub block_chat_allow_solid_below: i32,
     pub block_chat_notify: i32,
+    pub frozen_hammer_icon: i32,
+    pub frozen_hammer_scope: i32,
+    pub frozen_hammer_size: i32,
+    pub frozen_hammer_alpha: i32,
+    pub frozen_keep_skin: i32,
+    pub frozen_show_weapon: i32,
+    pub frozen_skin_filter: i32,
+    pub frozen_skin_intensity: i32,
+    pub frozen_skin_color: u32,
+    pub frozen_skin_feet: i32,
+    pub hook_wheel: i32,
+    pub hook_wheel_others: i32,
+    pub hook_wheel_smooth: i32,
+    pub hook_wheel_smoothness: i32,
+    pub hook_wheel_effects: i32,
+    pub hook_wheel_endless_style: i32,
+    pub hook_wheel_size: i32,
+    pub hook_wheel_color: u32,
+    pub hook_wheel_warning_color: u32,
+    pub hook_wheel_urgent_color: u32,
+    pub freeze_timer: i32,
+    pub freeze_timer_size: i32,
+    pub freeze_timer_colorize: i32,
+    pub freeze_timer_green_tiles: i32,
+    pub freeze_timer_orange_tiles: i32,
+    pub freeze_timer_safe_surface: i32,
+    pub freeze_timer_safe_color: u32,
+    pub freeze_timer_warn_color: u32,
+    pub freeze_timer_danger_color: u32,
     pub extented_binds: Vec<(String, String)>,
 }
 
@@ -689,6 +727,8 @@ impl Default for ExtentedConfig {
             dynamic_fov_smoothness: 80,
             cinematic_camera: 0,
             cinematic_camera_smoothness: 80,
+            smooth_spec_transition: 0,
+            smooth_spec_transition_smoothness: 65,
             smooth_zoom: 0,
             smooth_zoom_smoothness: 80,
             zoom_instant_reverse: 1,
@@ -751,6 +791,35 @@ impl Default for ExtentedConfig {
             block_chat_allow_wall_hook: 0,
             block_chat_allow_solid_below: 0,
             block_chat_notify: 0,
+            frozen_hammer_icon: 0,
+            frozen_hammer_scope: 0,
+            frozen_hammer_size: 70,
+            frozen_hammer_alpha: 90,
+            frozen_keep_skin: 0,
+            frozen_show_weapon: 0,
+            frozen_skin_filter: 1,
+            frozen_skin_intensity: 55,
+            frozen_skin_color: DEFAULT_FROZEN_SKIN_COLOR,
+            frozen_skin_feet: 1,
+            hook_wheel: 0,
+            hook_wheel_others: 0,
+            hook_wheel_smooth: 1,
+            hook_wheel_smoothness: 65,
+            hook_wheel_effects: 1,
+            hook_wheel_endless_style: 0,
+            hook_wheel_size: 100,
+            hook_wheel_color: DEFAULT_HOOK_WHEEL_COLOR,
+            hook_wheel_warning_color: DEFAULT_HOOK_WHEEL_WARNING_COLOR,
+            hook_wheel_urgent_color: DEFAULT_HOOK_WHEEL_URGENT_COLOR,
+            freeze_timer: 0,
+            freeze_timer_size: 12,
+            freeze_timer_colorize: 1,
+            freeze_timer_green_tiles: 3,
+            freeze_timer_orange_tiles: 1,
+            freeze_timer_safe_surface: 1,
+            freeze_timer_safe_color: DEFAULT_FREEZE_TIMER_SAFE_COLOR,
+            freeze_timer_warn_color: DEFAULT_FREEZE_TIMER_WARN_COLOR,
+            freeze_timer_danger_color: DEFAULT_FREEZE_TIMER_DANGER_COLOR,
             extented_binds: Vec::new(),
         }
     }
@@ -1250,6 +1319,12 @@ impl ExtentedConfig {
             "re_cinematic_camera_smoothness" => {
                 self.cinematic_camera_smoothness = val.clamp(0, 100);
             }
+            "re_smooth_spec_transition" => {
+                self.smooth_spec_transition = i32::from(val != 0);
+            }
+            "re_smooth_spec_transition_smoothness" => {
+                self.smooth_spec_transition_smoothness = val.clamp(10, 100);
+            }
             "re_smooth_zoom" => self.smooth_zoom = i32::from(val != 0),
             "re_smooth_zoom_smoothness" => {
                 self.smooth_zoom_smoothness = val.clamp(0, 100);
@@ -1326,6 +1401,30 @@ impl ExtentedConfig {
                 self.block_chat_allow_solid_below = i32::from(val != 0);
             }
             "re_block_chat_notify" => self.block_chat_notify = i32::from(val != 0),
+            "re_frozen_hammer_icon" => self.frozen_hammer_icon = i32::from(val != 0),
+            "re_frozen_hammer_scope" => self.frozen_hammer_scope = val.clamp(0, 2),
+            "re_frozen_hammer_size" => self.frozen_hammer_size = val.clamp(40, 150),
+            "re_frozen_hammer_alpha" => self.frozen_hammer_alpha = val.clamp(20, 100),
+            "re_frozen_keep_skin" => self.frozen_keep_skin = i32::from(val != 0),
+            "re_frozen_show_weapon" => self.frozen_show_weapon = i32::from(val != 0),
+            "re_frozen_skin_filter" => self.frozen_skin_filter = val.clamp(0, 4),
+            "re_frozen_skin_intensity" => self.frozen_skin_intensity = val.clamp(0, 100),
+            "re_frozen_skin_feet" => self.frozen_skin_feet = i32::from(val != 0),
+            "re_hook_wheel" => self.hook_wheel = i32::from(val != 0),
+            "re_hook_wheel_others" => self.hook_wheel_others = i32::from(val != 0),
+            "re_hook_wheel_smooth" => self.hook_wheel_smooth = i32::from(val != 0),
+            "re_hook_wheel_smoothness" => self.hook_wheel_smoothness = val.clamp(10, 95),
+            "re_hook_wheel_effects" => self.hook_wheel_effects = i32::from(val != 0),
+            "re_hook_wheel_endless_style" => self.hook_wheel_endless_style = val.clamp(0, 1),
+            "re_hook_wheel_size" => self.hook_wheel_size = val.clamp(50, 200),
+            "re_freeze_timer" => self.freeze_timer = i32::from(val != 0),
+            "re_freeze_timer_size" => self.freeze_timer_size = val.clamp(7, 22),
+            "re_freeze_timer_colorize" => self.freeze_timer_colorize = i32::from(val != 0),
+            "re_freeze_timer_green_tiles" => self.freeze_timer_green_tiles = val.clamp(1, 10),
+            "re_freeze_timer_orange_tiles" => self.freeze_timer_orange_tiles = val.clamp(0, 5),
+            "re_freeze_timer_safe_surface" => {
+                self.freeze_timer_safe_surface = i32::from(val != 0);
+            }
             _ => unreachable!(),
         }
         Ok(())
@@ -1638,6 +1737,8 @@ impl ExtentedConfig {
             "re_dynamic_fov_smoothness" => self.dynamic_fov_smoothness,
             "re_cinematic_camera" => self.cinematic_camera,
             "re_cinematic_camera_smoothness" => self.cinematic_camera_smoothness,
+            "re_smooth_spec_transition" => self.smooth_spec_transition,
+            "re_smooth_spec_transition_smoothness" => self.smooth_spec_transition_smoothness,
             "re_smooth_zoom" => self.smooth_zoom,
             "re_smooth_zoom_smoothness" => self.smooth_zoom_smoothness,
             "re_zoom_instant_reverse" => self.zoom_instant_reverse,
@@ -1699,6 +1800,37 @@ impl ExtentedConfig {
             "re_block_chat_allow_wall_hook" => self.block_chat_allow_wall_hook,
             "re_block_chat_allow_solid_below" => self.block_chat_allow_solid_below,
             "re_block_chat_notify" => self.block_chat_notify,
+            "re_frozen_hammer_icon" => self.frozen_hammer_icon,
+            "re_frozen_hammer_scope" => self.frozen_hammer_scope,
+            "re_frozen_hammer_size" => self.frozen_hammer_size,
+            "re_frozen_hammer_alpha" => self.frozen_hammer_alpha,
+            "re_frozen_keep_skin" => self.frozen_keep_skin,
+            "re_frozen_show_weapon" => self.frozen_show_weapon,
+            "re_frozen_skin_filter" => self.frozen_skin_filter,
+            "re_frozen_skin_intensity" => self.frozen_skin_intensity,
+            "re_frozen_skin_color" => return Some(self.frozen_skin_color.to_string()),
+            "re_frozen_skin_feet" => self.frozen_skin_feet,
+            "re_hook_wheel" => self.hook_wheel,
+            "re_hook_wheel_others" => self.hook_wheel_others,
+            "re_hook_wheel_smooth" => self.hook_wheel_smooth,
+            "re_hook_wheel_smoothness" => self.hook_wheel_smoothness,
+            "re_hook_wheel_effects" => self.hook_wheel_effects,
+            "re_hook_wheel_endless_style" => self.hook_wheel_endless_style,
+            "re_hook_wheel_size" => self.hook_wheel_size,
+            "re_hook_wheel_color" => return Some(self.hook_wheel_color.to_string()),
+            "re_hook_wheel_warning_color" => return Some(self.hook_wheel_warning_color.to_string()),
+            "re_hook_wheel_urgent_color" => return Some(self.hook_wheel_urgent_color.to_string()),
+            "re_freeze_timer" => self.freeze_timer,
+            "re_freeze_timer_size" => self.freeze_timer_size,
+            "re_freeze_timer_colorize" => self.freeze_timer_colorize,
+            "re_freeze_timer_green_tiles" => self.freeze_timer_green_tiles,
+            "re_freeze_timer_orange_tiles" => self.freeze_timer_orange_tiles,
+            "re_freeze_timer_safe_surface" => self.freeze_timer_safe_surface,
+            "re_freeze_timer_safe_color" => return Some(self.freeze_timer_safe_color.to_string()),
+            "re_freeze_timer_warn_color" => return Some(self.freeze_timer_warn_color.to_string()),
+            "re_freeze_timer_danger_color" => {
+                return Some(self.freeze_timer_danger_color.to_string());
+            }
             "re_player_indicator_alive_color" => {
                 return Some(self.player_indicator_alive_color.to_string());
             }
@@ -2006,6 +2138,8 @@ re_dynamic_fov_amount {}\n\
 re_dynamic_fov_smoothness {}\n\
 re_cinematic_camera {}\n\
 re_cinematic_camera_smoothness {}\n\
+re_smooth_spec_transition {}\n\
+re_smooth_spec_transition_smoothness {}\n\
 re_smooth_zoom {}\n\
 re_smooth_zoom_smoothness {}\n\
 re_zoom_instant_reverse {}\n\
@@ -2066,7 +2200,36 @@ re_block_pause_notify {}\n\
 re_block_chat_in_air {}\n\
 re_block_chat_allow_wall_hook {}\n\
 re_block_chat_allow_solid_below {}\n\
-re_block_chat_notify {}\n",
+re_block_chat_notify {}\n\
+re_frozen_hammer_icon {}\n\
+re_frozen_hammer_scope {}\n\
+re_frozen_hammer_size {}\n\
+re_frozen_hammer_alpha {}\n\
+re_frozen_keep_skin {}\n\
+re_frozen_show_weapon {}\n\
+re_frozen_skin_filter {}\n\
+re_frozen_skin_intensity {}\n\
+re_frozen_skin_color {}\n\
+re_frozen_skin_feet {}\n\
+re_hook_wheel {}\n\
+re_hook_wheel_others {}\n\
+re_hook_wheel_smooth {}\n\
+re_hook_wheel_smoothness {}\n\
+re_hook_wheel_effects {}\n\
+re_hook_wheel_endless_style {}\n\
+re_hook_wheel_size {}\n\
+re_hook_wheel_color {}\n\
+re_hook_wheel_warning_color {}\n\
+re_hook_wheel_urgent_color {}\n\
+re_freeze_timer {}\n\
+re_freeze_timer_size {}\n\
+re_freeze_timer_colorize {}\n\
+re_freeze_timer_green_tiles {}\n\
+re_freeze_timer_orange_tiles {}\n\
+re_freeze_timer_safe_surface {}\n\
+re_freeze_timer_safe_color {}\n\
+re_freeze_timer_warn_color {}\n\
+re_freeze_timer_danger_color {}\n",
             escape_quotes(&self.custom_font),
             self.font_size.clamp(70, 150),
             self.hammer_mode.clamp(0, 2),
@@ -2366,6 +2529,8 @@ re_block_chat_notify {}\n",
             self.dynamic_fov_smoothness.clamp(0, 100),
             i32::from(self.cinematic_camera != 0),
             self.cinematic_camera_smoothness.clamp(0, 100),
+            i32::from(self.smooth_spec_transition != 0),
+            self.smooth_spec_transition_smoothness.clamp(10, 100),
             i32::from(self.smooth_zoom != 0),
             self.smooth_zoom_smoothness.clamp(0, 100),
             i32::from(self.zoom_instant_reverse != 0),
@@ -2435,6 +2600,35 @@ re_block_chat_notify {}\n",
             i32::from(self.block_chat_allow_wall_hook != 0),
             i32::from(self.block_chat_allow_solid_below != 0),
             i32::from(self.block_chat_notify != 0),
+            i32::from(self.frozen_hammer_icon != 0),
+            self.frozen_hammer_scope.clamp(0, 2),
+            self.frozen_hammer_size.clamp(40, 150),
+            self.frozen_hammer_alpha.clamp(20, 100),
+            i32::from(self.frozen_keep_skin != 0),
+            i32::from(self.frozen_show_weapon != 0),
+            self.frozen_skin_filter.clamp(0, 4),
+            self.frozen_skin_intensity.clamp(0, 100),
+            self.frozen_skin_color & 0x00FF_FFFF,
+            i32::from(self.frozen_skin_feet != 0),
+            i32::from(self.hook_wheel != 0),
+            i32::from(self.hook_wheel_others != 0),
+            i32::from(self.hook_wheel_smooth != 0),
+            self.hook_wheel_smoothness.clamp(10, 95),
+            i32::from(self.hook_wheel_effects != 0),
+            self.hook_wheel_endless_style.clamp(0, 1),
+            self.hook_wheel_size.clamp(50, 200),
+            self.hook_wheel_color & 0x00FF_FFFF,
+            self.hook_wheel_warning_color & 0x00FF_FFFF,
+            self.hook_wheel_urgent_color & 0x00FF_FFFF,
+            i32::from(self.freeze_timer != 0),
+            self.freeze_timer_size.clamp(7, 22),
+            i32::from(self.freeze_timer_colorize != 0),
+            self.freeze_timer_green_tiles.clamp(1, 10),
+            self.freeze_timer_orange_tiles.clamp(0, 5),
+            i32::from(self.freeze_timer_safe_surface != 0),
+            self.freeze_timer_safe_color & 0x00FF_FFFF,
+            self.freeze_timer_warn_color & 0x00FF_FFFF,
+            self.freeze_timer_danger_color & 0x00FF_FFFF,
         );
         for (bind_key, bind_cmd) in &self.extented_binds {
             out.push_str("bind ");
@@ -2508,6 +2702,13 @@ re_block_chat_notify {}\n",
             "re_bindwheel_bg_color" => Some((&mut self.bindwheel_bg_color, false)),
             "re_bindwheel_accent_color" => Some((&mut self.bindwheel_accent_color, false)),
             "re_bindwheel_border_color" => Some((&mut self.bindwheel_border_color, false)),
+            "re_frozen_skin_color" => Some((&mut self.frozen_skin_color, false)),
+            "re_hook_wheel_color" => Some((&mut self.hook_wheel_color, false)),
+            "re_hook_wheel_warning_color" => Some((&mut self.hook_wheel_warning_color, false)),
+            "re_hook_wheel_urgent_color" => Some((&mut self.hook_wheel_urgent_color, false)),
+            "re_freeze_timer_safe_color" => Some((&mut self.freeze_timer_safe_color, false)),
+            "re_freeze_timer_warn_color" => Some((&mut self.freeze_timer_warn_color, false)),
+            "re_freeze_timer_danger_color" => Some((&mut self.freeze_timer_danger_color, false)),
             _ => None,
         }
     }
@@ -3254,6 +3455,8 @@ mod tests {
             dynamic_fov_smoothness: 70,
             cinematic_camera: 1,
             cinematic_camera_smoothness: 65,
+            smooth_spec_transition: 1,
+            smooth_spec_transition_smoothness: 75,
             smooth_zoom: 1,
             smooth_zoom_smoothness: 75,
             zoom_instant_reverse: 0,
@@ -3329,6 +3532,35 @@ mod tests {
             block_chat_allow_wall_hook: 1,
             block_chat_allow_solid_below: 1,
             block_chat_notify: 1,
+            frozen_hammer_icon: 1,
+            frozen_hammer_scope: 1,
+            frozen_hammer_size: 95,
+            frozen_hammer_alpha: 75,
+            frozen_keep_skin: 1,
+            frozen_show_weapon: 1,
+            frozen_skin_filter: 2,
+            frozen_skin_intensity: 70,
+            frozen_skin_color: 445_566,
+            frozen_skin_feet: 0,
+            hook_wheel: 1,
+            hook_wheel_others: 1,
+            hook_wheel_smooth: 0,
+            hook_wheel_smoothness: 45,
+            hook_wheel_effects: 0,
+            hook_wheel_endless_style: 1,
+            hook_wheel_size: 135,
+            hook_wheel_color: 123_456,
+            hook_wheel_warning_color: 234_567,
+            hook_wheel_urgent_color: 345_678,
+            freeze_timer: 1,
+            freeze_timer_size: 15,
+            freeze_timer_colorize: 0,
+            freeze_timer_green_tiles: 5,
+            freeze_timer_orange_tiles: 2,
+            freeze_timer_safe_surface: 0,
+            freeze_timer_safe_color: 456_789,
+            freeze_timer_warn_color: 567_890,
+            freeze_timer_danger_color: 678_901,
             ..ExtentedConfig::default()
         };
         let mut parsed = ExtentedConfig::default();

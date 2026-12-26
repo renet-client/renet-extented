@@ -6,6 +6,7 @@
 
 use renet_client::ClientState;
 use renet_console::ColorHSLA;
+use renet_game::gamecore::HOOK_GRABBED;
 use renet_game::vmath::{
     Vec2, absolute, angle, clamp_f32, direction, distance, dot, length, mix, mix_f32, normalize,
     round_to_int,
@@ -19,7 +20,7 @@ use renet_protocol::game::{
     EMOTE_BLINK, NUM_EMOTICONS, NUM_WEAPONS, NetObjCharacter, PLAYERFLAG_AIM, PLAYERFLAG_CHATTING,
     SPEC_FREEVIEW, WEAPON_GRENADE, WEAPON_GUN, WEAPON_HAMMER, WEAPON_NINJA, WEAPON_SHOTGUN,
 };
-use renet_protocol::game7::{SKINPART_BODY, SKINPART_HANDS};
+use renet_protocol::game7::{SKINPART_BODY, SKINPART_FEET, SKINPART_HANDS};
 use renet_render::render_tools::{
     AnimState, RenderTools, SkinDescriptor, TEE_EFFECT_FROZEN, TEE_EFFECT_SPARKLE, TEE_NO_WEAPON,
     TeeRenderInfo,
@@ -855,8 +856,32 @@ impl Players {
         mut intra: f32,
     ) {
         let prev = *prev_char;
-        let player = *player_char;
+        let mut player = *player_char;
         let pc = player.character_core;
+        let is_hard_frozen = if (0..MAX_CLIENTS as i32).contains(&client_id) {
+            let ci = client_id as usize;
+            if client_id == ctx.gs.local_ids[0] || client_id == ctx.gs.local_ids[1] {
+                ctx.gs.clients[ci].predicted.freeze_end != 0
+            } else {
+                let c = &ctx.gs.clients[ci];
+                let ch = &ctx.gs.snap.characters[ci];
+                c.freeze_end != 0 || (ch.has_extended_data && ch.extended_data.freeze_end != 0)
+            }
+        } else {
+            false
+        };
+        if is_hard_frozen
+            && ctx.gs.extented.frozen_keep_skin != 0
+            && ctx.gs.extented.frozen_show_weapon != 0
+        {
+            let (wanted_weapon, _fire) = self.client_frozen_fire_and_wanted(ctx, client_id);
+            let c = &ctx.gs.clients[client_id as usize];
+            player.weapon = renet_extented::resolve_frozen_selected_weapon(
+                wanted_weapon,
+                c.predicted.active_weapon,
+                c.last_unfrozen_weapon,
+            );
+        }
 
         let position = if (0..MAX_CLIENTS as i32).contains(&client_id) {
             ctx.gs.clients[client_id as usize].render_pos
@@ -1365,6 +1390,15 @@ impl Players {
                 alpha
             ));
         }
+
+        let show_frozen_hammer = ctx.gs.extented.frozen_hammer_icon != 0
+            && is_hard_frozen
+            && !(ctx.gs.extented.frozen_keep_skin != 0
+                && ctx.gs.extented.frozen_show_weapon != 0
+                && player.weapon == WEAPON_HAMMER);
+        if show_frozen_hammer && (0..MAX_CLIENTS as i32).contains(&client_id) {
+            self.render_frozen_hammer_icon(ctx, client_id, body_pos, dir, alpha);
+        }
         if render_info.tee_render_flags & TEE_EFFECT_SPARKLE != 0 {
             crate::with_slot!(ctx, effects, |e, cx| e.sparkle_trail(cx, body_pos, alpha));
         }
@@ -1608,8 +1642,12 @@ impl Component for Players {
                 frozen = ch.has_extended_data && ch.extended_data.freeze_end != 0;
             }
 
-            if (c.render_cur.weapon == WEAPON_NINJA
-                || (frozen && !ctx.gs.game_info.no_skin_change_for_frozen))
+            let keep_frozen_skin = frozen && ctx.gs.extented.frozen_keep_skin != 0;
+            if keep_frozen_skin && ctx.gs.extented.frozen_show_weapon != 0 {
+                ri.tee_render_flags &= !TEE_NO_WEAPON;
+            }
+            if ((c.render_cur.weapon == WEAPON_NINJA && !keep_frozen_skin)
+                || (frozen && !keep_frozen_skin && !ctx.gs.game_info.no_skin_change_for_frozen))
                 && cfg.cl_show_ninja != 0
             {
                 // change the skin for the player to the ninja
@@ -1634,6 +1672,25 @@ impl Component for Players {
                 ri.color_body = rgb_col;
                 ri.color_feet = rgb_col;
             }
+            if keep_frozen_skin {
+                let time_s = ctx.client.local_time();
+                let filter = ctx.gs.extented.frozen_skin_filter;
+                let intensity = ctx.gs.extented.frozen_skin_intensity;
+                let tint = ctx.gs.extented.frozen_skin_color;
+                ri.color_body =
+                    renet_extented::apply_frozen_skin_filter(ri.color_body, filter, intensity, tint, time_s);
+                if ctx.gs.extented.frozen_skin_feet != 0 {
+                    ri.color_feet =
+                        renet_extented::apply_frozen_skin_filter(ri.color_feet, filter, intensity, tint, time_s);
+                }
+                for (part, part_color) in ri.sixup[dummy].colors.iter_mut().enumerate() {
+                    if part == SKINPART_FEET as usize && ctx.gs.extented.frozen_skin_feet == 0 {
+                        continue;
+                    }
+                    *part_color =
+                        renet_extented::apply_frozen_skin_filter(*part_color, filter, intensity, tint, time_s);
+                }
+            }
             render_infos.push(ri);
         }
 
@@ -1650,6 +1707,9 @@ impl Component for Players {
         let local_client_id = ctx.gs.snap.local_client_id;
         for client_id in 0..MAX_CLIENTS as i32 {
             if client_id == local_client_id || !Self::is_player_info_available(ctx, client_id) {
+                if !Self::is_player_info_available(ctx, client_id) {
+                    ctx.gs.hook_wheel.clear_slot(client_id as usize);
+                }
                 continue;
             }
             let (prev, cur) = {
@@ -1665,6 +1725,7 @@ impl Component for Players {
                 client_id,
                 0.0,
             );
+            self.render_hook_wheel_for_client(ctx, client_id, dt);
         }
         if local_client_id != -1 && Self::is_player_info_available(ctx, local_client_id) {
             let (prev, cur) = {
@@ -1680,6 +1741,7 @@ impl Component for Players {
                 local_client_id,
                 0.0,
             );
+            self.render_hook_wheel_for_client(ctx, local_client_id, dt);
         }
 
         // render spectating players
@@ -1784,6 +1846,169 @@ impl Component for Players {
                 0.0,
             );
         }
+    }
+}
+
+impl Players {
+    fn client_frozen_fire_and_wanted(&self, ctx: &Ctx<'_>, client_id: i32) -> (i32, i32) {
+        let ci = client_id as usize;
+        let is_local_0 = client_id == ctx.gs.local_ids[0];
+        let is_local_1 = client_id == ctx.gs.local_ids[1];
+        if is_local_0 || is_local_1 {
+            let dummy_idx = if is_local_1 { 1 } else { 0 };
+            ctx.comps
+                .controls
+                .as_ref()
+                .map(|ctrl| {
+                    let input = ctrl.input_data[dummy_idx];
+                    (input.wanted_weapon, input.fire)
+                })
+                .unwrap_or((0, 0))
+        } else if let Some(pre) = ctx.gs.clients[ci].latest_pre_input.as_ref() {
+            let dummy = ctx.dummy();
+            let tick = ctx.client.game_tick(dummy);
+            let max_age = ctx.client.game_tick_speed().max(1);
+            if (tick - pre.intended_tick).abs() <= max_age {
+                (pre.wanted_weapon, pre.fire)
+            } else {
+                (0, 0)
+            }
+        } else {
+            (0, 0)
+        }
+    }
+
+    fn render_frozen_hammer_icon(
+        &self,
+        ctx: &mut Ctx<'_>,
+        client_id: i32,
+        body_pos: Vec2,
+        dir: Vec2,
+        alpha: f32,
+    ) {
+        let ci = client_id as usize;
+        let is_local_or_dummy =
+            client_id == ctx.gs.local_ids[0] || client_id == ctx.gs.local_ids[1];
+        let same_team = !is_other_team(ctx.gs, client_id);
+        let (wanted_weapon, fire) = self.client_frozen_fire_and_wanted(ctx, client_id);
+
+        let c = &ctx.gs.clients[ci];
+        let active_or_last = if c.last_unfrozen_weapon >= 0 {
+            c.last_unfrozen_weapon
+        } else {
+            c.predicted.active_weapon
+        };
+        if !renet_extented::should_show_frozen_hammer_icon(
+            ctx.gs.extented.frozen_hammer_scope,
+            is_local_or_dummy,
+            same_team,
+            true,
+            wanted_weapon,
+            active_or_last,
+            fire,
+        ) {
+            return;
+        }
+
+        let facing_left = dir.x < 0.0;
+        let offset = Vec2::new(if facing_left { -18.0 } else { 18.0 }, -14.0);
+        let icon_pos = body_pos + offset;
+        let scale = 0.52 * (ctx.gs.extented.frozen_hammer_size.clamp(40, 150) as f32 / 100.0);
+        let icon_alpha =
+            alpha * (ctx.gs.extented.frozen_hammer_alpha.clamp(20, 100) as f32 / 100.0);
+        let quad_offset = WEAPON_HAMMER * 2 + if facing_left { 1 } else { 0 };
+        let tilt = if facing_left { 0.35 } else { -0.35 };
+
+        let mut gfx = ctx.media.graphics.borrow_mut();
+        gfx.texture_set(ctx.gs.game_skin.sprite_weapons[WEAPON_HAMMER as usize]);
+        gfx.set_color_rgba(1.0, 1.0, 1.0, icon_alpha);
+        gfx.quads_set_rotation(tilt);
+        gfx.render_quad_container_as_sprite(
+            self.weapon_emote_quad_container_index,
+            quad_offset,
+            icon_pos.x,
+            icon_pos.y,
+            scale,
+            scale,
+        );
+        gfx.quads_set_rotation(0.0);
+        gfx.set_color_rgba(1.0, 1.0, 1.0, 1.0);
+    }
+
+    fn render_hook_wheel_for_client(&self, ctx: &mut Ctx<'_>, client_id: i32, dt: f32) {
+        let dummy = ctx.dummy();
+        let is_local = client_id == ctx.gs.local_ids[0] || client_id == ctx.gs.local_ids[1];
+        let active =
+            ctx.gs.extented.hook_wheel != 0 && (is_local || ctx.gs.extented.hook_wheel_others != 0);
+        let ci = client_id as usize;
+        let fast_hook = crate::prediction::get_fast_input_hook_pos(ctx, client_id);
+        let c = &ctx.gs.clients[ci];
+        let prev = c.render_prev;
+        let cur = c.render_cur;
+        let hooked_player = fast_hook.map_or(cur.character_core.hooked_player, |s| s.hooked_player);
+        let hooked_valid = hooked_player >= 0
+            && (hooked_player as usize) < MAX_CLIENTS
+            && ctx.gs.snap.characters[hooked_player as usize].active;
+        let hook_attached = hooked_valid
+            && if let Some(sample) = fast_hook {
+                sample.active
+            } else {
+                cur.character_core.hook_state == HOOK_GRABBED
+            };
+        let source_pos = c.render_pos;
+        let target_pos = if hooked_valid {
+            ctx.gs.clients[hooked_player as usize].render_pos
+        } else {
+            source_pos
+        };
+        let intra = if c.is_predicted {
+            ctx.client.pred_intra_game_tick(dummy)
+        } else {
+            ctx.client.intra_game_tick(dummy)
+        };
+        let same_grab = prev.character_core.hook_state == HOOK_GRABBED
+            && prev.character_core.hooked_player == cur.character_core.hooked_player;
+        let hook_tick = renet_extented::interpolate_hook_tick(
+            prev.character_core.hook_tick,
+            cur.character_core.hook_tick,
+            intra,
+            same_grab,
+        );
+        let endless_hook = c.endless_hook;
+        let other_team = is_other_team(ctx.gs, client_id);
+        let cfg = ctx.config();
+        let alpha_mul = if other_team || client_id < 0 {
+            cfg.cl_show_others_alpha as f32 / 100.0
+        } else {
+            1.0
+        };
+        let input = renet_extented::HookWheelInput {
+            active,
+            hook_attached,
+            hooked_player,
+            endless_hook,
+            hook_tick,
+            hook_duration_s: ctx.gs.tuning[dummy].hook_duration.get(),
+            tick_speed: ctx.client.game_tick_speed().max(1) as f32,
+            source_pos,
+            target_pos,
+        };
+
+        let mut gfx = ctx.media.graphics.borrow_mut();
+        let view = gfx.screen();
+        let pixel_size =
+            ((view.bottom_right.x - view.top_left.x) / gfx.screen_width().max(1) as f32).max(0.1);
+        gfx.quads_set_rotation(0.0);
+        let gs = &mut *ctx.gs;
+        gs.hook_wheel.update_and_render(
+            &mut gfx,
+            &gs.extented,
+            ci,
+            dt,
+            pixel_size,
+            alpha_mul,
+            input,
+        );
     }
 }
 

@@ -2218,6 +2218,234 @@ pub const CMD_MENU_ANIM_OTHER: ExtCommandSpec = ExtCommandSpec {
     kind: CommandValueKind::Bool,
     help: "Animate start menu opening, dialogs, dropdowns, checkboxes, and inputs",
 };
+pub const CMD_FROZEN_HAMMER_ICON: ExtCommandSpec = ExtCommandSpec {
+    name: "re_frozen_hammer_icon",
+    legacy_name: "re_frozen_hammer_icon",
+    kind: CommandValueKind::Bool,
+    help: "Show a small hammer icon when a frozen player holds hammer fire",
+};
+pub const CMD_FROZEN_HAMMER_SCOPE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_frozen_hammer_scope",
+    legacy_name: "re_frozen_hammer_scope",
+    kind: CommandValueKind::Choice {
+        choices: &["All", "Teammates", "Own"],
+    },
+    help: "Players eligible for frozen hammer hold icon",
+};
+pub const CMD_FROZEN_HAMMER_SIZE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_frozen_hammer_size",
+    legacy_name: "re_frozen_hammer_size",
+    kind: CommandValueKind::Int {
+        min: 40,
+        max: 150,
+        unit: "%",
+    },
+    help: "Scale of the frozen hammer hold icon",
+};
+pub const CMD_FROZEN_HAMMER_ALPHA: ExtCommandSpec = ExtCommandSpec {
+    name: "re_frozen_hammer_alpha",
+    legacy_name: "re_frozen_hammer_alpha",
+    kind: CommandValueKind::Int {
+        min: 20,
+        max: 100,
+        unit: "%",
+    },
+    help: "Opacity of the frozen hammer hold icon",
+};
+pub const CMD_FROZEN_KEEP_SKIN: ExtCommandSpec = ExtCommandSpec {
+    name: "re_frozen_keep_skin",
+    legacy_name: "re_frozen_keep_skin",
+    kind: CommandValueKind::Bool,
+    help: "Keep player skins instead of forcing ninja skin when frozen",
+};
+pub const CMD_FROZEN_SHOW_WEAPON: ExtCommandSpec = ExtCommandSpec {
+    name: "re_frozen_show_weapon",
+    legacy_name: "re_frozen_show_weapon",
+    kind: CommandValueKind::Bool,
+    help: "Show the player's selected weapon while frozen instead of hiding weapons",
+};
+pub const CMD_FROZEN_SKIN_FILTER: ExtCommandSpec = ExtCommandSpec {
+    name: "re_frozen_skin_filter",
+    legacy_name: "re_frozen_skin_filter",
+    kind: CommandValueKind::Choice {
+        choices: &["Off", "Darken", "Ice tint", "Desaturate", "Pulse"],
+    },
+    help: "Visual filter applied to player skins while frozen",
+};
+pub const CMD_FROZEN_SKIN_INTENSITY: ExtCommandSpec = ExtCommandSpec {
+    name: "re_frozen_skin_intensity",
+    legacy_name: "re_frozen_skin_intensity",
+    kind: CommandValueKind::Int {
+        min: 0,
+        max: 100,
+        unit: "%",
+    },
+    help: "Strength of the frozen skin filter",
+};
+pub const CMD_FROZEN_SKIN_COLOR: ExtCommandSpec = ExtCommandSpec {
+    name: "re_frozen_skin_color",
+    legacy_name: "re_frozen_skin_color",
+    kind: CommandValueKind::Color,
+    help: "Tint color for frozen skin Ice tint and Pulse filters",
+};
+pub const CMD_FROZEN_SKIN_FEET: ExtCommandSpec = ExtCommandSpec {
+    name: "re_frozen_skin_feet",
+    legacy_name: "re_frozen_skin_feet",
+    kind: CommandValueKind::Bool,
+    help: "Apply the frozen skin filter to tee feet as well",
+};
+pub const CMD_HOOK_WHEEL: ExtCommandSpec = ExtCommandSpec {
+    name: "re_hook_wheel",
+    legacy_name: "re_hook_wheel",
+    kind: CommandValueKind::Bool,
+    help: "Show remaining hook duration ring while hooking a tee",
+};
+pub const CMD_HOOK_WHEEL_OTHERS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_hook_wheel_others",
+    legacy_name: "re_hook_wheel_others",
+    kind: CommandValueKind::Bool,
+    help: "Show hook wheel for other players as well",
+};
+pub const CMD_HOOK_WHEEL_SMOOTH: ExtCommandSpec = ExtCommandSpec {
+    name: "re_hook_wheel_smooth",
+    legacy_name: "re_hook_wheel_smooth",
+    kind: CommandValueKind::Bool,
+    help: "Smoothly trail the hook wheel position instead of snapping rigidly",
+};
+pub const CMD_HOOK_WHEEL_SMOOTHNESS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_hook_wheel_smoothness",
+    legacy_name: "re_hook_wheel_smoothness",
+    kind: CommandValueKind::Int {
+        min: 10,
+        max: 95,
+        unit: "%",
+    },
+    help: "Smooth position lag amount for the hook wheel",
+};
+pub const CMD_HOOK_WHEEL_EFFECTS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_hook_wheel_effects",
+    legacy_name: "re_hook_wheel_effects",
+    kind: CommandValueKind::Bool,
+    help: "Enable glow halo, urgent pulse, and grab/release ripple effects",
+};
+pub const CMD_HOOK_WHEEL_ENDLESS_STYLE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_hook_wheel_endless_style",
+    legacy_name: "re_hook_wheel_endless_style",
+    kind: CommandValueKind::Choice {
+        choices: &["Infinity", "Rainbow ring"],
+    },
+    help: "Indicator style when endless hook is active",
+};
+pub const CMD_HOOK_WHEEL_SIZE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_hook_wheel_size",
+    legacy_name: "re_hook_wheel_size",
+    kind: CommandValueKind::Int {
+        min: 50,
+        max: 200,
+        unit: "%",
+    },
+    help: "Size scale of the hook countdown wheel",
+};
+pub const CMD_HOOK_WHEEL_COLOR: ExtCommandSpec = ExtCommandSpec {
+    name: "re_hook_wheel_color",
+    legacy_name: "re_hook_wheel_color",
+    kind: CommandValueKind::Color,
+    help: "Normal hook wheel color above 45% remaining time",
+};
+pub const CMD_HOOK_WHEEL_WARNING_COLOR: ExtCommandSpec = ExtCommandSpec {
+    name: "re_hook_wheel_warning_color",
+    legacy_name: "re_hook_wheel_warning_color",
+    kind: CommandValueKind::Color,
+    help: "Warning hook wheel color between 20% and 45% remaining time",
+};
+pub const CMD_HOOK_WHEEL_URGENT_COLOR: ExtCommandSpec = ExtCommandSpec {
+    name: "re_hook_wheel_urgent_color",
+    legacy_name: "re_hook_wheel_urgent_color",
+    kind: CommandValueKind::Color,
+    help: "Urgent hook wheel color below 20% remaining time",
+};
+pub const CMD_FREEZE_TIMER: ExtCommandSpec = ExtCommandSpec {
+    name: "re_freeze_timer",
+    legacy_name: "re_freeze_timer",
+    kind: CommandValueKind::Bool,
+    help: "Show remaining freeze seconds (0.00) under the freeze bar",
+};
+pub const CMD_FREEZE_TIMER_SIZE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_freeze_timer_size",
+    legacy_name: "re_freeze_timer_size",
+    kind: CommandValueKind::Int {
+        min: 7,
+        max: 22,
+        unit: "",
+    },
+    help: "Font size of the freeze countdown timer",
+};
+pub const CMD_FREEZE_TIMER_COLORIZE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_freeze_timer_colorize",
+    legacy_name: "re_freeze_timer_colorize",
+    kind: CommandValueKind::Bool,
+    help: "Color freeze timer by simulated landing safety if released now",
+};
+pub const CMD_FREEZE_TIMER_GREEN_TILES: ExtCommandSpec = ExtCommandSpec {
+    name: "re_freeze_timer_green_tiles",
+    legacy_name: "re_freeze_timer_green_tiles",
+    kind: CommandValueKind::Int {
+        min: 1,
+        max: 10,
+        unit: "",
+    },
+    help: "Minimum clearance tiles above floor at unfreeze for green status",
+};
+pub const CMD_FREEZE_TIMER_ORANGE_TILES: ExtCommandSpec = ExtCommandSpec {
+    name: "re_freeze_timer_orange_tiles",
+    legacy_name: "re_freeze_timer_orange_tiles",
+    kind: CommandValueKind::Int {
+        min: 0,
+        max: 5,
+        unit: "",
+    },
+    help: "Minimum clearance tiles above floor at unfreeze for orange status",
+};
+pub const CMD_FREEZE_TIMER_SAFE_SURFACE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_freeze_timer_safe_surface",
+    legacy_name: "re_freeze_timer_safe_surface",
+    kind: CommandValueKind::Bool,
+    help: "Show green when a safe solid floor lies directly below",
+};
+pub const CMD_FREEZE_TIMER_SAFE_COLOR: ExtCommandSpec = ExtCommandSpec {
+    name: "re_freeze_timer_safe_color",
+    legacy_name: "re_freeze_timer_safe_color",
+    kind: CommandValueKind::Color,
+    help: "Safe / green freeze timer text color",
+};
+pub const CMD_FREEZE_TIMER_WARN_COLOR: ExtCommandSpec = ExtCommandSpec {
+    name: "re_freeze_timer_warn_color",
+    legacy_name: "re_freeze_timer_warn_color",
+    kind: CommandValueKind::Color,
+    help: "Caution / orange freeze timer text color",
+};
+pub const CMD_FREEZE_TIMER_DANGER_COLOR: ExtCommandSpec = ExtCommandSpec {
+    name: "re_freeze_timer_danger_color",
+    legacy_name: "re_freeze_timer_danger_color",
+    kind: CommandValueKind::Color,
+    help: "Danger / red freeze timer text color",
+};
+pub const CMD_SMOOTH_SPEC_TRANSITION: ExtCommandSpec = ExtCommandSpec {
+    name: "re_smooth_spec_transition",
+    legacy_name: "re_smooth_spec_transition",
+    kind: CommandValueKind::Bool,
+    help: "Smoothly transition camera when switching spectator targets or modes (freeview, follow, multiview)",
+};
+pub const CMD_SMOOTH_SPEC_TRANSITION_SMOOTHNESS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_smooth_spec_transition_smoothness",
+    legacy_name: "re_smooth_spec_transition_smoothness",
+    kind: CommandValueKind::Int {
+        min: 10,
+        max: 100,
+        unit: "%",
+    },
+    help: "Transition smoothness when switching spectator targets or modes",
+};
 pub const CMD_UNPAUSE_ON_MOVE: ExtCommandSpec = ExtCommandSpec {
     name: "re_unpause_on_move",
     legacy_name: "re_unpause_on_move",
@@ -3128,6 +3356,37 @@ pub const EXTENTED_COMMANDS: &[ExtCommandSpec] = &[
     CMD_BLOCK_CHAT_ALLOW_WALL_HOOK,
     CMD_BLOCK_CHAT_ALLOW_SOLID_BELOW,
     CMD_BLOCK_CHAT_NOTIFY,
+    CMD_FROZEN_HAMMER_ICON,
+    CMD_FROZEN_HAMMER_SCOPE,
+    CMD_FROZEN_HAMMER_SIZE,
+    CMD_FROZEN_HAMMER_ALPHA,
+    CMD_FROZEN_KEEP_SKIN,
+    CMD_FROZEN_SHOW_WEAPON,
+    CMD_FROZEN_SKIN_FILTER,
+    CMD_FROZEN_SKIN_INTENSITY,
+    CMD_FROZEN_SKIN_COLOR,
+    CMD_FROZEN_SKIN_FEET,
+    CMD_HOOK_WHEEL,
+    CMD_HOOK_WHEEL_OTHERS,
+    CMD_HOOK_WHEEL_SMOOTH,
+    CMD_HOOK_WHEEL_SMOOTHNESS,
+    CMD_HOOK_WHEEL_EFFECTS,
+    CMD_HOOK_WHEEL_ENDLESS_STYLE,
+    CMD_HOOK_WHEEL_SIZE,
+    CMD_HOOK_WHEEL_COLOR,
+    CMD_HOOK_WHEEL_WARNING_COLOR,
+    CMD_HOOK_WHEEL_URGENT_COLOR,
+    CMD_FREEZE_TIMER,
+    CMD_FREEZE_TIMER_SIZE,
+    CMD_FREEZE_TIMER_COLORIZE,
+    CMD_FREEZE_TIMER_GREEN_TILES,
+    CMD_FREEZE_TIMER_ORANGE_TILES,
+    CMD_FREEZE_TIMER_SAFE_SURFACE,
+    CMD_FREEZE_TIMER_SAFE_COLOR,
+    CMD_FREEZE_TIMER_WARN_COLOR,
+    CMD_FREEZE_TIMER_DANGER_COLOR,
+    CMD_SMOOTH_SPEC_TRANSITION,
+    CMD_SMOOTH_SPEC_TRANSITION_SMOOTHNESS,
 ];
 
 #[cfg(test)]

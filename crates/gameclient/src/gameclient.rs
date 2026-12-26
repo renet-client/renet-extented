@@ -721,6 +721,7 @@ pub fn on_reset(ctx: &mut Ctx<'_>) {
     gs.freeze_alone_tracker.reset();
     gs.auto_reply_tracker.reset();
     gs.mention_bubbles.reset();
+    gs.hook_wheel.reset();
 
     for c in &mut gs.clients {
         c.reset_fields();
@@ -1962,8 +1963,11 @@ fn on_game_message(
         }
         NetMsg::SvPreInput(m) => {
             ctx.gs.received_pre_input = true;
-            ctx.gs.clients[m.owner as usize].pre_inputs[m.intended_tick.rem_euclid(200) as usize] =
-                m.clone();
+            if (0..MAX_CLIENTS).contains(&m.owner) {
+                let c = &mut ctx.gs.clients[m.owner as usize];
+                c.pre_inputs[m.intended_tick.rem_euclid(200) as usize] = m.clone();
+                c.latest_pre_input = Some(m.clone());
+            }
         }
         NetMsg::SvSaveCode(m) => on_save_code_net_message(ctx, m),
         NetMsg::SvRecord(NetMsgSvRecord {

@@ -78,6 +78,7 @@ pub struct Camera {
     drift: renet_extented::CameraDriftState,
     dynamic_fov: renet_extented::DynamicFovZoom,
     freeview_smoothing: renet_extented::FreeviewCameraSmoothing,
+    spectator_transition: renet_extented::SpectatorTransitionState,
     zoom_smoothing_is_reset: bool,
     smooth_zoom_mode: bool,
     smooth_zoom_value: i32,
@@ -132,6 +133,7 @@ impl Default for Camera {
             drift: renet_extented::CameraDriftState::default(),
             dynamic_fov: renet_extented::DynamicFovZoom::default(),
             freeview_smoothing: renet_extented::FreeviewCameraSmoothing::default(),
+            spectator_transition: renet_extented::SpectatorTransitionState::default(),
             zoom_smoothing_is_reset: false,
             smooth_zoom_mode: false,
             smooth_zoom_value: 80,
@@ -497,8 +499,8 @@ impl Camera {
             zoom_changed = true;
         }
 
-        // snap zoom when going in and out of spectating
-        if zoom_changed && self.was_spectating != env.spec_active {
+        // snap zoom when going in and out of spectating (unless smooth spec transitions are enabled)
+        if zoom_changed && self.was_spectating != env.spec_active && ext.smooth_spec_transition == 0 {
             self.zoom = self.zoom_smoothing_target;
             self.zooming = false;
         }
@@ -832,58 +834,90 @@ impl Camera {
 
         let spec_id = env.spec_id;
 
-        // start smoothing from the current position when the target changes
-        if self.camera_smoothing && spec_id != self.prev_spec_id {
+        if ext.smooth_spec_transition != 0 {
             self.camera_smoothing = false;
-        }
+            let trans_snap = renet_extented::SpectatorTransitionSnapshot {
+                valid_state: true,
+                spec_active: env.spec_active,
+                multi_view_active: env.multi_view_active,
+                spec_use_position: env.spec_use_position,
+                spec_id: env.spec_id,
+                demo_spec_id: env.demo_spec_id,
+                client_state: env.client_state_id,
+                dummy: d,
+                is_demo: env.state_demo,
+                demo_paused: env.demo_paused,
+                demo_speed: env.demo_speed,
+                demo_tick: env.demo_tick,
+                tick_speed: env.tick_speed,
+            };
+            let (next_center, active) = self.spectator_transition.update(
+                true,
+                ext.smooth_spec_transition_smoothness,
+                trans_snap,
+                self.prev_center,
+                self.center,
+                env.render_frame_time,
+            );
+            if active {
+                self.center = next_center;
+            }
+        } else {
+            self.spectator_transition.reset();
 
-        if env.spec_active
-            && (spec_id != self.prev_spec_id
-                || (self.camera_smoothing && self.camera_smoothing_target != self.center)) // the target is moving during camera smoothing
-            && !(!self.was_spectating && self.center != self.prev_center) // dont smooth when starting to spectate
-            && self.cam_type != CAMTYPE_SPEC
-            && !env.multi_view_active
-        {
-            let now = env.local_time;
-            if !self.camera_smoothing {
-                self.center_before_smoothing = self.prev_center;
+            // start smoothing from the current position when the target changes
+            if self.camera_smoothing && spec_id != self.prev_spec_id {
+                self.camera_smoothing = false;
             }
 
-            let mut derivative = Vec2::new(0.0, 0.0);
+            if env.spec_active
+                && (spec_id != self.prev_spec_id
+                    || (self.camera_smoothing && self.camera_smoothing_target != self.center)) // the target is moving during camera smoothing
+                && !(!self.was_spectating && self.center != self.prev_center) // dont smooth when starting to spectate
+                && self.cam_type != CAMTYPE_SPEC
+                && !env.multi_view_active
+            {
+                let now = env.local_time;
+                if !self.camera_smoothing {
+                    self.center_before_smoothing = self.prev_center;
+                }
+
+                let mut derivative = Vec2::new(0.0, 0.0);
+                if self.camera_smoothing {
+                    let progress = self.camera_smoothing_progress(now);
+                    derivative.x = self.camera_smoothing_bezier_x.derivative(progress);
+                    derivative.y = self.camera_smoothing_bezier_y.derivative(progress);
+                }
+
+                self.camera_smoothing_target = self.center;
+                self.camera_smoothing_bezier_x = CubicBezier::with(
+                    self.center_before_smoothing.x,
+                    derivative.x,
+                    0.0,
+                    self.camera_smoothing_target.x,
+                );
+                self.camera_smoothing_bezier_y = CubicBezier::with(
+                    self.center_before_smoothing.y,
+                    derivative.y,
+                    0.0,
+                    self.camera_smoothing_target.y,
+                );
+
+                if !self.camera_smoothing {
+                    self.camera_smoothing_start = now;
+                    self.camera_smoothing_end = now + cfg.cl_smooth_spectating_time as f32 / 1000.0;
+                }
+
+                if !self.camera_smoothing {
+                    self.camera_smoothing_center = self.prev_center;
+                }
+
+                self.camera_smoothing = true;
+            }
+
             if self.camera_smoothing {
-                let progress = self.camera_smoothing_progress(now);
-                derivative.x = self.camera_smoothing_bezier_x.derivative(progress);
-                derivative.y = self.camera_smoothing_bezier_y.derivative(progress);
+                self.center = self.camera_smoothing_center;
             }
-
-            self.camera_smoothing_target = self.center;
-            self.camera_smoothing_bezier_x = CubicBezier::with(
-                self.center_before_smoothing.x,
-                derivative.x,
-                0.0,
-                self.camera_smoothing_target.x,
-            );
-            self.camera_smoothing_bezier_y = CubicBezier::with(
-                self.center_before_smoothing.y,
-                derivative.y,
-                0.0,
-                self.camera_smoothing_target.y,
-            );
-
-            if !self.camera_smoothing {
-                self.camera_smoothing_start = now;
-                self.camera_smoothing_end = now + cfg.cl_smooth_spectating_time as f32 / 1000.0;
-            }
-
-            if !self.camera_smoothing {
-                self.camera_smoothing_center = self.prev_center;
-            }
-
-            self.camera_smoothing = true;
-        }
-
-        if self.camera_smoothing {
-            self.center = self.camera_smoothing_center;
         }
 
         self.prev_center = self.center;
@@ -899,6 +933,7 @@ impl Camera {
         self.drift.reset();
         self.dynamic_fov.reset();
         self.freeview_smoothing.reset();
+        self.spectator_transition.reset();
         self.zoom_smoothing_is_reset = false;
 
         self.zoom = Self::zoom_steps_to_value((cfg.cl_default_zoom - 10) as f32);

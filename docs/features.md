@@ -15,6 +15,8 @@ All extended settings are available in **Settings → Extented** and organized i
 
 - **Hammer mode**: keep standard hammer behavior, rotate the hammer toward your cursor, or rotate it with gun-style recoil and hand rendering.
 - **White feet**: draw custom-colored tee feet using crisp white foot textures.
+- **Keep skin when frozen**: display players' actual skins instead of forcing the ninja skin while frozen, with an optional **Show selected weapon** toggle to display each frozen tee's selected weapon instead of hiding weapons, plus a **Frozen skin filter** (**Off**, **Darken**, **Ice tint**, **Desaturate**, or **Pulse**), adjustable **Filter intensity**, custom **Frozen skin tint** color, and **Tint frozen feet**.
+- **Frozen hammer hold icon**: show a small hammer texture beside frozen players who are holding hammer attack, with configurable **Frozen hammer scope** (**All**, **Teammates**, or **Own**), **Frozen hammer size**, and **Frozen hammer alpha**.
 
 ### Hammer hit
 
@@ -55,6 +57,7 @@ Shows a vertical indicator from your tee up to its maximum jump apex so you can 
 - **Camera drift**: smoothly drifts the camera toward velocity/movement direction with adjustable **Drift amount**, **Drift smoothness**, and **Reverse drift**.
 - **Dynamic FOV**: dynamically scales camera zoom according to speed with adjustable **Dynamic FOV amount** and **Dynamic FOV smoothness** without altering your base zoom level.
 - **Smooth freeview camera**: applies smooth easing to freeview spectator/demo camera movement with configurable **Freeview smoothness**.
+- **Smooth spectator target transition**: smoothly glides the camera (and zoom) without abrupt snaps when switching spectator targets, toggling between freeview, player-follow, and multi-view modes, or entering and exiting spectate mode, with an adjustable **Transition smoothness** slider.
 - **Smooth zoom**: smoothly eases camera zoom transitions toward each zoom step without shrinking the step size, with an adjustable **Zoom smoothness** slider.
 - **Instant zoom reverse**: snaps zoom velocity cleanly when reversing zoom direction.
 
@@ -84,6 +87,25 @@ Displays incoming chat mentions and whispers as compact stacked on-screen bubble
 - Adjust the opening and closing animation speed (`0–1000 ms`, or turn animation off).
 - Switch between **Standard** opening and clockwise **One by one** animation.
 - Enable **Enlarge on hover** to scale and nudge the hovered emote, with a separate **Hover animation speed** slider.
+
+### Hook wheel
+
+Shows a compact countdown ring between a hooked player and the player hooking them so you can see exactly how much hook time remains:
+
+- Toggle **Show for other players** in addition to your own hook.
+- Enable **Smooth position animation** with adjustable **Smoothness** so the wheel trails hook movement smoothly instead of snapping rigidly, plus **Wheel glow and pulse effects** (halo glow, urgent pulse near release, and grab/release ripples).
+- Choose the **Endless hook style** (**Infinity** symbol or flowing **Rainbow ring**).
+- Customize **Wheel size**, **Base color**, **Warning color**, and **Urgent color**.
+
+### Freeze timer
+
+Displays the remaining freeze duration as a `0.00` second counter directly beneath each freeze bar:
+
+- Adjust **Timer font size** (`7–22 px`).
+- Enable **Colorize by landing safety** to predict what happens if the frozen player is released at the current moment:
+  - **Safe color** (green): enough vertical clearance (`Safe height (tiles)`, default `3`) or **Green over safe surface** when a solid floor lies cleanly below.
+  - **Warning color** (orange): tight clearance (`Warning height (tiles)`, default `1`) above floor or hazard.
+  - **Danger color** (red): releasing now would immediately fall into freeze, death, or evil teleport tiles.
 
 ### Detailed votes
 

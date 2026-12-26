@@ -18,11 +18,14 @@ pub mod enhanced_chat;
 pub mod fast_input;
 pub mod floating_chat;
 pub mod fonts;
+pub mod freeze_timer;
+pub mod frozen_hammer;
 pub mod frozen_tees;
 pub mod gores;
 mod gores_prediction;
 pub mod hammer;
 pub mod hammer_hit;
+pub mod hook_wheel;
 pub mod hud_weapon_anim;
 pub mod info_panel;
 pub mod input_enhancements;
@@ -60,6 +63,7 @@ pub use bind_wheel::{
 };
 pub use camera::{
     CameraDriftState, DynamicFovZoom, FreeviewCameraSmoothing, FreeviewSnapshot,
+    SpectatorCameraMode, SpectatorTransitionSnapshot, SpectatorTransitionState,
     smooth_log_zoom_step, transition_progress, zoom_derivative_on_retarget,
     zoom_target_base_on_retarget,
 };
@@ -204,5 +208,19 @@ pub use tee_tail::{
 pub use accidental_press::{
     AirPauseCommandKind, has_solid_surface_below, is_pause_or_spec_chat_command,
     parse_pause_or_spec_chat_command, should_block_midair_action,
+};
+pub use freeze_timer::{
+    FreezeLandingSafety, classify_freeze_outcome, evaluate_freeze_landing_safety,
+    format_freeze_seconds, freeze_timer_color, render_freeze_timer_text,
+};
+pub use frozen_hammer::{
+    FROZEN_FILTER_DARKEN, FROZEN_FILTER_DESATURATE, FROZEN_FILTER_ICE, FROZEN_FILTER_OFF,
+    FROZEN_FILTER_PULSE, FROZEN_HAMMER_SCOPE_ALL, FROZEN_HAMMER_SCOPE_OWN,
+    FROZEN_HAMMER_SCOPE_TEAMMATES, apply_frozen_skin_filter, resolve_frozen_selected_weapon,
+    should_show_frozen_hammer_icon,
+};
+pub use hook_wheel::{
+    HOOK_WHEEL_ENDLESS_INFINITY, HOOK_WHEEL_ENDLESS_RING, HookWheelInput, HookWheelTracker,
+    hook_countdown_color, hook_countdown_progress, interpolate_hook_tick,
 };
 pub use voting_ext::{QueuedVote, VoteCallKind, VoteExtTracker};

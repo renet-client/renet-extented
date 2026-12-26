@@ -354,6 +354,8 @@ pub struct ClientData {
     pub evolved: NetObjCharacter,
 
     pub pre_inputs: Box<[NetMsgSvPreInput; 200]>,
+    pub latest_pre_input: Option<NetMsgSvPreInput>,
+    pub last_unfrozen_weapon: i32,
 
     // rendered characters
     pub render_cur: NetObjCharacter,
@@ -433,6 +435,8 @@ impl ClientData {
             snapped: NetObjCharacter::default(),
             evolved: NetObjCharacter::default(),
             pre_inputs: Box::new(std::array::from_fn(|_| NetMsgSvPreInput::default())),
+            latest_pre_input: None,
+            last_unfrozen_weapon: -1,
             render_cur: NetObjCharacter::default(),
             render_prev: NetObjCharacter::default(),
             render_pos: Default::default(),
@@ -522,6 +526,8 @@ impl ClientData {
         for pre_input in self.pre_inputs.iter_mut() {
             pre_input.intended_tick = -1;
         }
+        self.latest_pre_input = None;
+        self.last_unfrozen_weapon = -1;
 
         self.render_cur.character_core.tick = -1;
         self.render_prev.character_core.tick = -1;
@@ -927,6 +933,7 @@ pub struct GameState {
     pub auto_reply_tracker: renet_extented::AutoReplyTracker,
     pub mention_bubbles: renet_extented::MentionBubblesState,
     pub chat_filter: renet_extented::ChatFilterState,
+    pub hook_wheel: renet_extented::HookWheelTracker,
 }
 
 impl GameState {
@@ -1049,6 +1056,7 @@ impl GameState {
             auto_reply_tracker: renet_extented::AutoReplyTracker::default(),
             mention_bubbles: renet_extented::MentionBubblesState::default(),
             chat_filter: renet_extented::ChatFilterState::default(),
+            hook_wheel: renet_extented::HookWheelTracker::default(),
         }
     }
 }

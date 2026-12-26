@@ -5,6 +5,7 @@ mod camera;
 mod chat_filter;
 mod desktop_notify;
 mod floating_chat;
+mod freeze_hook;
 mod gores;
 mod info_panel;
 mod jump_height;
@@ -21,6 +22,7 @@ use camera::CameraUiState;
 use chat_filter::ChatFilterUiState;
 use desktop_notify::QolExtraUiState;
 use floating_chat::FloatingChatUiState;
+use freeze_hook::FreezeHookUiState;
 use info_panel::InfoPanelUiState;
 use network_input::NetworkInputUiState;
 use notifications::NotificationCenterUiState;
@@ -182,6 +184,7 @@ pub struct ExtentedUiState {
     pub(super) hud_last_notify_offset_y: ExtSliderState,
     visuals_extra: VisualsExtraUiState,
     floating_chat: FloatingChatUiState,
+    freeze_hook: FreezeHookUiState,
     pub(super) mention_bubbles_id: UiId,
     pub(super) mention_bubbles_size: ExtSliderState,
     pub(super) mention_bubbles_x: ExtSliderState,
@@ -266,6 +269,7 @@ impl Default for ExtentedUiState {
             hud_last_notify_offset_y: ExtSliderState::default(),
             visuals_extra: VisualsExtraUiState::default(),
             floating_chat: FloatingChatUiState::default(),
+            freeze_hook: FreezeHookUiState::default(),
             mention_bubbles_id: UiId::new_unique(),
             mention_bubbles_size: ExtSliderState::default(),
             mention_bubbles_x: ExtSliderState::default(),

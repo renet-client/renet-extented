@@ -924,6 +924,15 @@ pub fn finish_snapshot_state(
         gs.clients[i].friend = not_self && is_friend(&gs.clients[i].name, &gs.clients[i].clan);
         // update foe state
         gs.clients[i].foe = not_self && is_foe(&gs.clients[i].name, &gs.clients[i].clan);
+        if !gs.snap.characters[i].active {
+            gs.clients[i].latest_pre_input = None;
+            gs.clients[i].last_unfrozen_weapon = -1;
+        } else if gs.clients[i].freeze_end == 0 && !gs.clients[i].deep_frozen {
+            let w = gs.snap.characters[i].cur.weapon;
+            if w != WEAPON_NINJA {
+                gs.clients[i].last_unfrozen_weapon = w;
+            }
+        }
     }
 
     // check if we received all finish times

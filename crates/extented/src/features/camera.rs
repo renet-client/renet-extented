@@ -313,6 +313,167 @@ pub fn zoom_derivative_on_retarget(
     }
 }
 
+/// High-level spectator/camera mode used to detect mode switches cleanly.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SpectatorCameraMode {
+    #[default]
+    Playing,
+    Freeview,
+    Follow,
+    MultiView,
+}
+
+/// Snapshot metadata for smooth transitions across targets and camera modes.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct SpectatorTransitionSnapshot {
+    pub valid_state: bool,
+    pub spec_active: bool,
+    pub multi_view_active: bool,
+    pub spec_use_position: bool,
+    pub spec_id: i32,
+    pub demo_spec_id: i32,
+    pub client_state: i32,
+    pub dummy: usize,
+    pub is_demo: bool,
+    pub demo_paused: bool,
+    pub demo_speed: f32,
+    pub demo_tick: i32,
+    pub tick_speed: i32,
+}
+
+impl SpectatorTransitionSnapshot {
+    pub fn mode(&self) -> SpectatorCameraMode {
+        if !self.spec_active {
+            SpectatorCameraMode::Playing
+        } else if self.multi_view_active {
+            SpectatorCameraMode::MultiView
+        } else if self.spec_use_position {
+            SpectatorCameraMode::Follow
+        } else {
+            SpectatorCameraMode::Freeview
+        }
+    }
+}
+
+/// Critically-damped spring camera transition when switching spectator targets or modes.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct SpectatorTransitionState {
+    pub initialized: bool,
+    pub transitioning: bool,
+    pub position: Vec2,
+    pub velocity: Vec2,
+    previous: SpectatorTransitionSnapshot,
+}
+
+impl SpectatorTransitionState {
+    pub fn reset(&mut self) {
+        self.initialized = false;
+        self.transitioning = false;
+        self.position = Vec2::default();
+        self.velocity = Vec2::default();
+        self.previous = SpectatorTransitionSnapshot::default();
+    }
+
+    pub fn update(
+        &mut self,
+        enabled: bool,
+        smoothness: i32,
+        input: SpectatorTransitionSnapshot,
+        current: Vec2,
+        target: Vec2,
+        dt: f32,
+    ) -> (Vec2, bool) {
+        if !enabled || !input.valid_state || smoothness <= 0 {
+            self.reset();
+            return (target, false);
+        }
+
+        let delta_t = dt.clamp(0.0, 0.25);
+        let mut hard_reset = !self.initialized
+            || !self.position.x.is_finite()
+            || !self.position.y.is_finite()
+            || self.previous.client_state != input.client_state
+            || self.previous.dummy != input.dummy
+            || self.previous.is_demo != input.is_demo;
+
+        if !hard_reset && input.is_demo {
+            let tick_delta = input.demo_tick - self.previous.demo_tick;
+            let expected_ticks =
+                (delta_t * input.demo_speed.max(0.0) * input.tick_speed.max(1) as f32).ceil()
+                    + 2.0;
+            if tick_delta < 0 || tick_delta as f32 > expected_ticks {
+                hard_reset = true;
+            }
+        }
+
+        if hard_reset {
+            self.initialized = true;
+            self.transitioning = false;
+            self.position = target;
+            self.velocity = Vec2::default();
+            self.previous = input;
+            return (target, false);
+        }
+
+        let prev_mode = self.previous.mode();
+        let next_mode = input.mode();
+        let mode_changed = prev_mode != next_mode;
+        let target_changed = self.previous.spec_id != input.spec_id
+            || self.previous.demo_spec_id != input.demo_spec_id
+            || self.previous.spec_use_position != input.spec_use_position;
+
+        if mode_changed || target_changed {
+            if next_mode == SpectatorCameraMode::Freeview {
+                // Entering freeview inherits current camera center cleanly via cursor sync.
+                self.transitioning = false;
+                self.velocity = Vec2::default();
+                self.position = target;
+            } else {
+                let start = if self.transitioning {
+                    self.position
+                } else if current.x.is_finite() && current.y.is_finite() {
+                    current
+                } else {
+                    self.position
+                };
+                self.position = start;
+                self.transitioning = true;
+            }
+        }
+
+        self.previous = input;
+
+        if !self.transitioning {
+            self.position = target;
+            self.velocity = Vec2::default();
+            return (target, false);
+        }
+
+        if delta_t > 0.0 {
+            let s = smoothness.clamp(10, 100) as f32 / 100.0;
+            let smooth_time = 0.03 + 0.28 * s * s;
+            let omega = 2.0 / smooth_time;
+            let x = omega * delta_t;
+            let exp = 1.0 / (1.0 + x + 0.48 * x * x + 0.235 * x * x * x);
+            let change = self.position - target;
+            let temp = (self.velocity + change * omega) * delta_t;
+            self.velocity = (self.velocity - temp * omega) * exp;
+            self.position = target + (change + temp) * exp;
+        }
+
+        let diff = self.position - target;
+        let dist_sq = diff.x * diff.x + diff.y * diff.y;
+        let vel_sq = self.velocity.x * self.velocity.x + self.velocity.y * self.velocity.y;
+        if dist_sq <= 0.12 && vel_sq <= 16.0 {
+            self.position = target;
+            self.velocity = Vec2::default();
+            self.transitioning = false;
+        }
+
+        (self.position, self.transitioning)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -385,5 +546,41 @@ mod tests {
         assert!(back < mid && back > 0.5);
         let snapped = smooth_log_zoom_step(1.9999, 2.0, 0.016, 80);
         assert_eq!(snapped, 2.0);
+    }
+
+    #[test]
+    fn spectator_transition_smooths_across_targets_and_modes() {
+        let mut st = SpectatorTransitionState::default();
+        let s1 = SpectatorTransitionSnapshot {
+            valid_state: true,
+            spec_active: true,
+            spec_use_position: true,
+            spec_id: 1,
+            ..Default::default()
+        };
+        let (p0, active0) = st.update(true, 70, s1, Vec2::default(), Vec2::new(100.0, 0.0), 0.016);
+        assert!(!active0);
+        assert_eq!(p0.x, 100.0);
+
+        // Switching to player 2 glides instead of snapping to x = 900.
+        let s2 = SpectatorTransitionSnapshot {
+            spec_id: 2,
+            ..s1
+        };
+        let (p1, active1) =
+            st.update(true, 70, s2, Vec2::new(100.0, 0.0), Vec2::new(900.0, 0.0), 0.016);
+        assert!(active1);
+        assert!(p1.x > 100.0 && p1.x < 900.0);
+
+        // Switching to MultiView mid-flight keeps continuous velocity & glides cleanly.
+        let s3 = SpectatorTransitionSnapshot {
+            multi_view_active: true,
+            ..s2
+        };
+        let (p2, active2) =
+            st.update(true, 70, s3, p1, Vec2::new(1200.0, 300.0), 0.016);
+        assert!(active2);
+        assert!(p2.x > p1.x && p2.x < 1200.0);
+        assert!(p2.y > 0.0 && p2.y < 300.0);
     }
 }
