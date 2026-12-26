@@ -1,4 +1,8 @@
 translations:
+  "Friend died": ""
+  "Friend killed": ""
+  "Friend's team died": ""
+  "Notify separately when a friend dies and hide their deaths from the default kill feed": ""
   "Show selected weapon": ""
   "Smooth spectator target transition": ""
   "Transition smoothness": ""

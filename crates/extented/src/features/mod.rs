@@ -183,12 +183,12 @@ pub use nameplates::{
 };
 pub use notifications::{
     DEFAULT_NOTIFY_BG_COLOR, DEFAULT_NOTIFY_TEXT_COLOR, FriendPresenceEvent, FriendPresenceTracker,
-    LastAliveTracker, NOTIFY_ANIM_FADE, NOTIFY_ANIM_OFF, NOTIFY_ANIM_POP_SLIDE,
-    NOTIFY_ANIM_SLIDE_FADE, NotificationCategory, NotificationCenter, NotificationIcon,
-    NotificationItem, NotificationOccupiedRect, NotificationRenderHost, NotificationRequest,
-    NotificationTee, NotificationVisual, PauseMoveTracker, PauseMovedTracker,
-    TrackedClientSnapshot,
-    notifications_override_finish, notifications_override_kill, render_notifications,
+    KillNotificationRoute, LastAliveTracker, NOTIFY_ANIM_FADE, NOTIFY_ANIM_OFF,
+    NOTIFY_ANIM_POP_SLIDE, NOTIFY_ANIM_SLIDE_FADE, NotificationCategory, NotificationCenter,
+    NotificationIcon, NotificationItem, NotificationOccupiedRect, NotificationRenderHost,
+    NotificationRequest, NotificationTee, NotificationVisual, PauseMoveTracker, PauseMovedTracker,
+    TrackedClientSnapshot, notifications_override_finish, notifications_override_friend_death,
+    notifications_override_kill, render_notifications, route_kill_notification,
 };
 pub use outlines::{
     OutlineMapGrid, OutlineTileKind, render_tile_outlines, unpack_hsla_alpha_color,

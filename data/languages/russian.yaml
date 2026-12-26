@@ -1,4 +1,8 @@
 translations:
+  "Friend died": "Смерть друга"
+  "Friend killed": "Убит друг"
+  "Friend's team died": "Команда друга погибла"
+  "Notify separately when a friend dies and hide their deaths from the default kill feed": "Отдельно уведомлять о смерти друга и скрывать её из стандартного списка смертей"
   "Show selected weapon": "Показывать выбранное оружие игрока"
   "Smooth spectator target transition": "Плавная смена цели наблюдателя"
   "Transition smoothness": "Плавность перехода"

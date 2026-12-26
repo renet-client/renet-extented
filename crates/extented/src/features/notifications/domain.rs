@@ -30,6 +30,7 @@ pub enum NotificationCategory {
     KillDeath,
     FriendJoin,
     FriendLeave,
+    FriendDeath,
     PauseMove,
     LastAlive,
 }
@@ -42,6 +43,7 @@ impl NotificationCategory {
             Self::KillDeath => ColorRgba::new(0.92, 0.34, 0.34, 1.0),
             Self::FriendJoin => ColorRgba::new(0.28, 0.78, 0.96, 1.0),
             Self::FriendLeave => ColorRgba::new(0.95, 0.62, 0.24, 1.0),
+            Self::FriendDeath => ColorRgba::new(0.96, 0.36, 0.54, 1.0),
             Self::PauseMove => ColorRgba::new(0.96, 0.78, 0.24, 1.0),
             Self::LastAlive => ColorRgba::new(0.98, 0.54, 0.22, 1.0),
         }
@@ -54,6 +56,7 @@ impl NotificationCategory {
             Self::KillDeath => font_icon::XMARK,
             Self::FriendJoin => font_icon::RIGHT_TO_BRACKET,
             Self::FriendLeave => font_icon::RIGHT_FROM_BRACKET,
+            Self::FriendDeath => font_icon::XMARK,
             Self::PauseMove => font_icon::PAUSE,
             Self::LastAlive => font_icon::TRIANGLE_EXCLAMATION,
         }
@@ -159,6 +162,36 @@ pub fn notifications_override_finish(cfg: &ExtentedConfig) -> bool {
 /// Returns true when the notification center replaces default kill/death messages.
 pub fn notifications_override_kill(cfg: &ExtentedConfig) -> bool {
     cfg.notify_center != 0 && cfg.notify_kill != 0
+}
+
+/// Returns true when friend deaths should be hidden from the default kill feed.
+pub fn notifications_override_friend_death(cfg: &ExtentedConfig) -> bool {
+    cfg.notify_center != 0 && cfg.notify_friend_death != 0
+}
+
+/// Routing decision for an incoming kill/death event in `InfoMessages`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KillNotificationRoute {
+    DefaultFeed,
+    StandardNotification,
+    FriendNotification,
+}
+
+/// Routes a kill/death event according to `re_notify_kill` and `re_notify_friend_death`.
+pub fn route_kill_notification(
+    cfg: &ExtentedConfig,
+    victim_is_friend: bool,
+) -> KillNotificationRoute {
+    if cfg.notify_center == 0 {
+        return KillNotificationRoute::DefaultFeed;
+    }
+    if victim_is_friend && cfg.notify_friend_death != 0 {
+        return KillNotificationRoute::FriendNotification;
+    }
+    if cfg.notify_kill != 0 {
+        return KillNotificationRoute::StandardNotification;
+    }
+    KillNotificationRoute::DefaultFeed
 }
 
 /// Tracks continuous movement attempts during local pause and enforces a 2 s repeat interval.
@@ -726,6 +759,52 @@ mod tests {
 
         cfg.notify_kill = 0;
         assert!(!notifications_override_kill(&cfg));
+        assert!(!notifications_override_friend_death(&cfg));
+        cfg.notify_friend_death = 1;
+        assert!(notifications_override_friend_death(&cfg));
+    }
+
+    #[test]
+    fn route_kill_notification_handles_friend_and_other_combinations() {
+        let mut cfg = ExtentedConfig {
+            notify_center: 1,
+            notify_kill: 0,
+            notify_friend_death: 0,
+            ..ExtentedConfig::default()
+        };
+        // Both off -> everything in default feed.
+        assert_eq!(route_kill_notification(&cfg, true), KillNotificationRoute::DefaultFeed);
+        assert_eq!(route_kill_notification(&cfg, false), KillNotificationRoute::DefaultFeed);
+
+        // Only FriendDeath on -> hides friend from default feed & sends FriendNotification; others stay default.
+        cfg.notify_friend_death = 1;
+        assert_eq!(
+            route_kill_notification(&cfg, true),
+            KillNotificationRoute::FriendNotification
+        );
+        assert_eq!(route_kill_notification(&cfg, false), KillNotificationRoute::DefaultFeed);
+
+        // Both on -> friends routed only to FriendNotification (never duplicate KillDeath); others to StandardNotification.
+        cfg.notify_kill = 1;
+        assert_eq!(
+            route_kill_notification(&cfg, true),
+            KillNotificationRoute::FriendNotification
+        );
+        assert_eq!(
+            route_kill_notification(&cfg, false),
+            KillNotificationRoute::StandardNotification
+        );
+
+        // FriendDeath off + KillDeath on -> friends shown like normal players in StandardNotification.
+        cfg.notify_friend_death = 0;
+        assert_eq!(
+            route_kill_notification(&cfg, true),
+            KillNotificationRoute::StandardNotification
+        );
+        assert_eq!(
+            route_kill_notification(&cfg, false),
+            KillNotificationRoute::StandardNotification
+        );
     }
 
     #[test]

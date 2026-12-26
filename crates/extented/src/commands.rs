@@ -1798,6 +1798,12 @@ pub const CMD_NOTIFY_FRIEND_LEAVE: ExtCommandSpec = ExtCommandSpec {
     kind: CommandValueKind::Bool,
     help: "Notify when a friend leaves the server",
 };
+pub const CMD_NOTIFY_FRIEND_DEATH: ExtCommandSpec = ExtCommandSpec {
+    name: "re_notify_friend_death",
+    legacy_name: "re_notify_friend_death",
+    kind: CommandValueKind::Bool,
+    help: "Notify separately when a friend dies and hide their deaths from the default kill feed",
+};
 pub const CMD_NOTIFY_PAUSE_MOVE: ExtCommandSpec = ExtCommandSpec {
     name: "re_notify_pause_move",
     legacy_name: "re_notify_pause_move",
@@ -3227,6 +3233,7 @@ pub const EXTENTED_COMMANDS: &[ExtCommandSpec] = &[
     CMD_NOTIFY_KILL,
     CMD_NOTIFY_FRIEND_JOIN,
     CMD_NOTIFY_FRIEND_LEAVE,
+    CMD_NOTIFY_FRIEND_DEATH,
     CMD_NOTIFY_PAUSE_MOVE,
     CMD_NOTIFY_PAUSE_PUSHED,
     CMD_NOTIFY_PAUSE_DELAY_MS,

@@ -11,7 +11,8 @@ use super::widgets::{
 use crate::commands::{
     CMD_NOTIFY_ACCENT, CMD_NOTIFY_ACCENT_SIDE, CMD_NOTIFY_ANIM, CMD_NOTIFY_BG_ALPHA,
     CMD_NOTIFY_BG_COLOR, CMD_NOTIFY_CENTER, CMD_NOTIFY_DURATION_MS, CMD_NOTIFY_FINISH,
-    CMD_NOTIFY_FONT_SIZE, CMD_NOTIFY_FRIEND_JOIN, CMD_NOTIFY_FRIEND_LEAVE, CMD_NOTIFY_GAP,
+    CMD_NOTIFY_FONT_SIZE, CMD_NOTIFY_FRIEND_DEATH, CMD_NOTIFY_FRIEND_JOIN,
+    CMD_NOTIFY_FRIEND_LEAVE, CMD_NOTIFY_GAP,
     CMD_NOTIFY_ICONS, CMD_NOTIFY_KILL, CMD_NOTIFY_LAST_ALIVE, CMD_NOTIFY_LAST_ALIVE_OTHERS,
     CMD_NOTIFY_LAST_ALIVE_TEAM_ONLY, CMD_NOTIFY_MAX_VISIBLE, CMD_NOTIFY_OFFSET_Y,
     CMD_NOTIFY_PAUSE_DELAY_MS, CMD_NOTIFY_PAUSE_MOVE, CMD_NOTIFY_PAUSE_PUSHED,
@@ -29,6 +30,7 @@ pub(super) struct NotificationCenterUiState {
     pub kill_id: UiId,
     pub friend_join_id: UiId,
     pub friend_leave_id: UiId,
+    pub friend_death_id: UiId,
     pub pause_move_id: UiId,
     pub pause_pushed_id: UiId,
     pub pause_delay_ms: ExtSliderState,
@@ -63,6 +65,7 @@ impl Default for NotificationCenterUiState {
             kill_id: UiId::new_unique(),
             friend_join_id: UiId::new_unique(),
             friend_leave_id: UiId::new_unique(),
+            friend_death_id: UiId::new_unique(),
             pause_move_id: UiId::new_unique(),
             pause_pushed_id: UiId::new_unique(),
             pause_delay_ms: ExtSliderState::default(),
@@ -117,7 +120,7 @@ fn render_events_box(
     let rows = if !enabled {
         1
     } else {
-        8 + usize::from(cfg.notify_pause_move != 0) + 2 * usize::from(cfg.notify_last_alive != 0)
+        9 + usize::from(cfg.notify_pause_move != 0) + 2 * usize::from(cfg.notify_last_alive != 0)
     };
     let help = host.localize("Shows animated top-right notifications while connected to a server. Finish and death notifications replace the corresponding default Info Messages in Appearance settings while enabled.");
     let (mut area, clipped) = begin_section_box(
@@ -179,6 +182,12 @@ fn render_events_box(
             "Friend left server",
             &mut cfg.notify_friend_leave,
             &CMD_NOTIFY_FRIEND_LEAVE,
+        ),
+        (
+            state.friend_death_id,
+            "Friend died",
+            &mut cfg.notify_friend_death,
+            &CMD_NOTIFY_FRIEND_DEATH,
         ),
         (
             state.pause_move_id,

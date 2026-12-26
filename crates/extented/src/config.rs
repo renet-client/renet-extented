@@ -269,6 +269,7 @@ pub struct ExtentedConfig {
     pub notify_kill: i32,
     pub notify_friend_join: i32,
     pub notify_friend_leave: i32,
+    pub notify_friend_death: i32,
     pub notify_pause_move: i32,
     pub notify_pause_pushed: i32,
     pub notify_pause_delay_ms: i32,
@@ -659,6 +660,7 @@ impl Default for ExtentedConfig {
             notify_kill: 1,
             notify_friend_join: 0,
             notify_friend_leave: 0,
+            notify_friend_death: 0,
             notify_pause_move: 0,
             notify_pause_pushed: 0,
             notify_pause_delay_ms: 500,
@@ -1247,6 +1249,7 @@ impl ExtentedConfig {
             "re_notify_kill" => self.notify_kill = i32::from(val != 0),
             "re_notify_friend_join" => self.notify_friend_join = i32::from(val != 0),
             "re_notify_friend_leave" => self.notify_friend_leave = i32::from(val != 0),
+            "re_notify_friend_death" => self.notify_friend_death = i32::from(val != 0),
             "re_notify_pause_move" => self.notify_pause_move = i32::from(val != 0),
             "re_notify_pause_pushed" => self.notify_pause_pushed = i32::from(val != 0),
             "re_notify_pause_delay_ms" => self.notify_pause_delay_ms = val.clamp(0, 2000),
@@ -1665,6 +1668,7 @@ impl ExtentedConfig {
             "re_notify_kill" => self.notify_kill,
             "re_notify_friend_join" => self.notify_friend_join,
             "re_notify_friend_leave" => self.notify_friend_leave,
+            "re_notify_friend_death" => self.notify_friend_death,
             "re_notify_pause_move" => self.notify_pause_move,
             "re_notify_pause_pushed" => self.notify_pause_pushed,
             "re_notify_pause_delay_ms" => self.notify_pause_delay_ms,
@@ -2070,6 +2074,7 @@ re_notify_finish {}\n\
 re_notify_kill {}\n\
 re_notify_friend_join {}\n\
 re_notify_friend_leave {}\n\
+re_notify_friend_death {}\n\
 re_notify_pause_move {}\n\
 re_notify_pause_pushed {}\n\
 re_notify_pause_delay_ms {}\n\
@@ -2457,6 +2462,7 @@ re_freeze_timer_danger_color {}\n",
             i32::from(self.notify_kill != 0),
             i32::from(self.notify_friend_join != 0),
             i32::from(self.notify_friend_leave != 0),
+            i32::from(self.notify_friend_death != 0),
             i32::from(self.notify_pause_move != 0),
             i32::from(self.notify_pause_pushed != 0),
             self.notify_pause_delay_ms.clamp(0, 2000),
@@ -3356,6 +3362,7 @@ mod tests {
         assert_eq!(def.notify_kill, 1);
         assert_eq!(def.notify_friend_join, 0);
         assert_eq!(def.notify_friend_leave, 0);
+        assert_eq!(def.notify_friend_death, 0);
         assert_eq!(def.notify_pause_move, 0);
         assert_eq!(def.notify_pause_pushed, 0);
         assert_eq!(def.notify_pause_delay_ms, 500);
@@ -3366,6 +3373,7 @@ mod tests {
             notify_kill: 0,
             notify_friend_join: 1,
             notify_friend_leave: 1,
+            notify_friend_death: 1,
             notify_pause_move: 1,
             notify_pause_pushed: 1,
             notify_pause_delay_ms: 750,
