@@ -17,19 +17,31 @@ impl Menus {
         &mut self,
         ui: &mut UiCtx<'_>,
         ctx: &mut Ctx<'_>,
-        main_view: UiRect,
+        mut main_view: UiRect,
     ) {
         ctx.comps
             .menu_background()
             .change_position(crate::components::background::POS_START);
 
+        let open_ease = if ui.ui.anim_config.menu_anim_other {
+            self.start_menu_open_anim =
+                (self.start_menu_open_anim + ui.ui.anim.dt() * 4.5).min(1.0);
+            renet_ui::anim::ease_out_cubic(self.start_menu_open_anim)
+        } else {
+            self.start_menu_open_anim = 1.0;
+            1.0
+        };
+        self.start_menu_alpha = open_ease;
+        let slide_y = (1.0 - open_ease) * 14.0;
+        main_view.y += slide_y;
+
         // render logo
         let banner = ctx.gs.image_textures[renet_protocol::data::IMAGE_BANNER as usize];
         ui.gfx.texture_set(banner);
         ui.gfx.quads_begin();
-        ui.gfx.set_color(ColorRgba::new(1.0, 1.0, 1.0, 1.0));
+        ui.gfx.set_color(ColorRgba::new(1.0, 1.0, 1.0, open_ease));
         ui.gfx
-            .quads_draw_tl(&[QuadItem::new(main_view.w / 2.0 - 170.0, 60.0, 360.0, 103.0)]);
+            .quads_draw_tl(&[QuadItem::new(main_view.w / 2.0 - 170.0, 60.0 + slide_y, 360.0, 103.0)]);
         ui.gfx.quads_end();
 
         let rounding = 10.0;
@@ -372,6 +384,12 @@ impl Menus {
         let (console_button, cur_version) = cur_version.h_split_top(20.0);
         let cur_version = cur_version.h_split_top(5.0).1;
         let console_button = console_button.v_split_right(40.0).1;
+        if self.start_menu_alpha < 0.999 {
+            ui.text
+                .set_text_color(ColorRgba::new(1.0, 1.0, 1.0, self.start_menu_alpha));
+            ui.text
+                .set_text_outline_color(ColorRgba::new(0.0, 0.0, 0.0, 0.5 * self.start_menu_alpha));
+        }
         ui.do_label(
             &cur_version,
             renet_protocol::version::GAME_RELEASE_VERSION,
@@ -379,6 +397,11 @@ impl Menus {
             TEXTALIGN_MR,
             &LabelProperties::default(),
         );
+        if self.start_menu_alpha < 0.999 {
+            ui.text.set_text_color(renet_text::DEFAULT_TEXT_COLOR);
+            ui.text
+                .set_text_outline_color(renet_text::DEFAULT_TEXT_OUTLINE_COLOR);
+        }
 
         ui.text.set_font_preset(FontPreset::IconFont);
         ui.text.set_render_flags(ICON_RENDER_FLAGS);
@@ -434,6 +457,8 @@ impl Menus {
             let props = super::render::colored(ColorRgba::new(1.0, 0.4, 0.4, 1.0));
             ui.do_label(&version_update, &buf, 14.0, TEXTALIGN_ML, &props);
         }
+
+        self.start_menu_alpha = 1.0;
 
         if new_page != -1 {
             self.show_start = false;

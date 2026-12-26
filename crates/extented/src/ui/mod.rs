@@ -1,6 +1,8 @@
 //! Settings UI for the `Extented` section (`Visuals`, `QoL`, `Network & Input`).
 
+mod bind_wheel;
 mod camera;
+mod chat_filter;
 mod desktop_notify;
 mod floating_chat;
 mod gores;
@@ -14,7 +16,9 @@ mod visuals;
 mod visuals_extra;
 mod widgets;
 
+use bind_wheel::BindWheelUiState;
 use camera::CameraUiState;
+use chat_filter::ChatFilterUiState;
 use desktop_notify::QolExtraUiState;
 use floating_chat::FloatingChatUiState;
 use info_panel::InfoPanelUiState;
@@ -36,8 +40,9 @@ pub use widgets::{
 
 const TAB_VISUALS: usize = 0;
 const TAB_QOL: usize = 1;
-const TAB_NETWORK_INPUT: usize = 2;
-const NUM_TABS: usize = 3;
+const TAB_BIND_WHEEL: usize = 2;
+const TAB_NETWORK_INPUT: usize = 3;
+const NUM_TABS: usize = 4;
 
 /// Snapshot of core DDNet Anti-Ping settings exposed inside `Network & Input`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -79,6 +84,24 @@ pub trait ExtentedUiHost {
     fn on_font_changed(&mut self, ui: &mut UiCtx<'_>, font_name: &str);
     fn on_font_size_changed(&mut self, ui: &mut UiCtx<'_>, font_size_pct: i32);
     fn open_fonts_dir(&self);
+    fn banned_words_path(&self) -> String {
+        String::new()
+    }
+    fn banned_words_status(&self) -> (bool, usize) {
+        (false, 0)
+    }
+    fn open_save_dir(&self) {}
+    fn reload_banned_words(&mut self) {}
+    fn bind_key_reader(
+        &mut self,
+        _ui: &mut UiCtx<'_>,
+        _rect: &UiRect,
+        _command: &str,
+        _reader_btn: &ButtonContainer,
+        _clear_btn: &ButtonContainer,
+    ) -> bool {
+        false
+    }
     fn save_config(&self, cfg: &ExtentedConfig);
     fn prediction_margin(&self) -> i32;
     fn set_prediction_margin(&mut self, value: i32);
@@ -102,6 +125,12 @@ pub trait ExtentedUiHost {
     fn clear_cursor_draw(&mut self);
     fn translation_languages(&self) -> Vec<ChatLanguageOption> {
         Vec::new()
+    }
+    fn active_language_preview(&self) -> (String, String) {
+        (
+            String::from("English"),
+            crate::features::font_preview_sample("en", "The quick brown fox jumps over the lazy dog"),
+        )
     }
 }
 
@@ -130,6 +159,11 @@ pub struct ExtentedUiState {
     pub(super) nameplate_menu_icon_id: UiId,
     pub(super) hide_menu_status_id: UiId,
     pub(super) menu_tee_cursor_id: UiId,
+    pub(super) menu_anim_hover_id: UiId,
+    pub(super) menu_anim_settings_id: UiId,
+    pub(super) menu_anim_other_id: UiId,
+    pub(super) tab_switch_anim: f32,
+    pub(super) prev_tab: usize,
     pub(super) camera: CameraUiState,
     pub(super) emote_wheel_anim: ExtSliderState,
     pub(super) emote_wheel_anim_mode_toggle: ExtToggleSelectorState,
@@ -148,8 +182,15 @@ pub struct ExtentedUiState {
     pub(super) hud_last_notify_offset_y: ExtSliderState,
     visuals_extra: VisualsExtraUiState,
     floating_chat: FloatingChatUiState,
+    pub(super) mention_bubbles_id: UiId,
+    pub(super) mention_bubbles_size: ExtSliderState,
+    pub(super) mention_bubbles_x: ExtSliderState,
+    pub(super) mention_bubbles_y: ExtSliderState,
+    pub(super) mention_bubbles_duration: ExtSliderState,
     pub(super) hide_join_motd_id: UiId,
     pub(super) scoreboard_always_cursor_id: UiId,
+    pub(super) scoreboard_show_muted_id: UiId,
+    pub(super) chat_log_muted_id: UiId,
     pub(super) auto_select_hammer_id: UiId,
     pub(super) hide_chat_status_id: UiId,
     pub(super) unpause_on_move_id: UiId,
@@ -160,6 +201,8 @@ pub struct ExtentedUiState {
     info_panel: InfoPanelUiState,
     notifications: NotificationCenterUiState,
     qol_extra: QolExtraUiState,
+    chat_filter: ChatFilterUiState,
+    bind_wheel: BindWheelUiState,
     pub(super) gores_mode_id: UiId,
     pub(super) gores_help_button: ButtonContainer,
     pub(super) gores_return_delay_ms: ExtSliderState,
@@ -196,6 +239,11 @@ impl Default for ExtentedUiState {
             nameplate_menu_icon_id: UiId::new_unique(),
             hide_menu_status_id: UiId::new_unique(),
             menu_tee_cursor_id: UiId::new_unique(),
+            menu_anim_hover_id: UiId::new_unique(),
+            menu_anim_settings_id: UiId::new_unique(),
+            menu_anim_other_id: UiId::new_unique(),
+            tab_switch_anim: 1.0,
+            prev_tab: TAB_VISUALS,
             camera: CameraUiState::default(),
             emote_wheel_anim: ExtSliderState::default(),
             emote_wheel_anim_mode_toggle: ExtToggleSelectorState::default(),
@@ -218,8 +266,15 @@ impl Default for ExtentedUiState {
             hud_last_notify_offset_y: ExtSliderState::default(),
             visuals_extra: VisualsExtraUiState::default(),
             floating_chat: FloatingChatUiState::default(),
+            mention_bubbles_id: UiId::new_unique(),
+            mention_bubbles_size: ExtSliderState::default(),
+            mention_bubbles_x: ExtSliderState::default(),
+            mention_bubbles_y: ExtSliderState::default(),
+            mention_bubbles_duration: ExtSliderState::default(),
             hide_join_motd_id: UiId::new_unique(),
             scoreboard_always_cursor_id: UiId::new_unique(),
+            scoreboard_show_muted_id: UiId::new_unique(),
+            chat_log_muted_id: UiId::new_unique(),
             auto_select_hammer_id: UiId::new_unique(),
             hide_chat_status_id: UiId::new_unique(),
             unpause_on_move_id: UiId::new_unique(),
@@ -230,6 +285,8 @@ impl Default for ExtentedUiState {
             info_panel: InfoPanelUiState::default(),
             notifications: NotificationCenterUiState::default(),
             qol_extra: QolExtraUiState::default(),
+            chat_filter: ChatFilterUiState::default(),
+            bind_wheel: BindWheelUiState::default(),
             gores_mode_id: UiId::new_unique(),
             gores_help_button: ButtonContainer::new(),
             gores_return_delay_ms: ExtSliderState::default(),
@@ -254,6 +311,7 @@ pub fn render_settings_extented(
     let tab_names = [
         host.localize("Visuals"),
         host.localize("QoL"),
+        host.localize("Bind wheel"),
         host.localize("Network & Input"),
     ];
     let tab_width = tab_bar.w / NUM_TABS as f32;
@@ -282,6 +340,21 @@ pub fn render_settings_extented(
     }
 
     content = content.h_split_top(10.0).1;
+    if state.cur_tab != state.prev_tab {
+        state.prev_tab = state.cur_tab;
+        state.tab_switch_anim = if ui.ui.anim_config.menu_anim_settings {
+            0.0
+        } else {
+            1.0
+        };
+    }
+    if ui.ui.anim_config.menu_anim_settings && state.tab_switch_anim < 1.0 {
+        state.tab_switch_anim = (state.tab_switch_anim + ui.ui.anim.dt() * 8.0).min(1.0);
+        let ease = renet_ui::anim::ease_out_cubic(state.tab_switch_anim);
+        content.y += (1.0 - ease) * 8.0;
+    } else {
+        state.tab_switch_anim = 1.0;
+    }
     let mut scroll = std::mem::take(&mut state.scroll);
     let params = ScrollRegionParams {
         scroll_unit: 3.0 * ROW_HEIGHT,
@@ -296,6 +369,8 @@ pub fn render_settings_extented(
         changed = visuals::render_visuals_tab(ui, &mut scroll, content, state, cfg, host);
     } else if state.cur_tab == TAB_QOL {
         changed = qol::render_qol_tab(ui, &mut scroll, content, state, cfg, host);
+    } else if state.cur_tab == TAB_BIND_WHEEL {
+        changed = bind_wheel::render_bind_wheel_tab(ui, &mut scroll, content, state, cfg, host);
     } else if state.cur_tab == TAB_NETWORK_INPUT {
         changed = network_input::render_network_input_tab(ui, &mut scroll, content, state, cfg, host);
     }

@@ -718,6 +718,9 @@ pub fn on_reset(ctx: &mut Ctx<'_>) {
     gs.unpause_move_tracker.reset();
     gs.close_chat_move_tracker.reset();
     gs.hooked_tracker.reset();
+    gs.freeze_alone_tracker.reset();
+    gs.auto_reply_tracker.reset();
+    gs.mention_bubbles.reset();
 
     for c in &mut gs.clients {
         c.reset_fields();
@@ -1383,6 +1386,7 @@ pub fn on_update(ctx: &mut Ctx<'_>) {
     update_vote_queue_and_pending(ctx, dt);
     update_coordinate_triggers(ctx, dt);
     update_hooked_desktop_notify(ctx, dt);
+    update_freeze_alone_desktop_notify(ctx, dt);
     let cur_margin = ctx.client.config().cl_prediction_margin;
     if let Some(next_margin) = ctx.gs.auto_margin.update(
         ctx.gs.extented.auto_margin != 0,
@@ -1501,6 +1505,80 @@ fn update_hooked_desktop_notify(ctx: &mut Ctx<'_>, dt_s: f32) {
             localize("%s hooked your tee").replacen("%s", &name, 1)
         };
         ctx.client.notify_desktop_event(&localize("Hooked"), &body);
+    }
+}
+
+fn update_freeze_alone_desktop_notify(ctx: &mut Ctx<'_>, dt_s: f32) {
+    let active = ctx.client.state() == ClientState::Online
+        && ctx.gs.extented.desktop_notify != 0
+        && ctx.gs.extented.desktop_notify_freeze_alone != 0
+        && !ctx.client.graphics.window_active();
+    if !active {
+        ctx.gs.freeze_alone_tracker.reset();
+        return;
+    }
+
+    let spec = ctx.gs.snap.spec_info;
+    let local_id = if spec.active && spec.spectator_id != SPEC_FREEVIEW {
+        spec.spectator_id
+    } else {
+        ctx.gs.snap.local_client_id
+    };
+    if local_id < 0 {
+        ctx.gs.freeze_alone_tracker.reset();
+        return;
+    }
+
+    let (cam_center, cam_zoom) = {
+        let cam = ctx.comps.camera();
+        (cam.center, cam.zoom)
+    };
+    let aspect = ctx.media.graphics.borrow().screen_aspect();
+    let world_screen = renet_graphics::screen::map_screen_to_world(
+        cam_center.x,
+        cam_center.y,
+        100.0,
+        100.0,
+        100.0,
+        0.0,
+        0.0,
+        aspect,
+        cam_zoom,
+    );
+
+    let mut players = Vec::new();
+    for cid in 0..MAX_CLIENTS as i32 {
+        if cid == local_id {
+            continue;
+        }
+        let idx = cid as usize;
+        let c = &ctx.gs.clients[idx];
+        let ch = &ctx.gs.snap.characters[idx];
+        if !ch.active || ctx.gs.snap.player_infos[idx].is_none() || c.spec {
+            continue;
+        }
+        let frozen = if cid == ctx.gs.local_ids[0] || cid == ctx.gs.local_ids[1] {
+            c.predicted.freeze_end != 0
+        } else {
+            c.freeze_end != 0 || (ch.has_extended_data && ch.extended_data.freeze_end != 0)
+        };
+        let on_screen =
+            world_screen.inside(renet_graphics::Vec2::new(c.render_pos.x, c.render_pos.y));
+        players.push(renet_extented::ScreenTeeFreezeState {
+            client_id: idx,
+            on_screen,
+            frozen,
+        });
+    }
+
+    if let Some(fid) = ctx.gs.freeze_alone_tracker.update(dt_s, true, &players) {
+        let name = ctx.gs.clients[fid].name.clone();
+        let body = if name.is_empty() {
+            localize("A tee froze with no other alive tees on screen")
+        } else {
+            localize("%s froze with no other alive tees on screen").replacen("%s", &name, 1)
+        };
+        ctx.client.notify_desktop_event(&localize("Tee froze"), &body);
     }
 }
 
@@ -2145,6 +2223,17 @@ fn register_extented_commands(ctx: &mut Ctx<'_>) {
             }))
         },
     );
+    ctx.register(
+        renet_extented::CMD_CHAT_FILTER_RELOAD_NAME,
+        "",
+        CFGFLAG_CLIENT,
+        "Reload banned words from renet_bannedwords.txt",
+        |_, _| {
+            Some(Box::new(|ctx: &mut Ctx<'_>| {
+                ctx.gs.chat_filter.reload(&ctx.client.storage);
+            }))
+        },
+    );
 
     for spec in renet_extented::EXTENTED_COMMANDS {
         let name = spec.name;
@@ -2195,6 +2284,9 @@ fn apply_extented_console_command(
         return;
     }
     ctx.gs.extented.save(&ctx.client.storage);
+    if name == "re_chat_filter" && ctx.gs.extented.chat_filter != 0 {
+        ctx.gs.chat_filter.reload(&ctx.client.storage);
+    }
     if (name == "re_custom_font" || name == "re_font_size")
         && let Some(text) = ctx.media.text.clone()
     {

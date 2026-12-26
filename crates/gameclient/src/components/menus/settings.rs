@@ -162,6 +162,7 @@ impl Menus {
         main_view: UiRect,
     ) {
         use crate::components::background::*;
+        self.in_settings_page = true;
         // render background
         let (main_view, tab_bar) = main_view.v_split_right(120.0);
         main_view.draw(ui.gfx, self.colors.tabbar_active, Corners::B, 10.0);
@@ -225,6 +226,22 @@ impl Menus {
         }
 
         let page = ctx.config().ui_settings_page;
+        if page != self.last_settings_page {
+            self.last_settings_page = page;
+            self.settings_page_anim = if ui.ui.anim_config.menu_anim_settings {
+                0.0
+            } else {
+                1.0
+            };
+        }
+        if ui.ui.anim_config.menu_anim_settings && self.settings_page_anim < 1.0 {
+            self.settings_page_anim =
+                (self.settings_page_anim + ui.ui.anim.dt() * 7.5).min(1.0);
+            let ease = renet_ui::anim::ease_out_cubic(self.settings_page_anim);
+            main_view.y += (1.0 - ease) * 8.0;
+        } else {
+            self.settings_page_anim = 1.0;
+        }
         let pos = match page {
             0 => POS_SETTINGS_LANGUAGE,
             SETTINGS_GENERAL => POS_SETTINGS_GENERAL,
@@ -296,6 +313,7 @@ impl Menus {
                 }
             }
         }
+        self.in_settings_page = false;
     }
 
     /// `RenderHslaScrollbars`: returns whether the packed color changed.
@@ -665,13 +683,14 @@ impl Menus {
             let suffix = format!(" {}", localize_ctx("Hz", "Hertz"));
             let id = UiId::of(&ctx.config().cl_refresh_rate);
             let mut v = ctx.config().cl_refresh_rate;
-            if ui.do_scrollbar_option(
+            if ui.do_scrollbar_option_with_reset(
                 id,
                 &mut v,
                 &button,
                 &localize("Update Rate"),
                 10,
                 1000,
+                renet_console::Config::default().cl_refresh_rate,
                 &LINEAR_SCROLLBAR_SCALE,
                 SCROLLBAR_OPTION_INFINITE
                     | SCROLLBAR_OPTION_NOCLAMPVALUE
@@ -848,21 +867,29 @@ impl Menus {
         text: &str,
     ) {
         let cfg = ctx.client.config_mut();
-        let value = match field {
-            Field::AutoDemoMax => &mut cfg.cl_auto_demo_max,
-            Field::AutoScreenshotMax => &mut cfg.cl_auto_screenshot_max,
-            Field::AutoStatboardScreenshotMax => &mut cfg.cl_auto_statboard_screenshot_max,
-            Field::AutoCsvMax => &mut cfg.cl_auto_csv_max,
+        let defaults = renet_console::Config::default();
+        let (value, default_val) = match field {
+            Field::AutoDemoMax => (&mut cfg.cl_auto_demo_max, defaults.cl_auto_demo_max),
+            Field::AutoScreenshotMax => (
+                &mut cfg.cl_auto_screenshot_max,
+                defaults.cl_auto_screenshot_max,
+            ),
+            Field::AutoStatboardScreenshotMax => (
+                &mut cfg.cl_auto_statboard_screenshot_max,
+                defaults.cl_auto_statboard_screenshot_max,
+            ),
+            Field::AutoCsvMax => (&mut cfg.cl_auto_csv_max, defaults.cl_auto_csv_max),
         };
         let id = UiId::of(&*value);
         let mut v = *value;
-        if ui.do_scrollbar_option(
+        if ui.do_scrollbar_option_with_reset(
             id,
             &mut v,
             rect,
             text,
             1,
             1000,
+            default_val,
             &LINEAR_SCROLLBAR_SCALE,
             SCROLLBAR_OPTION_INFINITE | SCROLLBAR_OPTION_MULTILINE,
             "",
@@ -1288,13 +1315,14 @@ impl Menus {
                 main_view = rest;
                 let id = UiId::of(&ctx.config().$field);
                 let mut v = ctx.config().$field;
-                if ui.do_scrollbar_option(
+                if ui.do_scrollbar_option_with_reset(
                     id,
                     &mut v,
                     &button,
                     &localize($label),
                     0,
                     100,
+                    renet_console::Config::default().$field,
                     &LOGARITHMIC_SCROLLBAR_SCALE,
                     0,
                     "%",
@@ -1570,6 +1598,99 @@ Based on DDRace by the DDRace developers,";
                 }
             }
 
+            fn banned_words_path(&self) -> String {
+                self.ctx.client.storage.get_complete_path(
+                    renet_engine::storage::TYPE_SAVE,
+                    renet_extented::CHAT_FILTER_FILENAME,
+                )
+            }
+
+            fn banned_words_status(&self) -> (bool, usize) {
+                self.ctx.gs.chat_filter.status()
+            }
+
+            fn open_save_dir(&self) {
+                let path = self
+                    .ctx
+                    .client
+                    .storage
+                    .get_complete_path(renet_engine::storage::TYPE_SAVE, "");
+                if !path.is_empty() {
+                    self.ctx.client.view_file(&path);
+                }
+            }
+
+            fn reload_banned_words(&mut self) {
+                self.ctx.gs.chat_filter.reload(&self.ctx.client.storage);
+            }
+
+            fn bind_key_reader(
+                &mut self,
+                ui: &mut UiCtx<'_>,
+                rect: &UiRect,
+                command: &str,
+                reader_btn: &renet_ui::ButtonContainer,
+                clear_btn: &renet_ui::ButtonContainer,
+            ) -> bool {
+                use renet_console::binds::{BindSlot, key_modifier as km};
+                use renet_console::keys::{KEY_FIRST, KEY_LAST, KEY_UNKNOWN};
+                let empty = BindSlot {
+                    key: KEY_UNKNOWN,
+                    modifier_mask: km::NONE,
+                };
+                let current = {
+                    let binds = self.ctx.comps.binds().shared.clone();
+                    let binds = binds.borrow();
+                    let mut found = empty;
+                    'outer: for modifier in km::NONE..km::COMBINATION_COUNT {
+                        for key_id in KEY_FIRST..KEY_LAST {
+                            if binds.get(key_id, modifier) == command {
+                                found = BindSlot {
+                                    key: key_id,
+                                    modifier_mask: modifier,
+                                };
+                                break 'outer;
+                            }
+                        }
+                    }
+                    found
+                };
+                let result = self.ctx.comps.key_binder().do_key_reader(
+                    ui,
+                    reader_btn,
+                    clear_btn,
+                    rect,
+                    current,
+                    false,
+                );
+                if result.aborted || result.bind == current {
+                    return false;
+                }
+                let shared = self.ctx.comps.binds().shared.clone();
+                let mut binds = shared.borrow_mut();
+                if current.key != KEY_UNKNOWN || result.bind.key == KEY_UNKNOWN {
+                    binds.bind(
+                        &self.ctx.client.console,
+                        current.key,
+                        "",
+                        false,
+                        current.modifier_mask,
+                    );
+                }
+                if result.bind.key != KEY_UNKNOWN {
+                    binds.bind(
+                        &self.ctx.client.console,
+                        result.bind.key,
+                        command,
+                        false,
+                        result.bind.modifier_mask,
+                    );
+                }
+                drop(binds);
+                crate::components::menus::sync_extented_binds(self.ctx);
+                true
+            }
+
             fn save_config(&self, cfg: &renet_extented::ExtentedConfig) {
                 cfg.save(&self.ctx.client.storage);
             }
@@ -1665,6 +1786,30 @@ Based on DDRace by the DDRace developers,";
                         })
                         .collect()
                 })
+            }
+
+            fn active_language_preview(&self) -> (String, String) {
+                let target_file = crate::localization::normalize_language_filename(
+                    &self.ctx.config().cl_languagefile,
+                );
+                let (name, code) = crate::localization::with_localization(|db| {
+                    db.languages()
+                        .iter()
+                        .find(|l| l.filename == target_file)
+                        .or_else(|| db.languages().iter().find(|l| l.filename.is_empty()))
+                        .map(|l| {
+                            let c = l
+                                .language_codes
+                                .first()
+                                .cloned()
+                                .unwrap_or_else(|| "en".to_owned());
+                            (l.name.clone(), c)
+                        })
+                        .unwrap_or_else(|| ("English".to_owned(), "en".to_owned()))
+                });
+                let fallback = localize("The quick brown fox jumps over the lazy dog");
+                let sample = renet_extented::font_preview_sample(&code, &fallback);
+                (name, sample)
             }
         }
 

@@ -1699,6 +1699,14 @@ pub const CMD_DETAILED_VOTES_BAR: ExtCommandSpec = ExtCommandSpec {
 pub const CMD_BG_DRAW_HOLD_NAME: &str = "+re_bg_draw";
 pub const CMD_BG_DRAW_ERASE_NAME: &str = "+re_bg_draw_erase";
 pub const CMD_BG_DRAW_CLEAR_NAME: &str = "re_bg_draw_clear";
+pub const CMD_CHAT_FILTER_RELOAD_NAME: &str = "re_chat_filter_reload";
+pub const CMD_BINDWHEEL_HOLD_NAME: &str = "+re_bindwheel";
+pub const CMD_BINDWHEEL_HOLD_KEY_NAME: &str = "+re_bindwheel_hold";
+pub const CMD_BINDWHEEL_TOGGLE_KEY_NAME: &str = "re_bindwheel_toggle";
+pub const CMD_BINDWHEEL_EXEC_NAME: &str = "re_bindwheel_execute";
+pub const CMD_BINDWHEEL_ADD_NAME: &str = "re_add_bindwheel";
+pub const CMD_BINDWHEEL_REMOVE_NAME: &str = "re_remove_bindwheel";
+pub const CMD_BINDWHEEL_CLEAR_NAME: &str = "re_clear_bindwheel";
 pub const CMD_VOTE_CANCEL_QUEUE_NAME: &str = "re_vote_cancel_queue";
 pub const CMD_INFO_PANEL_ORDER: ExtCommandSpec = ExtCommandSpec {
     name: "re_info_panel_order",
@@ -2192,6 +2200,24 @@ pub const CMD_MENU_TEE_CURSOR: ExtCommandSpec = ExtCommandSpec {
     kind: CommandValueKind::Bool,
     help: "Replace the menu cursor with your main tee skin",
 };
+pub const CMD_MENU_ANIM_HOVER: ExtCommandSpec = ExtCommandSpec {
+    name: "re_menu_anim_hover",
+    legacy_name: "re_menu_anim_hover",
+    kind: CommandValueKind::Bool,
+    help: "Animate hover and press transitions on menu buttons",
+};
+pub const CMD_MENU_ANIM_SETTINGS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_menu_anim_settings",
+    legacy_name: "re_menu_anim_settings",
+    kind: CommandValueKind::Bool,
+    help: "Animate settings tab hover, press, and page switches",
+};
+pub const CMD_MENU_ANIM_OTHER: ExtCommandSpec = ExtCommandSpec {
+    name: "re_menu_anim_other",
+    legacy_name: "re_menu_anim_other",
+    kind: CommandValueKind::Bool,
+    help: "Animate start menu opening, dialogs, dropdowns, checkboxes, and inputs",
+};
 pub const CMD_UNPAUSE_ON_MOVE: ExtCommandSpec = ExtCommandSpec {
     name: "re_unpause_on_move",
     legacy_name: "re_unpause_on_move",
@@ -2359,6 +2385,312 @@ pub const CMD_DESKTOP_NOTIFY_FRIEND_JOIN: ExtCommandSpec = ExtCommandSpec {
     legacy_name: "re_desktop_notify_friend_join",
     kind: CommandValueKind::Bool,
     help: "Desktop notify when a friend connects to the server",
+};
+pub const CMD_DESKTOP_NOTIFY_FREEZE_ALONE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_desktop_notify_freeze_alone",
+    legacy_name: "re_desktop_notify_freeze_alone",
+    kind: CommandValueKind::Bool,
+    help: "Desktop notify when a visible tee freezes and no other unfrozen tees remain on screen",
+};
+pub const CMD_AUTO_REPLY_TABBED: ExtCommandSpec = ExtCommandSpec {
+    name: "re_auto_reply_tabbed",
+    legacy_name: "re_auto_reply_tabbed",
+    kind: CommandValueKind::Bool,
+    help: "Automatically reply with their tag when a player mentions you while the window is minimized",
+};
+pub const CMD_AUTO_REPLY_TABBED_TEXT: ExtCommandSpec = ExtCommandSpec {
+    name: "re_auto_reply_tabbed_text",
+    legacy_name: "re_auto_reply_tabbed_text",
+    kind: CommandValueKind::Text,
+    help: "Auto-reply text sent when tagged while the window is minimized",
+};
+pub const CMD_AUTO_REPLY_MUTED: ExtCommandSpec = ExtCommandSpec {
+    name: "re_auto_reply_muted",
+    legacy_name: "re_auto_reply_muted",
+    kind: CommandValueKind::Bool,
+    help: "Automatically reply with their tag when a muted player mentions you",
+};
+pub const CMD_AUTO_REPLY_MUTED_TEXT: ExtCommandSpec = ExtCommandSpec {
+    name: "re_auto_reply_muted_text",
+    legacy_name: "re_auto_reply_muted_text",
+    kind: CommandValueKind::Text,
+    help: "Auto-reply text sent when a muted player mentions you",
+};
+pub const CMD_MENTION_BUBBLES: ExtCommandSpec = ExtCommandSpec {
+    name: "re_mention_bubbles",
+    legacy_name: "re_mention_bubbles",
+    kind: CommandValueKind::Bool,
+    help: "Show chat mentions as on-screen bubbles",
+};
+pub const CMD_MENTION_BUBBLES_SIZE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_mention_bubbles_size",
+    legacy_name: "re_mention_bubbles_size",
+    kind: CommandValueKind::Int {
+        min: 6,
+        max: 30,
+        unit: "",
+    },
+    help: "Font size of chat mention bubbles",
+};
+pub const CMD_MENTION_BUBBLES_X: ExtCommandSpec = ExtCommandSpec {
+    name: "re_mention_bubbles_x",
+    legacy_name: "re_mention_bubbles_x",
+    kind: CommandValueKind::Int {
+        min: 0,
+        max: 100,
+        unit: "%",
+    },
+    help: "Horizontal position of chat mention bubbles as percentage of screen width",
+};
+pub const CMD_MENTION_BUBBLES_Y: ExtCommandSpec = ExtCommandSpec {
+    name: "re_mention_bubbles_y",
+    legacy_name: "re_mention_bubbles_y",
+    kind: CommandValueKind::Int {
+        min: 0,
+        max: 100,
+        unit: "%",
+    },
+    help: "Vertical position of chat mention bubbles as percentage of screen height",
+};
+pub const CMD_MENTION_BUBBLES_DURATION: ExtCommandSpec = ExtCommandSpec {
+    name: "re_mention_bubbles_duration",
+    legacy_name: "re_mention_bubbles_duration",
+    kind: CommandValueKind::Int {
+        min: 1,
+        max: 15,
+        unit: "s",
+    },
+    help: "Duration of chat mention bubbles in seconds",
+};
+pub const CMD_SCOREBOARD_SHOW_MUTED: ExtCommandSpec = ExtCommandSpec {
+    name: "re_scoreboard_show_muted",
+    legacy_name: "re_scoreboard_show_muted",
+    kind: CommandValueKind::Bool,
+    help: "Show a red muted icon next to muted players' nicknames in the scoreboard (TAB)",
+};
+pub const CMD_CHAT_LOG_MUTED: ExtCommandSpec = ExtCommandSpec {
+    name: "re_chat_log_muted",
+    legacy_name: "re_chat_log_muted",
+    kind: CommandValueKind::Bool,
+    help: "Print messages from muted players to the client console",
+};
+pub const CMD_CHAT_FILTER: ExtCommandSpec = ExtCommandSpec {
+    name: "re_chat_filter",
+    legacy_name: "re_chat_filter",
+    kind: CommandValueKind::Bool,
+    help: "Replace banned words from renet_bannedwords.txt in incoming chat messages",
+};
+pub const CMD_CHAT_FILTER_CHAR: ExtCommandSpec = ExtCommandSpec {
+    name: "re_chat_filter_char",
+    legacy_name: "re_chat_filter_char",
+    kind: CommandValueKind::Choice {
+        choices: &["*", "#"],
+    },
+    help: "Replacement character used by the chat word filter",
+};
+pub const CMD_CHAT_FILTER_WHOLE_WORDS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_chat_filter_whole_words",
+    legacy_name: "re_chat_filter_whole_words",
+    kind: CommandValueKind::Bool,
+    help: "Only censor whole word matches instead of substrings",
+};
+pub const CMD_CHAT_FILTER_CONSOLE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_chat_filter_console",
+    legacy_name: "re_chat_filter_console",
+    kind: CommandValueKind::Bool,
+    help: "Also apply chat word filter when logging chat lines to the console",
+};
+pub const CMD_CHAT_FILTER_SERVER: ExtCommandSpec = ExtCommandSpec {
+    name: "re_chat_filter_server",
+    legacy_name: "re_chat_filter_server",
+    kind: CommandValueKind::Bool,
+    help: "Also apply chat word filter to server system messages",
+};
+pub const CMD_CHAT_FILTER_NAMES: ExtCommandSpec = ExtCommandSpec {
+    name: "re_chat_filter_names",
+    legacy_name: "re_chat_filter_names",
+    kind: CommandValueKind::Bool,
+    help: "Also apply chat word filter to sender nicknames in chat",
+};
+pub const CMD_BINDWHEEL_MODE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_bindwheel_mode",
+    legacy_name: "re_bindwheel_mode",
+    kind: CommandValueKind::Choice {
+        choices: &["Hold", "Toggle"],
+    },
+    help: "Activation mode: hold key and release to run, or toggle open and click/press to confirm",
+};
+pub const CMD_BINDWHEEL_RESET_MOUSE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_bindwheel_reset_mouse",
+    legacy_name: "re_bindwheel_reset_mouse",
+    kind: CommandValueKind::Bool,
+    help: "Reset bind wheel cursor position to center when opening",
+};
+pub const CMD_BINDWHEEL_ANIM_MODE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_bindwheel_anim_mode",
+    legacy_name: "re_bindwheel_anim_mode",
+    kind: CommandValueKind::Choice {
+        choices: &["Standard", "One by one", "Expand", "Elastic"],
+    },
+    help: "Opening animation style of the bind wheel",
+};
+pub const CMD_BINDWHEEL_ANIM_MS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_bindwheel_anim_ms",
+    legacy_name: "re_bindwheel_anim_ms",
+    kind: CommandValueKind::Int {
+        min: 0,
+        max: 1000,
+        unit: "ms",
+    },
+    help: "Opening animation duration of the bind wheel in milliseconds (0 = off)",
+};
+pub const CMD_BINDWHEEL_HOVER_SCALE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_bindwheel_hover_scale",
+    legacy_name: "re_bindwheel_hover_scale",
+    kind: CommandValueKind::Bool,
+    help: "Scale up and nudge the hovered bind label outward",
+};
+pub const CMD_BINDWHEEL_HOVER_ANIM_MS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_bindwheel_hover_anim_ms",
+    legacy_name: "re_bindwheel_hover_anim_ms",
+    kind: CommandValueKind::Int {
+        min: 0,
+        max: 1000,
+        unit: "ms",
+    },
+    help: "Hover scale transition duration in milliseconds",
+};
+pub const CMD_BINDWHEEL_SMOOTH_HIGHLIGHT: ExtCommandSpec = ExtCommandSpec {
+    name: "re_bindwheel_smooth_highlight",
+    legacy_name: "re_bindwheel_smooth_highlight",
+    kind: CommandValueKind::Bool,
+    help: "Smoothly glide the active sector highlight around the wheel",
+};
+pub const CMD_BINDWHEEL_OUTER_RADIUS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_bindwheel_outer_radius",
+    legacy_name: "re_bindwheel_outer_radius",
+    kind: CommandValueKind::Int {
+        min: 130,
+        max: 280,
+        unit: "",
+    },
+    help: "Outer radius of the bind wheel ring",
+};
+pub const CMD_BINDWHEEL_INNER_RADIUS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_bindwheel_inner_radius",
+    legacy_name: "re_bindwheel_inner_radius",
+    kind: CommandValueKind::Int {
+        min: 35,
+        max: 140,
+        unit: "",
+    },
+    help: "Inner deadzone radius of the bind wheel ring",
+};
+pub const CMD_BINDWHEEL_SECTOR_GAP: ExtCommandSpec = ExtCommandSpec {
+    name: "re_bindwheel_sector_gap",
+    legacy_name: "re_bindwheel_sector_gap",
+    kind: CommandValueKind::Int {
+        min: 0,
+        max: 12,
+        unit: "",
+    },
+    help: "Visual angular gap between bind wheel sectors",
+};
+pub const CMD_BINDWHEEL_DIVIDERS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_bindwheel_dividers",
+    legacy_name: "re_bindwheel_dividers",
+    kind: CommandValueKind::Bool,
+    help: "Draw crisp boundary divider lines between bind wheel sectors",
+};
+pub const CMD_BINDWHEEL_SHOW_COMMAND: ExtCommandSpec = ExtCommandSpec {
+    name: "re_bindwheel_show_command",
+    legacy_name: "re_bindwheel_show_command",
+    kind: CommandValueKind::Bool,
+    help: "Show the hovered bind name and console command inside the center deadzone",
+};
+pub const CMD_BINDWHEEL_FONT_SIZE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_bindwheel_font_size",
+    legacy_name: "re_bindwheel_font_size",
+    kind: CommandValueKind::Int {
+        min: 8,
+        max: 24,
+        unit: "",
+    },
+    help: "Base font size for bind labels on the wheel",
+};
+pub const CMD_BINDWHEEL_BG_COLOR: ExtCommandSpec = ExtCommandSpec {
+    name: "re_bindwheel_bg_color",
+    legacy_name: "re_bindwheel_bg_color",
+    kind: CommandValueKind::Color,
+    help: "Background ring color of the bind wheel (packed HSLA)",
+};
+pub const CMD_BINDWHEEL_BG_ALPHA: ExtCommandSpec = ExtCommandSpec {
+    name: "re_bindwheel_bg_alpha",
+    legacy_name: "re_bindwheel_bg_alpha",
+    kind: CommandValueKind::Int {
+        min: 0,
+        max: 100,
+        unit: "%",
+    },
+    help: "Background opacity of the bind wheel",
+};
+pub const CMD_BINDWHEEL_ACCENT_COLOR: ExtCommandSpec = ExtCommandSpec {
+    name: "re_bindwheel_accent_color",
+    legacy_name: "re_bindwheel_accent_color",
+    kind: CommandValueKind::Color,
+    help: "Default highlight color for the active bind sector (packed HSLA)",
+};
+pub const CMD_BINDWHEEL_ACCENT_ALPHA: ExtCommandSpec = ExtCommandSpec {
+    name: "re_bindwheel_accent_alpha",
+    legacy_name: "re_bindwheel_accent_alpha",
+    kind: CommandValueKind::Int {
+        min: 0,
+        max: 100,
+        unit: "%",
+    },
+    help: "Opacity of the active sector highlight",
+};
+pub const CMD_BINDWHEEL_BORDER_COLOR: ExtCommandSpec = ExtCommandSpec {
+    name: "re_bindwheel_border_color",
+    legacy_name: "re_bindwheel_border_color",
+    kind: CommandValueKind::Color,
+    help: "Sector divider and ring outline color (packed HSLA)",
+};
+pub const CMD_BINDWHEEL_BORDER_ALPHA: ExtCommandSpec = ExtCommandSpec {
+    name: "re_bindwheel_border_alpha",
+    legacy_name: "re_bindwheel_border_alpha",
+    kind: CommandValueKind::Int {
+        min: 0,
+        max: 100,
+        unit: "%",
+    },
+    help: "Opacity of sector dividers and ring outlines",
+};
+pub const CMD_BINDWHEEL_COLOR_PRESET: ExtCommandSpec = ExtCommandSpec {
+    name: "re_bindwheel_color_preset",
+    legacy_name: "re_bindwheel_color_preset",
+    kind: CommandValueKind::Choice {
+        choices: &["Off", "Rainbow", "Pastel", "Ocean", "Sunset", "Neon"],
+    },
+    help: "Automatic color palette applied to bind wheel sectors",
+};
+pub const CMD_BINDWHEEL_COLOR_FX: ExtCommandSpec = ExtCommandSpec {
+    name: "re_bindwheel_color_fx",
+    legacy_name: "re_bindwheel_color_fx",
+    kind: CommandValueKind::Choice {
+        choices: &["Off", "Shifting rainbow", "Wave", "Pulse"],
+    },
+    help: "Dynamic animated color effect for bind wheel sectors and highlights",
+};
+pub const CMD_BINDWHEEL_COLOR_FX_SPEED: ExtCommandSpec = ExtCommandSpec {
+    name: "re_bindwheel_color_fx_speed",
+    legacy_name: "re_bindwheel_color_fx_speed",
+    kind: CommandValueKind::Int {
+        min: 10,
+        max: 300,
+        unit: "%",
+    },
+    help: "Speed of dynamic bind wheel color effects",
 };
 pub const CMD_BLOCK_PAUSE_IN_AIR: ExtCommandSpec = ExtCommandSpec {
     name: "re_block_pause_in_air",
@@ -2721,6 +3053,9 @@ pub const EXTENTED_COMMANDS: &[ExtCommandSpec] = &[
     CMD_HIDE_MENU_STATUS,
     CMD_HIDE_CHAT_STATUS,
     CMD_MENU_TEE_CURSOR,
+    CMD_MENU_ANIM_HOVER,
+    CMD_MENU_ANIM_SETTINGS,
+    CMD_MENU_ANIM_OTHER,
     CMD_UNPAUSE_ON_MOVE,
     CMD_CLOSE_CHAT_ON_MOVE,
     CMD_CAMERA_DRIFT,
@@ -2745,6 +3080,46 @@ pub const EXTENTED_COMMANDS: &[ExtCommandSpec] = &[
     CMD_DESKTOP_NOTIFY_MOVED,
     CMD_DESKTOP_NOTIFY_FINISH,
     CMD_DESKTOP_NOTIFY_FRIEND_JOIN,
+    CMD_DESKTOP_NOTIFY_FREEZE_ALONE,
+    CMD_AUTO_REPLY_TABBED,
+    CMD_AUTO_REPLY_TABBED_TEXT,
+    CMD_AUTO_REPLY_MUTED,
+    CMD_AUTO_REPLY_MUTED_TEXT,
+    CMD_MENTION_BUBBLES,
+    CMD_MENTION_BUBBLES_SIZE,
+    CMD_MENTION_BUBBLES_X,
+    CMD_MENTION_BUBBLES_Y,
+    CMD_MENTION_BUBBLES_DURATION,
+    CMD_SCOREBOARD_SHOW_MUTED,
+    CMD_CHAT_LOG_MUTED,
+    CMD_CHAT_FILTER,
+    CMD_CHAT_FILTER_CHAR,
+    CMD_CHAT_FILTER_WHOLE_WORDS,
+    CMD_CHAT_FILTER_CONSOLE,
+    CMD_CHAT_FILTER_SERVER,
+    CMD_CHAT_FILTER_NAMES,
+    CMD_BINDWHEEL_MODE,
+    CMD_BINDWHEEL_RESET_MOUSE,
+    CMD_BINDWHEEL_ANIM_MODE,
+    CMD_BINDWHEEL_ANIM_MS,
+    CMD_BINDWHEEL_HOVER_SCALE,
+    CMD_BINDWHEEL_HOVER_ANIM_MS,
+    CMD_BINDWHEEL_SMOOTH_HIGHLIGHT,
+    CMD_BINDWHEEL_OUTER_RADIUS,
+    CMD_BINDWHEEL_INNER_RADIUS,
+    CMD_BINDWHEEL_SECTOR_GAP,
+    CMD_BINDWHEEL_DIVIDERS,
+    CMD_BINDWHEEL_SHOW_COMMAND,
+    CMD_BINDWHEEL_FONT_SIZE,
+    CMD_BINDWHEEL_BG_COLOR,
+    CMD_BINDWHEEL_BG_ALPHA,
+    CMD_BINDWHEEL_ACCENT_COLOR,
+    CMD_BINDWHEEL_ACCENT_ALPHA,
+    CMD_BINDWHEEL_BORDER_COLOR,
+    CMD_BINDWHEEL_BORDER_ALPHA,
+    CMD_BINDWHEEL_COLOR_PRESET,
+    CMD_BINDWHEEL_COLOR_FX,
+    CMD_BINDWHEEL_COLOR_FX_SPEED,
     CMD_BLOCK_PAUSE_IN_AIR,
     CMD_BLOCK_PAUSE_ALLOW_WALL_HOOK,
     CMD_BLOCK_PAUSE_ALLOW_SOLID_BELOW,

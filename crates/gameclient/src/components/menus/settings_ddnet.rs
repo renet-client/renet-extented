@@ -360,13 +360,14 @@ impl Menus {
         macro_rules! scrollbar {
             ($rect:expr, $field:ident, $label:expr, $min:expr, $max:expr, $flags:expr, $suffix:expr) => {{
                 let mut v = ctx.config().$field;
-                let changed = ui.do_scrollbar_option(
+                let changed = ui.do_scrollbar_option_with_reset(
                     UiId::of(&ctx.config().$field),
                     &mut v,
                     $rect,
                     $label,
                     $min,
                     $max,
+                    renet_console::Config::default().$field,
                     &LINEAR_SCROLLBAR_SCALE,
                     $flags,
                     $suffix,

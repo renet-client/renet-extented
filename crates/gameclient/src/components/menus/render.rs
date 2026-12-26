@@ -104,6 +104,19 @@ impl Menus {
             self.colors.tabbar_hover = self.colors.tabbar_hover_outgame;
         }
 
+        if client_state == ClientState::Offline && self.show_start && self.popup == POPUP_NONE {
+            if !self.was_show_start {
+                self.start_menu_open_anim = 0.0;
+                self.was_show_start = true;
+            }
+        } else {
+            self.was_show_start = false;
+        }
+        if self.popup != self.last_popup {
+            self.last_popup = self.popup;
+            self.popup_open_anim = if self.popup != POPUP_NONE { 0.0 } else { 1.0 };
+        }
+
         let mut screen = ui.screen();
         if ctx.client.state() != ClientState::DemoPlayback || self.popup != POPUP_NONE {
             screen = screen.margin(10.0);
@@ -860,9 +873,24 @@ impl Menus {
         if self.popup != POPUP_FIRST_LAUNCH {
             b = b.margin(150.0);
         }
+        let dialog_anim = if ui.ui.anim_config.menu_anim_other {
+            self.popup_open_anim = (self.popup_open_anim + ui.ui.anim.dt() * 6.0).min(1.0);
+            let ease = renet_ui::anim::ease_out_back(self.popup_open_anim);
+            let scale = 0.93 + 0.07 * ease;
+            let w = b.w * scale;
+            let h = b.h * scale;
+            b = UiRect::new(b.x + (b.w - w) * 0.5, b.y + (b.h - h) * 0.5, w, h);
+            let alpha = self.popup_open_anim.clamp(0.0, 1.0);
+            bg_color.a *= alpha;
+            alpha
+        } else {
+            self.popup_open_anim = 1.0;
+            1.0
+        };
 
         // Background
         b.draw(ui.gfx, bg_color, Corners::ALL, 15.0);
+        let _ = dialog_anim;
 
         // Title
         {

@@ -23,6 +23,7 @@
 //!
 //! See `docs/porting/ui.md`.
 
+pub mod anim;
 pub mod color;
 mod elements;
 mod id;
@@ -36,6 +37,7 @@ mod tooltips;
 mod ui;
 pub mod util;
 
+pub use anim::{ButtonAnimSample, CheckAnimSample, InputAnimSample, UiAnimConfig, UiAnimState};
 pub use elements::{CachedText, UiElement, UiElementRect};
 pub use id::{ButtonContainer, UiId};
 pub use input::{ClientTimes, CursorType, InputEvent, TouchFingerState, UiClient, UiInput};

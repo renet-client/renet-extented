@@ -90,6 +90,7 @@ pub(crate) struct Data {
     scroll_offset: f32,
     scroll_offset_change: f32,
     caret_position: Vec2,
+    caret_line_height: f32,
     mouse_selection: MouseSelection,
     last_composition_cursor_pos: usize,
 
@@ -144,6 +145,7 @@ impl Data {
             scroll_offset: 0.0,
             scroll_offset_change: 0.0,
             caret_position: Vec2::new(0.0, 0.0),
+            caret_line_height: 0.0,
             mouse_selection: MouseSelection::default(),
             last_composition_cursor_pos: 0,
             hidden: false,
@@ -532,6 +534,11 @@ impl LineInput {
         self.0.borrow().caret_position
     }
 
+    /// Rendered caret line height (only updated while active).
+    pub fn caret_line_height(&self) -> f32 {
+        self.0.borrow().caret_line_height
+    }
+
     pub fn is_hidden(&self) -> bool {
         self.0.borrow().hidden
     }
@@ -886,6 +893,38 @@ impl LineInput {
         line_spacing: f32,
         color_splits: &[TextColorSplit],
     ) -> TextBoundingBox {
+        self.render_with_caret(
+            gfx,
+            text,
+            input,
+            rect,
+            font_size,
+            align,
+            changed,
+            line_width,
+            line_spacing,
+            color_splits,
+            true,
+        )
+    }
+
+    /// Same as [`LineInput::render`], optionally suppressing the built-in static
+    /// cursor so a caller can render a smoothly gliding caret instead.
+    #[allow(clippy::too_many_arguments)]
+    pub fn render_with_caret(
+        &self,
+        gfx: &mut Graphics,
+        text: &mut TextRender,
+        input: &mut dyn UiInput,
+        rect: &UiRect,
+        font_size: f32,
+        align: i32,
+        changed: bool,
+        line_width: f32,
+        line_spacing: f32,
+        color_splits: &[TextColorSplit],
+        draw_caret: bool,
+    ) -> TextBoundingBox {
         let is_active = self.is_active();
         let mut d = self.d();
         d.update_str_data();
@@ -983,8 +1022,10 @@ impl LineInput {
                 let selecting = d.mouse_selection.selecting;
                 cursor.cursor_mode = if selecting {
                     CursorMode::Calculate
-                } else {
+                } else if draw_caret {
                     CursorMode::Set
+                } else {
+                    CursorMode::None
                 };
                 cursor.cursor_character =
                     utf8_offset_bytes_to_chars(display_bytes, caret_offset) as i32;
@@ -1017,8 +1058,6 @@ impl LineInput {
                 d.set_selection(s, e);
             }
 
-            d.caret_position = cursor.cursor_rendered_position;
-
             let mut caret_cursor = TextCursor::default();
             caret_cursor.set_position(cursor_pos);
             caret_cursor.font_size = font_size;
@@ -1029,6 +1068,8 @@ impl LineInput {
             caret_cursor.cursor_character =
                 utf8_offset_bytes_to_chars(display_bytes, display_cursor_offset) as i32;
             text.text_ex(gfx, &mut caret_cursor, &display, None);
+            d.caret_position = caret_cursor.cursor_rendered_position;
+            d.caret_line_height = caret_cursor.aligned_font_size;
             drop(d);
             set_composition_window_position(
                 gfx,

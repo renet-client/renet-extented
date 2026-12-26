@@ -182,6 +182,8 @@ impl Default for ControlsState {
             (Extented, "Open translate chat", "+show_chat; re_chat_translate"),
             (Extented, "Undo chat translation", "+re_chat_translate_undo"),
             (Extented, "Cancel queued vote", renet_extented::CMD_VOTE_CANCEL_QUEUE_NAME),
+            (Extented, "Open bind wheel", renet_extented::CMD_BINDWHEEL_HOLD_NAME),
+            (Extented, "Toggle bind wheel", renet_extented::CMD_BINDWHEEL_TOGGLE_KEY_NAME),
             (Voting, "Vote yes", "vote yes"),
             (Voting, "Vote no", "vote no"),
             (Chat, "Chat", "+show_chat; chat all"),
@@ -873,13 +875,14 @@ impl Menus {
     fn render_settings_mouse(&mut self, ui: &mut UiCtx<'_>, ctx: &mut Ctx<'_>, view: UiRect) {
         let (button, view) = view.h_split_top(BUTTON_HEIGHT);
         let mut v = ctx.config().inp_mousesens;
-        if ui.do_scrollbar_option(
+        if ui.do_scrollbar_option_with_reset(
             UiId::of(&ctx.config().inp_mousesens),
             &mut v,
             &button,
             &localize("Ingame mouse sens."),
             1,
             500,
+            renet_console::Config::default().inp_mousesens,
             &LOGARITHMIC_SCROLLBAR_SCALE,
             SCROLLBAR_OPTION_NOCLAMPVALUE,
             "",
@@ -891,13 +894,14 @@ impl Menus {
 
         let (button, _) = view.h_split_top(BUTTON_HEIGHT);
         let mut v = ctx.config().ui_mousesens;
-        if ui.do_scrollbar_option(
+        if ui.do_scrollbar_option_with_reset(
             UiId::of(&ctx.config().ui_mousesens),
             &mut v,
             &button,
             &localize("UI mouse sens."),
             1,
             500,
+            renet_console::Config::default().ui_mousesens,
             &LOGARITHMIC_SCROLLBAR_SCALE,
             SCROLLBAR_OPTION_NOCLAMPVALUE | SCROLLBAR_OPTION_DELAYUPDATE,
             "",
@@ -1013,13 +1017,14 @@ impl Menus {
                 let button;
                 (button, view) = view.h_split_top(BUTTON_HEIGHT);
                 let mut v = ctx.config().inp_controller_sens;
-                if ui.do_scrollbar_option(
+                if ui.do_scrollbar_option_with_reset(
                     UiId::of(&ctx.config().inp_controller_sens),
                     &mut v,
                     &button,
                     &localize("Ingame controller sens."),
                     1,
                     500,
+                    renet_console::Config::default().inp_controller_sens,
                     &LOGARITHMIC_SCROLLBAR_SCALE,
                     SCROLLBAR_OPTION_NOCLAMPVALUE,
                     "",
@@ -1032,13 +1037,14 @@ impl Menus {
             let button;
             (button, view) = view.h_split_top(BUTTON_HEIGHT);
             let mut v = ctx.config().ui_controller_sens;
-            if ui.do_scrollbar_option(
+            if ui.do_scrollbar_option_with_reset(
                 UiId::of(&ctx.config().ui_controller_sens),
                 &mut v,
                 &button,
                 &localize("UI controller sens."),
                 1,
                 500,
+                renet_console::Config::default().ui_controller_sens,
                 &LOGARITHMIC_SCROLLBAR_SCALE,
                 SCROLLBAR_OPTION_NOCLAMPVALUE,
                 "",
@@ -1050,13 +1056,14 @@ impl Menus {
             let button;
             (button, view) = view.h_split_top(BUTTON_HEIGHT);
             let mut v = ctx.config().inp_controller_tolerance;
-            if ui.do_scrollbar_option(
+            if ui.do_scrollbar_option_with_reset(
                 UiId::of(&ctx.config().inp_controller_tolerance),
                 &mut v,
                 &button,
                 &localize("Controller jitter tolerance"),
                 0,
                 50,
+                renet_console::Config::default().inp_controller_tolerance,
                 &renet_ui::LINEAR_SCROLLBAR_SCALE,
                 0,
                 "",

@@ -923,6 +923,10 @@ pub struct GameState {
     pub unpause_move_tracker: renet_extented::PositionChangeTracker,
     pub close_chat_move_tracker: renet_extented::PositionChangeTracker,
     pub hooked_tracker: renet_extented::HookedByPlayerTracker,
+    pub freeze_alone_tracker: renet_extented::FreezeAloneTracker,
+    pub auto_reply_tracker: renet_extented::AutoReplyTracker,
+    pub mention_bubbles: renet_extented::MentionBubblesState,
+    pub chat_filter: renet_extented::ChatFilterState,
 }
 
 impl GameState {
@@ -1041,6 +1045,10 @@ impl GameState {
             unpause_move_tracker: renet_extented::PositionChangeTracker::with_cooldown(1.5),
             close_chat_move_tracker: renet_extented::PositionChangeTracker::with_cooldown(0.3),
             hooked_tracker: renet_extented::HookedByPlayerTracker::default(),
+            freeze_alone_tracker: renet_extented::FreezeAloneTracker::default(),
+            auto_reply_tracker: renet_extented::AutoReplyTracker::default(),
+            mention_bubbles: renet_extented::MentionBubblesState::default(),
+            chat_filter: renet_extented::ChatFilterState::default(),
         }
     }
 }

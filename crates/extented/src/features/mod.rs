@@ -4,7 +4,10 @@ pub mod accidental_press;
 pub mod anti_latency;
 pub mod antiping_smoothing;
 pub mod auto_margin;
+pub mod auto_reply;
+pub mod bind_wheel;
 pub mod camera;
+pub mod chat_filter;
 pub mod chat_session;
 pub mod chat_translate;
 pub mod cursor_draw;
@@ -26,6 +29,7 @@ pub mod input_enhancements;
 pub mod input_prediction;
 pub mod jump_height;
 pub mod last_notify;
+pub mod mention_bubbles;
 pub mod nameplates;
 pub mod notifications;
 pub mod outlines;
@@ -41,12 +45,29 @@ pub use anti_latency::{
 };
 pub use antiping_smoothing::{ImprovedAntiPingClientState, update_improved_antiping_client};
 pub use auto_margin::AutoMarginTracker;
+pub use auto_reply::{
+    AutoReplyTracker, DEFAULT_AUTO_REPLY_MUTED_TEXT, DEFAULT_AUTO_REPLY_TABBED_TEXT,
+    build_auto_reply,
+};
+pub use bind_wheel::{
+    BINDWHEEL_ANIM_ELASTIC, BINDWHEEL_ANIM_EXPAND, BINDWHEEL_ANIM_ONE_BY_ONE,
+    BINDWHEEL_ANIM_STANDARD, BINDWHEEL_COLOR_FX_OFF, BINDWHEEL_COLOR_FX_PULSE,
+    BINDWHEEL_COLOR_FX_SHIFTING_RAINBOW, BINDWHEEL_COLOR_FX_WAVE, BINDWHEEL_COLOR_PRESET_NEON,
+    BINDWHEEL_COLOR_PRESET_OCEAN, BINDWHEEL_COLOR_PRESET_OFF, BINDWHEEL_COLOR_PRESET_PASTEL,
+    BINDWHEEL_COLOR_PRESET_RAINBOW, BINDWHEEL_COLOR_PRESET_SUNSET, BINDWHEEL_MODE_HOLD,
+    BINDWHEEL_MODE_TOGGLE, BindWheelAnimator, BindWheelFrame, hovered_sector_index,
+    render_bind_wheel_visual, resolve_sector_auto_color, sector_angle_bounds, sector_center_angle,
+};
 pub use camera::{
     CameraDriftState, DynamicFovZoom, FreeviewCameraSmoothing, FreeviewSnapshot,
     smooth_log_zoom_step, transition_progress, zoom_derivative_on_retarget,
     zoom_target_base_on_retarget,
 };
-pub use desktop_notify::{HookedByPlayerTracker, PositionChangeTracker};
+pub use desktop_notify::{FreezeAloneTracker, HookedByPlayerTracker, PositionChangeTracker, ScreenTeeFreezeState};
+pub use chat_filter::{
+    CHAT_FILTER_CHAR_ASTERISK, CHAT_FILTER_CHAR_HASH, CHAT_FILTER_FILENAME, ChatFilterState,
+    chat_filter_replacement_char, filter_banned_words, parse_banned_words,
+};
 pub use chat_session::{
     CHAT_SCROLLBAR_LEFT, CHAT_SCROLLBAR_LEFT_SHIFT, CHAT_SCROLLBAR_RIGHT,
     CHAT_SCROLLBAR_WIDTH, ChatScrollState, ChatSessionRecord, ChatSessionStore,
@@ -111,7 +132,7 @@ pub use input_prediction::{
     sample_predicted_pos, self_lookahead_ticks, snow_hook_link_enabled,
 };
 pub use world_prediction::PredictedDeathTracker;
-pub use fonts::discover_extra_font_files;
+pub use fonts::{discover_extra_font_files, font_preview_sample};
 pub use frozen_tees::{
     FROZEN_LAYOUT_HORIZONTAL, FROZEN_LAYOUT_VERTICAL_LEFT, FROZEN_LAYOUT_VERTICAL_RIGHT,
     FROZEN_TEXT_ALIVE, FROZEN_TEXT_FROZEN, FROZEN_TEXT_OFF, FrozenHudLayout, FrozenTeeEntry,
@@ -150,6 +171,7 @@ pub use last_notify::{
     LastNotifyAnimator, default_last_notify_bg_rgba, find_last_unfrozen_in_team,
     render_last_notify_bubble, should_show_last_notify,
 };
+pub use mention_bubbles::{MentionBubble, MentionBubbleFrame, MentionBubblesState};
 pub use nameplates::{
     NAMEPLATE_PING_POS_LEFT, NAMEPLATE_PING_POS_RIGHT, NAMEPLATE_PING_SIGNAL_BARS,
     NAMEPLATE_PING_STYLE_CIRCLE, NAMEPLATE_PING_STYLE_NUMBERS, NAMEPLATE_PING_STYLE_SIGNAL,

@@ -3,6 +3,7 @@
 
 pub mod background;
 pub mod binds;
+pub mod bindwheel;
 pub mod broadcast;
 pub mod camera;
 pub mod censor;

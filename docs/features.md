@@ -1,6 +1,6 @@
 # ReNet Extented Features
 
-All extended settings are available in **Settings → Extented** and organized into three tabs: **Visuals**, **QoL**, and **Network & Input**. Additional key binds live in **Settings → Controls → ReNet Extented**.
+All extended settings are available in **Settings → Extented** and organized into four tabs: **Visuals**, **QoL**, **Bind wheel**, and **Network & Input**. Additional key binds live in **Settings → Controls → ReNet Extented**.
 
 ## Visuals
 
@@ -9,6 +9,7 @@ All extended settings are available in **Settings → Extented** and organized i
 - Choose from additional bundled fonts or open the custom fonts folder directly from the menu to add your own.
 - Font changes apply immediately without restarting the client.
 - Adjust the global interface and HUD font size from `70%` to `150%`.
+- View a compact live font preview showing English text, symbols, and a sample in your currently selected client language.
 
 ### Tee & Hammer
 
@@ -45,6 +46,9 @@ Shows a vertical indicator from your tee up to its maximum jump apex so you can 
 ### Menu
 
 - **Use main tee skin as cursor**: replaces the default menu arrow cursor with your main tee skin, centered where the cursor points.
+- **Hover animation**: smoothly animates hover highlights and press feedback across menu items and buttons.
+- **Settings animation**: smoothly animates hover, press, active tab highlights, and tab switches in Settings.
+- **Other animations**: animates main menu opening, dropdown selector open/close transitions, dialogs and popups, checkbox toggles and reset buttons, text input focus/caret movement/typing, and slider movement.
 
 ### Camera
 
@@ -63,6 +67,12 @@ Displays sent chat messages in rounded rectangles directly above each player's n
 - **Show above self** (enabled by default): displays your own sent messages and a dimmed live typing preview above your tee (`All:` / `Team:` while the input is empty, switching to your typed text with typing/erase animations and `!t` translation support, and morphing smoothly into the sent bubble when submitted).
 - **Replace typing emote with status**: hides the default chatting emoticon for all players and shows a **Typing...** status bubble with animated dots above chatting players (with an **Animation only** option to display just the three animated dots without text), smoothly expanding into their sent message when submitted or fading out if cancelled.
 - **Appearance**: customize **Max width**, **Font size**, **Padding**, **Corner rounding**, **Gap**, **Vertical offset**, **Background color**, **Background opacity** (default `40%`), **Text opacity**, and **Typing preview opacity**.
+
+### Mention bubbles
+
+Displays incoming chat mentions and whispers as compact stacked on-screen bubbles (up to 4 at once) with each sender's tee portrait, colored name, and truncated message preview:
+
+- Configure **Bubble font size**, **Bubble horizontal position**, **Bubble vertical position**, and **Bubble disappear time** (`1–15 s`).
 
 ### HUD
 
@@ -136,6 +146,8 @@ Draws directional markers (circles or mini tees) around your camera/player point
 - **Hide my chatting status**: hides your outgoing chatting status flag from other players while keeping local chat input controls active.
 - **Unpause/unspec on position change**: automatically leaves pause or spectator mode when your tee's server coordinates change (for example, when pushed or moved by others).
 - **Close chat on position change**: automatically closes open chat input (preserving drafts if **Save chat draft** is enabled) when your tee's server coordinates shift.
+- **Show muted icon in TAB**: displays a red muted icon next to the nicknames of players you have muted in the scoreboard.
+- **Log muted player messages in console**: logs messages sent by muted players to the client console while keeping them hidden from the in-game chat.
 
 ### Accidental press protection
 
@@ -152,7 +164,23 @@ Draws directional markers (circles or mini tees) around your camera/player point
 Displays operating-system desktop notifications when the game window is inactive:
 
 - Separate toggles for the standard triggers (all enabled by default): **Chat mention / highlight**, **Vote started (RCON)**, and **Server & mod alerts**.
-- Optional event triggers (off by default): **Tee hooked** (another player hooks your tee), **Position changed** (your server coordinates change in any state while the window is inactive), **Local finish** (your tee finishes a run), and **Friend joined** (works independently of the in-game notification center).
+- Optional event triggers (off by default): **Tee hooked** (another player hooks your tee), **Position changed** (your server coordinates change in any state while the window is inactive), **Local finish** (your tee finishes a run), **Friend joined** (works independently of the in-game notification center), and **Tee froze alone on screen** (a tee visible on screen falls into freeze and no other unfrozen tees remain on screen).
+
+### Auto replies
+
+Automatically replies in chat (tagging the sender, or whispering back on incoming whispers) when another player mentions or whispers you:
+
+- **Auto-reply when window is minimized**: sends a customizable reply (default `Im tabbed out now`) when you are mentioned while the game window is inactive.
+- **Auto-reply to muted player**: sends a customizable reply (default `Iv been muted u`) when a player you have muted mentions or whispers you, taking priority over the minimized-window reply.
+- Replies follow the incoming chat channel (global chat, team chat, or whisper) and include per-player cooldown protection to prevent spam.
+
+### Chat filter
+
+Censors words loaded from `renet_bannedwords.txt` inside your user configuration directory (where your client settings are stored, not next to the binary):
+
+- Create `renet_bannedwords.txt` in the user config folder (the exact path and **Open folder** / **Reload** buttons are shown directly in the **Chat filter** section) and list banned words separated by commas (for example: `word1, word2, word3`).
+- Matching words are replaced character-by-character using either `*` or `#`.
+- Configure **Whole words only** (enabled by default), **Filter console**, **Filter server messages**, and **Filter sender names**.
 
 ### Notification center
 
@@ -206,6 +234,31 @@ Translates both incoming chat messages and your own outgoing messages into any t
 - **Translate command**: configure the outgoing command prefix (default `!t`). Start a message with `<command> <ISO 639-1 language code> <message>` (for example `!t en Привет`, `!t ru Hello`, `!t de Привет`, or regional codes like `zh-CN`, `zh-TW`, `pt-BR`) and press **Enter** to translate before sending, or bind **Open translate chat** in **Controls** to open chat with the command pre-filled. While translating, the input shows **Translating...**; closing chat or editing/erasing cancels the request and restores your text. Once ready, the translated text replaces your input without the prefix so you can review, edit, or undo back to the original text via `Ctrl+Z` (or a custom bind in **Controls**).
 - **Instant send**: when enabled, using the translate command closes the chat immediately and sends the translated message automatically as soon as the translation finishes.
 - **Right-click Translate action**: right-click any message bubble (or multi-select several messages) and click **Translate** to translate in place or toggle back to the original text.
+
+## Bind wheel
+
+A customizable radial command wheel with highlighted target sectors, opening animations, and an interactive preview editor:
+
+### Binds & Interactive Preview
+
+- Add, update, duplicate, reorder (**Move prev** / **Move next**), delete, or clear up to `64` console-command entries, each with an optional custom sector highlight color and per-bind **Hide command** toggle.
+- Configure **Open bind wheel** and **Toggle bind wheel** keys in **Settings → Controls → ReNet Extented** (left-click executes the hovered bind).
+- Hovering any sector in the live preview or in game highlights that exact sector area inside the ring and displays the bind's name and console command in the center deadzone. Left-click a sector in preview to edit it, right-click another sector to swap positions, or middle-click to select without overwriting the text fields.
+
+### Behavior
+
+- **Activation mode**: switch between **Hold** (hold key and release on a sector, or left-click to run early) and **Toggle** (press to open, left-click to run, right-click / `Esc` / re-press to cancel).
+- **Reset position of mouse when opening bindwheel**: recenter the wheel cursor on open.
+- **Show command in center**: display the hovered console command underneath its name in the center ring.
+
+### Appearance & Animations
+
+- **Color palette**: automatically color wheel sectors using **Rainbow**, **Pastel**, **Ocean**, **Sunset**, or **Neon** palettes (or **Off** for single-color styling), while still honoring any custom per-bind sector color.
+- **Color effect** & **Color effect speed**: enable dynamic **Shifting rainbow**, clockwise **Wave**, or **Pulse** animations across the wheel (`10–300%` speed).
+- **Animation** & **Animation speed**: choose between **Standard**, **One by one**, **Expand**, and **Elastic** opening animations (`0–1000 ms`).
+- **Enlarge on hover** & **Hover animation speed**: scale up and nudge the hovered label outward.
+- **Smooth sector highlight**: smoothly glide the active sector highlight around the wheel.
+- Customize **Outer radius**, **Inner deadzone**, **Sector gap**, **Sector dividers**, **Font size**, and colors/opacity for **Background**, **Accent**, and **Border**.
 
 ## Network & Input
 
@@ -275,3 +328,5 @@ In **Settings → Controls**, the **ReNet Extented** section lets you bind keys 
 - **Open translate chat**
 - **Undo chat translation**
 - **Cancel queued vote**
+- **Open bind wheel**
+- **Toggle bind wheel**

@@ -81,6 +81,9 @@ pub(crate) struct PopupMenuEntry {
     pub(crate) props: PopupMenuProperties,
     pub(crate) rect: UiRect,
     pub(crate) popup: Rc<RefCell<dyn PopupMenu>>,
+    pub(crate) anim: f32,
+    pub(crate) closing: bool,
+    pub(crate) is_dropdown: bool,
 }
 
 impl UiCtx<'_> {
@@ -89,12 +92,27 @@ impl UiCtx<'_> {
     pub fn do_popup_menu(
         &mut self,
         id: UiId,
+        x: f32,
+        y: f32,
+        width: f32,
+        height: f32,
+        popup: Rc<RefCell<dyn PopupMenu>>,
+        props: PopupMenuProperties,
+    ) {
+        self.do_popup_menu_inner(id, x, y, width, height, popup, props, false);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn do_popup_menu_inner(
+        &mut self,
+        id: UiId,
         mut x: f32,
         mut y: f32,
         width: f32,
         height: f32,
         popup: Rc<RefCell<dyn PopupMenu>>,
         props: PopupMenuProperties,
+        is_dropdown: bool,
     ) {
         const MARGIN: f32 = POPUP_BORDER + POPUP_MARGIN;
         let screen = self.screen();
@@ -104,61 +122,148 @@ impl UiCtx<'_> {
         if y + height > screen.h - MARGIN {
             y = maxf(y - height, MARGIN);
         }
+        // Replace any closing instance of the same popup so reopening animates cleanly.
+        self.ui.popup_menus.retain(|p| !(p.closing && p.id == id));
+        let start_anim = if self.ui.anim_config.menu_anim_other {
+            0.0
+        } else {
+            1.0
+        };
         self.ui.popup_menus.push(PopupMenuEntry {
             id,
             props,
             rect: UiRect::new(x, y, width, height),
             popup,
+            anim: start_anim,
+            closing: false,
+            is_dropdown,
         });
     }
 
     /// `RenderPopupMenus`.
     pub fn render_popup_menus(&mut self) {
+        let animate = self.ui.anim_config.menu_anim_other;
+        let dt = self.ui.anim.dt();
+        let top_open = self.ui.popup_menus.iter().rposition(|p| !p.closing);
+
         let mut i = 0;
         while i < self.ui.popup_menus.len() {
+            if animate {
+                let entry = &mut self.ui.popup_menus[i];
+                let step = dt * if entry.closing { 9.5 } else { 8.5 };
+                if entry.closing {
+                    entry.anim = (entry.anim - step).max(0.0);
+                    if entry.anim <= 0.005 {
+                        self.ui.popup_menus.remove(i);
+                        continue;
+                    }
+                } else {
+                    entry.anim = (entry.anim + step).min(1.0);
+                }
+            } else if self.ui.popup_menus[i].closing {
+                self.ui.popup_menus.remove(i);
+                continue;
+            } else {
+                self.ui.popup_menus[i].anim = 1.0;
+            }
+
             let entry = &self.ui.popup_menus[i];
             let id = entry.id;
             let menu_rect = entry.rect;
             let props = entry.props;
             let popup = entry.popup.clone();
+            let anim = entry.anim;
+            let closing = entry.closing;
+            let is_dropdown = entry.is_dropdown;
             let inside = self.ui.mouse_inside(&menu_rect);
-            let active = i == self.ui.popup_menus.len() - 1;
+            let active = !closing && top_open == Some(i);
 
             if active {
                 // Prevent UI elements below the popup menu from being activated.
                 self.ui.set_hot_item(Some(id));
             }
 
-            if self.ui.check_active_item(id) {
-                if !self.ui.mouse_button(0) {
-                    if !inside {
-                        self.ui.close_popup_menu(id, false);
-                        // `--i; continue;` (an unsigned wrap at 0 that the
-                        // increment undoes)
-                        continue;
+            if !closing {
+                if self.ui.check_active_item(id) {
+                    if !self.ui.mouse_button(0) {
+                        if !inside {
+                            self.ui.close_popup_menu(id, false);
+                            if !animate {
+                                continue;
+                            }
+                        } else {
+                            self.ui.set_active_item(None);
+                        }
                     }
-                    self.ui.set_active_item(None);
+                } else if self.ui.hot_item() == Some(id) && self.ui.mouse_button(0) {
+                    self.ui.set_active_item(Some(id));
                 }
-            } else if self.ui.hot_item() == Some(id) && self.ui.mouse_button(0) {
-                self.ui.set_active_item(Some(id));
+
+                if inside {
+                    // Prevent scroll regions directly behind popup menus from using the mouse scroll events.
+                    self.ui.set_hot_scroll_region(None);
+                }
             }
 
-            if inside {
-                // Prevent scroll regions directly behind popup menus from using the mouse scroll events.
-                self.ui.set_hot_scroll_region(None);
+            let mut anim_rect = menu_rect;
+            let mut alpha_mul = 1.0;
+            let clipped = animate && anim < 0.999;
+            if clipped {
+                let eased = if is_dropdown {
+                    crate::anim::ease_out_cubic(anim)
+                } else if !closing {
+                    crate::anim::ease_out_back(anim)
+                } else {
+                    crate::anim::ease_out_cubic(anim)
+                };
+                alpha_mul = eased.clamp(0.0, 1.0);
+                if is_dropdown {
+                    let vis_h = maxf(menu_rect.h * (0.12 + 0.88 * eased), (POPUP_BORDER + POPUP_MARGIN) * 2.0 + 2.0);
+                    if props.corners == renet_graphics::Corners::T {
+                        anim_rect.y = menu_rect.y + menu_rect.h - vis_h;
+                    }
+                    anim_rect.h = vis_h;
+                } else {
+                    let scale = 0.92 + 0.08 * eased;
+                    let w = menu_rect.w * scale;
+                    let h = menu_rect.h * scale;
+                    anim_rect = UiRect::new(
+                        menu_rect.x + (menu_rect.w - w) * 0.5,
+                        menu_rect.y + (menu_rect.h - h) * 0.5,
+                        w,
+                        h,
+                    );
+                }
             }
 
-            let mut popup_rect = menu_rect;
-            popup_rect.draw(self.gfx, props.border_color, props.corners, 3.0);
+            let mut border_color = props.border_color;
+            let mut bg_color = props.background_color;
+            border_color.a *= alpha_mul;
+            bg_color.a *= alpha_mul;
+
+            let mut popup_rect = anim_rect;
+            popup_rect.draw(self.gfx, border_color, props.corners, 3.0);
             popup_rect = popup_rect.margin(POPUP_BORDER);
-            popup_rect.draw(self.gfx, props.background_color, props.corners, 3.0);
-            popup_rect = popup_rect.margin(POPUP_MARGIN);
+            popup_rect.draw(self.gfx, bg_color, props.corners, 3.0);
 
-            let result = popup.borrow_mut().render(self, popup_rect, active);
-            if result != PopupResult::KeepOpen || (active && self.ui.consume_hotkey(HOTKEY_ESCAPE))
+            if clipped {
+                self.clip_enable(&popup_rect);
+            }
+            let inner_rect = menu_rect.margin(POPUP_BORDER + POPUP_MARGIN);
+            let result = popup.borrow_mut().render(self, inner_rect, active);
+            if clipped {
+                self.clip_disable();
+            }
+
+            if !closing
+                && (result != PopupResult::KeepOpen
+                    || (active && self.ui.consume_hotkey(HOTKEY_ESCAPE)))
             {
                 self.ui
                     .close_popup_menu(id, result == PopupResult::CloseCurrentAndDescendants);
+                if !animate {
+                    continue;
+                }
             }
             i += 1;
         }
@@ -301,7 +406,7 @@ impl UiCtx<'_> {
             }
             (c.id, c.width, popup_height, c.props)
         };
-        self.do_popup_menu(id, x, y, width, popup_height, context.clone(), props);
+        self.do_popup_menu_inner(id, x, y, width, popup_height, context.clone(), props, true);
     }
 
     /// `ShowPopupColorPicker`.
@@ -388,7 +493,12 @@ impl UiCtx<'_> {
         let mut c = state.selection_popup_context.borrow_mut();
         if c.selection_index >= 0 {
             let new_selection = c.selection_index;
-            c.reset();
+            if self.ui.anim_config.menu_anim_other {
+                c.selection = None;
+                c.selection_index = -1;
+            } else {
+                c.reset();
+            }
             return new_selection;
         }
         cur_selection
@@ -648,7 +758,7 @@ impl SelectionPopupContext {
 }
 
 impl PopupMenu for SelectionPopupContext {
-    fn render(&mut self, ui: &mut UiCtx<'_>, mut view: UiRect, _active: bool) -> PopupResult {
+    fn render(&mut self, ui: &mut UiCtx<'_>, mut view: UiRect, active: bool) -> PopupResult {
         let params = ScrollRegionParams {
             scrollbar_thickness: 10.0,
             scrollbar_margin: POPUP_MARGIN,
@@ -700,7 +810,7 @@ impl PopupMenu for SelectionPopupContext {
                     TEXTALIGN_ML,
                     self.entry_padding,
                     self.transparent_buttons,
-                    true,
+                    active,
                     None,
                 ) != 0
             {

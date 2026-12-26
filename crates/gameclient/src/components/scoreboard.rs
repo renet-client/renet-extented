@@ -14,8 +14,8 @@ use renet_graphics::{ColorRgba, Corners, QuadItem, TextureHandle, Vec2 as GVec2}
 use renet_protocol::game::*;
 use renet_protocol::game7;
 use renet_text::{
-    DEFAULT_TEXT_COLOR, DEFAULT_TEXT_SELECTION_COLOR, TEXTALIGN_MC, TEXTALIGN_ML, TEXTALIGN_MR,
-    TEXTFLAG_ELLIPSIS_AT_END, TEXTFLAG_RENDER, TextCursor,
+    DEFAULT_TEXT_COLOR, DEFAULT_TEXT_SELECTION_COLOR, FontPreset, TEXTALIGN_MC, TEXTALIGN_ML,
+    TEXTALIGN_MR, TEXTFLAG_ELLIPSIS_AT_END, TEXTFLAG_RENDER, TextCursor,
 };
 use renet_ui::{
     BUTTONFLAG_LEFT, BUTTONFLAG_RIGHT, ButtonContainer, CachedText, LabelProperties, PopupMenu,
@@ -1479,12 +1479,30 @@ impl Scoreboard {
                     } else {
                         client_data.name.clone()
                     };
+                    let show_muted =
+                        ctx.gs.extented.scoreboard_show_muted != 0 && client_data.chat_ignore;
+                    let muted_icon_size = font_size * 0.9;
+                    let (muted_icon_w, eff_name_len) = if show_muted {
+                        ui.text.set_font_preset(FontPreset::IconFont);
+                        let icon_w = ui.text.text_width(
+                            ui.gfx,
+                            muted_icon_size,
+                            font_icon::COMMENT_SLASH,
+                            None,
+                            -1.0,
+                            0,
+                        );
+                        ui.text.set_font_preset(FontPreset::DefaultFont);
+                        (icon_w, (name_length - icon_w - 2.5).max(0.0))
+                    } else {
+                        (0.0, name_length)
+                    };
                     player.name.update(
                         ui.gfx,
                         ui.text,
                         &name,
                         font_size,
-                        name_length,
+                        eff_name_len,
                         TEXTFLAG_RENDER | TEXTFLAG_ELLIPSIS_AT_END,
                     );
 
@@ -1495,6 +1513,24 @@ impl Scoreboard {
                     player
                         .name
                         .render(ui.gfx, ui.text, v(name_offset, text_y), name_color);
+
+                    let mut extra_x = name_offset + player.name.width();
+                    if show_muted {
+                        ui.text.set_font_preset(FontPreset::IconFont);
+                        ui.text
+                            .set_text_color(ColorRgba::new(1.0, 0.25, 0.25, text_color.a));
+                        ui.text.text(
+                            ui.gfx,
+                            extra_x + 2.5,
+                            text_y + (font_size - muted_icon_size) * 0.5,
+                            muted_icon_size,
+                            font_icon::COMMENT_SLASH,
+                            -1.0,
+                        );
+                        ui.text.set_text_color(DEFAULT_TEXT_COLOR);
+                        ui.text.set_font_preset(FontPreset::DefaultFont);
+                        extra_x += 2.5 + muted_icon_w;
+                    }
 
                     // ready / watching
                     if ctx.client.is_sixup()
@@ -1513,7 +1549,7 @@ impl Scoreboard {
                         player.ready_mark.render(
                             ui.gfx,
                             ui.text,
-                            v(name_offset + player.name.width(), text_y),
+                            v(extra_x, text_y),
                             ColorRgba::new(0.1, 1.0, 0.1, text_color.a),
                         );
                     }

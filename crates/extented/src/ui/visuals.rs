@@ -1,12 +1,13 @@
 //! `Visuals` subtab inside `Extented` settings.
 
-use renet_graphics::Corners;
-use renet_ui::{BUTTONFLAG_LEFT, ScrollRegion, UiCtx, UiRect, font_icon};
+use renet_graphics::{ColorRgba, Corners, Vec2};
+use renet_text::{DEFAULT_TEXT_COLOR, TEXTALIGN_ML};
+use renet_ui::{BUTTONFLAG_LEFT, LabelProperties, ScrollRegion, UiCtx, UiRect, font_icon};
 
 use super::widgets::{
     COLUMN_GAP, ROW_HEIGHT, SectionBoxOptions, ToggleSelectorLayout, begin_section_box,
     ext_checkbox, ext_color_picker, ext_dropdown, ext_edit_box, ext_slider, ext_toggle_selector,
-    next_row,
+    next_row, next_rows,
 };
 use super::{ExtentedUiHost, ExtentedUiState};
 use crate::commands::{
@@ -16,7 +17,10 @@ use crate::commands::{
     CMD_HUD_LAST_NOTIFY_OFFSET_X, CMD_HUD_LAST_NOTIFY_OFFSET_Y, CMD_HUD_LAST_NOTIFY_OTHERS,
     CMD_HUD_LAST_NOTIFY_SIZE, CMD_HUD_LAST_NOTIFY_TEAM_ONLY, CMD_HUD_LAST_NOTIFY_TEXT,
     CMD_HUD_LAST_NOTIFY_TEXT_COLOR,
-    CMD_HUD_WEAPON_ANIM, CMD_HIDE_MENU_STATUS, CMD_MENU_TEE_CURSOR, CMD_NAMEPLATE_COUNTRY,
+    CMD_HUD_WEAPON_ANIM, CMD_HIDE_MENU_STATUS, CMD_MENTION_BUBBLES,
+    CMD_MENTION_BUBBLES_DURATION, CMD_MENTION_BUBBLES_SIZE, CMD_MENTION_BUBBLES_X,
+    CMD_MENTION_BUBBLES_Y, CMD_MENU_ANIM_HOVER, CMD_MENU_ANIM_OTHER, CMD_MENU_ANIM_SETTINGS,
+    CMD_MENU_TEE_CURSOR, CMD_NAMEPLATE_COUNTRY,
     CMD_NAMEPLATE_MENU_ICON, CMD_NAMEPLATE_PING_CIRCLE,
     CMD_NAMEPLATE_PING_HIDE_MS, CMD_NAMEPLATE_PING_POSITION, CMD_NAMEPLATE_PING_STYLE,
     CMD_WHITE_FEET,
@@ -55,6 +59,8 @@ pub(super) fn render_visuals_tab(
         cfg,
         host,
     );
+    changed |=
+        super::visuals_extra::render_player_indicator_box(ui, scroll, &mut left, state, cfg, host);
     changed |= render_nameplates_box(ui, scroll, &mut right, state, cfg, host);
     changed |= render_menu_box(ui, scroll, &mut right, state, cfg, host);
     changed |= super::floating_chat::render_floating_chat_box(
@@ -65,6 +71,7 @@ pub(super) fn render_visuals_tab(
         cfg,
         host,
     );
+    changed |= render_mention_bubbles_box(ui, scroll, &mut right, state, cfg, host);
     changed |= render_hud_box(ui, scroll, &mut right, state, cfg, host);
     changed |= render_emote_wheel_box(ui, scroll, &mut right, state, cfg, host);
     changed |=
@@ -72,8 +79,6 @@ pub(super) fn render_visuals_tab(
     changed |= super::visuals_extra::render_outlines_box(ui, scroll, &mut right, state, cfg, host);
     changed |=
         super::visuals_extra::render_cursor_draw_box(ui, scroll, &mut right, state, cfg, host);
-    changed |=
-        super::visuals_extra::render_player_indicator_box(ui, scroll, &mut right, state, cfg, host);
     changed
 }
 
@@ -90,7 +95,7 @@ fn render_font_box(
         scroll,
         col,
         &host.localize("Font"),
-        2,
+        5,
         SectionBoxOptions::default(),
         host,
     );
@@ -162,7 +167,37 @@ fn render_font_box(
         changed = true;
     }
 
+    let preview_rect = next_rows(&mut box_area, 3);
+    render_font_preview(ui, &preview_rect, host);
+
     changed
+}
+
+fn render_font_preview(ui: &mut UiCtx<'_>, rect: &UiRect, host: &dyn ExtentedUiHost) {
+    rect.draw(ui.gfx, ColorRgba::new(0.0, 0.0, 0.0, 0.30), Corners::ALL, 6.0);
+    let inner = rect.margin_xy(Vec2::new(7.0, 4.0));
+    let line_h = inner.h / 3.0;
+    let (lang_name, lang_sample) = host.active_language_preview();
+    let lang_line = format!("{lang_name}: {lang_sample}");
+    let lines = [
+        "EN: AaBbCcDdEeFfGg 0123456789",
+        "!@#$%^&*()_+-=[]{}|;':\",./<>?",
+        lang_line.as_str(),
+    ];
+    let props = LabelProperties {
+        max_width: inner.w,
+        ellipsis_at_end: true,
+        ..LabelProperties::default()
+    };
+
+    ui.clip_enable(rect);
+    ui.text.set_text_color(ColorRgba::new(0.92, 0.94, 0.98, 1.0));
+    for (i, line) in lines.iter().enumerate() {
+        let row = UiRect::new(inner.x, inner.y + i as f32 * line_h, inner.w, line_h);
+        ui.do_label(&row, line, 11.0, TEXTALIGN_ML, &props);
+    }
+    ui.text.set_text_color(DEFAULT_TEXT_COLOR);
+    ui.clip_disable();
 }
 
 fn render_tee_hammer_box(
@@ -562,15 +597,16 @@ fn render_menu_box(
         scroll,
         col,
         &host.localize("Menu"),
-        1,
+        4,
         SectionBoxOptions::default(),
         host,
     );
     if clipped {
         return false;
     }
+    let mut changed = false;
     let row = next_row(&mut box_area);
-    ext_checkbox(
+    changed |= ext_checkbox(
         ui,
         host,
         state.menu_tee_cursor_id,
@@ -579,7 +615,45 @@ fn render_menu_box(
         &row,
         ROW_HEIGHT,
         &CMD_MENU_TEE_CURSOR,
-    )
+    );
+
+    let hover_row = next_row(&mut box_area);
+    changed |= ext_checkbox(
+        ui,
+        host,
+        state.menu_anim_hover_id,
+        &host.localize("Hover animation"),
+        &mut cfg.menu_anim_hover,
+        &hover_row,
+        ROW_HEIGHT,
+        &CMD_MENU_ANIM_HOVER,
+    );
+
+    let settings_row = next_row(&mut box_area);
+    changed |= ext_checkbox(
+        ui,
+        host,
+        state.menu_anim_settings_id,
+        &host.localize("Settings animation"),
+        &mut cfg.menu_anim_settings,
+        &settings_row,
+        ROW_HEIGHT,
+        &CMD_MENU_ANIM_SETTINGS,
+    );
+
+    let other_row = next_row(&mut box_area);
+    changed |= ext_checkbox(
+        ui,
+        host,
+        state.menu_anim_other_id,
+        &host.localize("Other animations"),
+        &mut cfg.menu_anim_other,
+        &other_row,
+        ROW_HEIGHT,
+        &CMD_MENU_ANIM_OTHER,
+    );
+
+    changed
 }
 
 fn render_emote_wheel_box(
@@ -680,6 +754,107 @@ fn render_emote_wheel_box(
             changed = true;
         }
     }
+
+    changed
+}
+
+fn render_mention_bubbles_box(
+    ui: &mut UiCtx<'_>,
+    scroll: &mut ScrollRegion,
+    col: &mut UiRect,
+    state: &ExtentedUiState,
+    cfg: &mut ExtentedConfig,
+    host: &mut dyn ExtentedUiHost,
+) -> bool {
+    let enabled = cfg.mention_bubbles != 0;
+    let rows = if enabled { 5 } else { 1 };
+    let (mut box_area, clipped) = begin_section_box(
+        ui,
+        scroll,
+        col,
+        &host.localize("Mention bubbles"),
+        rows,
+        SectionBoxOptions::default(),
+        host,
+    );
+    if clipped {
+        return false;
+    }
+
+    let enable_row = next_row(&mut box_area);
+    let mut changed = ext_checkbox(
+        ui,
+        host,
+        state.mention_bubbles_id,
+        &host.localize("Show mention bubbles"),
+        &mut cfg.mention_bubbles,
+        &enable_row,
+        ROW_HEIGHT,
+        &CMD_MENTION_BUBBLES,
+    );
+    if cfg.mention_bubbles == 0 {
+        return changed;
+    }
+
+    let size_row = next_row(&mut box_area);
+    changed |= ext_slider(
+        ui,
+        host,
+        &state.mention_bubbles_size,
+        &mut cfg.mention_bubbles_size,
+        &size_row,
+        &host.localize("Bubble font size"),
+        6,
+        30,
+        0,
+        "",
+        &CMD_MENTION_BUBBLES_SIZE,
+    );
+
+    let x_row = next_row(&mut box_area);
+    changed |= ext_slider(
+        ui,
+        host,
+        &state.mention_bubbles_x,
+        &mut cfg.mention_bubbles_x,
+        &x_row,
+        &host.localize("Bubble horizontal position"),
+        0,
+        100,
+        0,
+        "%",
+        &CMD_MENTION_BUBBLES_X,
+    );
+
+    let y_row = next_row(&mut box_area);
+    changed |= ext_slider(
+        ui,
+        host,
+        &state.mention_bubbles_y,
+        &mut cfg.mention_bubbles_y,
+        &y_row,
+        &host.localize("Bubble vertical position"),
+        0,
+        100,
+        0,
+        "%",
+        &CMD_MENTION_BUBBLES_Y,
+    );
+
+    let dur_row = next_row(&mut box_area);
+    changed |= ext_slider(
+        ui,
+        host,
+        &state.mention_bubbles_duration,
+        &mut cfg.mention_bubbles_duration,
+        &dur_row,
+        &host.localize("Bubble disappear time"),
+        1,
+        15,
+        0,
+        "s",
+        &CMD_MENTION_BUBBLES_DURATION,
+    );
 
     changed
 }

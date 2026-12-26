@@ -6,6 +6,7 @@ use renet_engine::storage::{IOFLAG_WRITE, Storage, TYPE_ALL, TYPE_SAVE};
 
 use crate::commands::EXTENTED_COMMANDS;
 use crate::features::{
+    DEFAULT_AUTO_REPLY_MUTED_TEXT, DEFAULT_AUTO_REPLY_TABBED_TEXT,
     DEFAULT_INFO_PANEL_ACCENT_COLOR, DEFAULT_INFO_PANEL_BG_COLOR, DEFAULT_INFO_PANEL_LABEL_COLOR,
     DEFAULT_INFO_PANEL_ORDER, DEFAULT_INFO_PANEL_TEXT_COLOR, DEFAULT_JUMP_HEIGHT_COLOR,
     DEFAULT_LAST_NOTIFY_BG_COLOR, DEFAULT_LAST_NOTIFY_TEXT, DEFAULT_LAST_NOTIFY_TEXT_COLOR,
@@ -22,6 +23,19 @@ pub const DEFAULT_INDICATOR_ALIVE_COLOR: u32 = 255;
 pub const DEFAULT_INDICATOR_FREEZE_COLOR: u32 = 65_407;
 pub const DEFAULT_INDICATOR_SAVED_COLOR: u32 = 0;
 pub const DEFAULT_HAMMER_HIT_COLOR: u32 = 1_900_428;
+pub const DEFAULT_BINDWHEEL_BG_COLOR: u32 = (145 << 16) | (48 << 8) | 18;
+pub const DEFAULT_BINDWHEEL_ACCENT_COLOR: u32 = (130 << 16) | (210 << 8) | 135;
+pub const DEFAULT_BINDWHEEL_BORDER_COLOR: u32 = 220;
+pub const MAX_BINDWHEEL_BINDS: usize = 64;
+
+/// Single slot entry stored inside the Bind Wheel (`bindwheel "<name>" "<cmd>" [color]`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BindWheelEntry {
+    pub name: String,
+    pub command: String,
+    pub color: Option<u32>,
+    pub hide_command: bool,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ExtentedConfig {
@@ -302,6 +316,9 @@ pub struct ExtentedConfig {
     pub hide_menu_status: i32,
     pub hide_chat_status: i32,
     pub menu_tee_cursor: i32,
+    pub menu_anim_hover: i32,
+    pub menu_anim_settings: i32,
+    pub menu_anim_other: i32,
     pub unpause_on_move: i32,
     pub close_chat_on_move: i32,
     pub camera_drift: i32,
@@ -326,6 +343,47 @@ pub struct ExtentedConfig {
     pub desktop_notify_moved: i32,
     pub desktop_notify_finish: i32,
     pub desktop_notify_friend_join: i32,
+    pub desktop_notify_freeze_alone: i32,
+    pub auto_reply_tabbed: i32,
+    pub auto_reply_tabbed_text: String,
+    pub auto_reply_muted: i32,
+    pub auto_reply_muted_text: String,
+    pub mention_bubbles: i32,
+    pub mention_bubbles_size: i32,
+    pub mention_bubbles_x: i32,
+    pub mention_bubbles_y: i32,
+    pub mention_bubbles_duration: i32,
+    pub scoreboard_show_muted: i32,
+    pub chat_log_muted: i32,
+    pub chat_filter: i32,
+    pub chat_filter_char: i32,
+    pub chat_filter_whole_words: i32,
+    pub chat_filter_console: i32,
+    pub chat_filter_server: i32,
+    pub chat_filter_names: i32,
+    pub bindwheel_mode: i32,
+    pub bindwheel_reset_mouse: i32,
+    pub bindwheel_anim_mode: i32,
+    pub bindwheel_anim_ms: i32,
+    pub bindwheel_hover_scale: i32,
+    pub bindwheel_hover_anim_ms: i32,
+    pub bindwheel_smooth_highlight: i32,
+    pub bindwheel_outer_radius: i32,
+    pub bindwheel_inner_radius: i32,
+    pub bindwheel_sector_gap: i32,
+    pub bindwheel_dividers: i32,
+    pub bindwheel_show_command: i32,
+    pub bindwheel_font_size: i32,
+    pub bindwheel_bg_color: u32,
+    pub bindwheel_bg_alpha: i32,
+    pub bindwheel_accent_color: u32,
+    pub bindwheel_accent_alpha: i32,
+    pub bindwheel_border_color: u32,
+    pub bindwheel_border_alpha: i32,
+    pub bindwheel_color_preset: i32,
+    pub bindwheel_color_fx: i32,
+    pub bindwheel_color_fx_speed: i32,
+    pub bindwheel_binds: Vec<BindWheelEntry>,
     pub block_pause_in_air: i32,
     pub block_pause_allow_wall_hook: i32,
     pub block_pause_allow_solid_below: i32,
@@ -617,6 +675,9 @@ impl Default for ExtentedConfig {
             hide_menu_status: 0,
             hide_chat_status: 0,
             menu_tee_cursor: 0,
+            menu_anim_hover: 0,
+            menu_anim_settings: 0,
+            menu_anim_other: 0,
             unpause_on_move: 0,
             close_chat_on_move: 0,
             camera_drift: 0,
@@ -641,6 +702,47 @@ impl Default for ExtentedConfig {
             desktop_notify_moved: 0,
             desktop_notify_finish: 0,
             desktop_notify_friend_join: 0,
+            desktop_notify_freeze_alone: 0,
+            auto_reply_tabbed: 0,
+            auto_reply_tabbed_text: DEFAULT_AUTO_REPLY_TABBED_TEXT.to_owned(),
+            auto_reply_muted: 0,
+            auto_reply_muted_text: DEFAULT_AUTO_REPLY_MUTED_TEXT.to_owned(),
+            mention_bubbles: 0,
+            mention_bubbles_size: 8,
+            mention_bubbles_x: 50,
+            mention_bubbles_y: 75,
+            mention_bubbles_duration: 4,
+            scoreboard_show_muted: 0,
+            chat_log_muted: 0,
+            chat_filter: 0,
+            chat_filter_char: 0,
+            chat_filter_whole_words: 1,
+            chat_filter_console: 0,
+            chat_filter_server: 0,
+            chat_filter_names: 0,
+            bindwheel_mode: 0,
+            bindwheel_reset_mouse: 0,
+            bindwheel_anim_mode: 0,
+            bindwheel_anim_ms: 120,
+            bindwheel_hover_scale: 1,
+            bindwheel_hover_anim_ms: 60,
+            bindwheel_smooth_highlight: 1,
+            bindwheel_outer_radius: 195,
+            bindwheel_inner_radius: 72,
+            bindwheel_sector_gap: 2,
+            bindwheel_dividers: 1,
+            bindwheel_show_command: 1,
+            bindwheel_font_size: 13,
+            bindwheel_bg_color: DEFAULT_BINDWHEEL_BG_COLOR,
+            bindwheel_bg_alpha: 58,
+            bindwheel_accent_color: DEFAULT_BINDWHEEL_ACCENT_COLOR,
+            bindwheel_accent_alpha: 38,
+            bindwheel_border_color: DEFAULT_BINDWHEEL_BORDER_COLOR,
+            bindwheel_border_alpha: 45,
+            bindwheel_color_preset: 0,
+            bindwheel_color_fx: 0,
+            bindwheel_color_fx_speed: 100,
+            bindwheel_binds: Vec::new(),
             block_pause_in_air: 0,
             block_pause_allow_wall_hook: 0,
             block_pause_allow_solid_below: 0,
@@ -717,6 +819,13 @@ impl ExtentedConfig {
                 && let Some((bind_key, bind_cmd)) = parse_bind_entry(rest)
             {
                 self.set_extented_bind(&bind_key, &bind_cmd);
+                continue;
+            }
+            if key == "bindwheel"
+                && let Some(entry) = parse_bindwheel_entry(rest)
+                && self.bindwheel_binds.len() < MAX_BINDWHEEL_BINDS
+            {
+                self.bindwheel_binds.push(entry);
                 continue;
             }
             let _ = self.apply_key_value(key, rest);
@@ -1125,6 +1234,9 @@ impl ExtentedConfig {
             "re_hide_menu_status" => self.hide_menu_status = i32::from(val != 0),
             "re_hide_chat_status" => self.hide_chat_status = i32::from(val != 0),
             "re_menu_tee_cursor" => self.menu_tee_cursor = i32::from(val != 0),
+            "re_menu_anim_hover" => self.menu_anim_hover = i32::from(val != 0),
+            "re_menu_anim_settings" => self.menu_anim_settings = i32::from(val != 0),
+            "re_menu_anim_other" => self.menu_anim_other = i32::from(val != 0),
             "re_unpause_on_move" => self.unpause_on_move = i32::from(val != 0),
             "re_close_chat_on_move" => self.close_chat_on_move = i32::from(val != 0),
             "re_camera_drift" => self.camera_drift = i32::from(val != 0),
@@ -1157,6 +1269,47 @@ impl ExtentedConfig {
             "re_desktop_notify_friend_join" => {
                 self.desktop_notify_friend_join = i32::from(val != 0);
             }
+            "re_desktop_notify_freeze_alone" => {
+                self.desktop_notify_freeze_alone = i32::from(val != 0);
+            }
+            "re_auto_reply_tabbed" => self.auto_reply_tabbed = i32::from(val != 0),
+            "re_auto_reply_muted" => self.auto_reply_muted = i32::from(val != 0),
+            "re_mention_bubbles" => self.mention_bubbles = i32::from(val != 0),
+            "re_mention_bubbles_size" => self.mention_bubbles_size = val.clamp(6, 30),
+            "re_mention_bubbles_x" => self.mention_bubbles_x = val.clamp(0, 100),
+            "re_mention_bubbles_y" => self.mention_bubbles_y = val.clamp(0, 100),
+            "re_mention_bubbles_duration" => self.mention_bubbles_duration = val.clamp(1, 15),
+            "re_scoreboard_show_muted" => self.scoreboard_show_muted = i32::from(val != 0),
+            "re_chat_log_muted" => self.chat_log_muted = i32::from(val != 0),
+            "re_chat_filter" => self.chat_filter = i32::from(val != 0),
+            "re_chat_filter_char" => self.chat_filter_char = val.clamp(0, 1),
+            "re_chat_filter_whole_words" => {
+                self.chat_filter_whole_words = i32::from(val != 0);
+            }
+            "re_chat_filter_console" => self.chat_filter_console = i32::from(val != 0),
+            "re_chat_filter_server" => self.chat_filter_server = i32::from(val != 0),
+            "re_chat_filter_names" => self.chat_filter_names = i32::from(val != 0),
+            "re_bindwheel_mode" => self.bindwheel_mode = val.clamp(0, 1),
+            "re_bindwheel_reset_mouse" => self.bindwheel_reset_mouse = i32::from(val != 0),
+            "re_bindwheel_anim_mode" => self.bindwheel_anim_mode = val.clamp(0, 3),
+            "re_bindwheel_anim_ms" => self.bindwheel_anim_ms = val.clamp(0, 1000),
+            "re_bindwheel_hover_scale" => self.bindwheel_hover_scale = i32::from(val != 0),
+            "re_bindwheel_hover_anim_ms" => self.bindwheel_hover_anim_ms = val.clamp(0, 1000),
+            "re_bindwheel_smooth_highlight" => {
+                self.bindwheel_smooth_highlight = i32::from(val != 0);
+            }
+            "re_bindwheel_outer_radius" => self.bindwheel_outer_radius = val.clamp(130, 280),
+            "re_bindwheel_inner_radius" => self.bindwheel_inner_radius = val.clamp(35, 140),
+            "re_bindwheel_sector_gap" => self.bindwheel_sector_gap = val.clamp(0, 12),
+            "re_bindwheel_dividers" => self.bindwheel_dividers = i32::from(val != 0),
+            "re_bindwheel_show_command" => self.bindwheel_show_command = i32::from(val != 0),
+            "re_bindwheel_font_size" => self.bindwheel_font_size = val.clamp(8, 24),
+            "re_bindwheel_bg_alpha" => self.bindwheel_bg_alpha = val.clamp(0, 100),
+            "re_bindwheel_accent_alpha" => self.bindwheel_accent_alpha = val.clamp(0, 100),
+            "re_bindwheel_border_alpha" => self.bindwheel_border_alpha = val.clamp(0, 100),
+            "re_bindwheel_color_preset" => self.bindwheel_color_preset = val.clamp(0, 5),
+            "re_bindwheel_color_fx" => self.bindwheel_color_fx = val.clamp(0, 3),
+            "re_bindwheel_color_fx_speed" => self.bindwheel_color_fx_speed = val.clamp(10, 300),
             "re_block_pause_in_air" => self.block_pause_in_air = i32::from(val != 0),
             "re_block_pause_allow_wall_hook" => {
                 self.block_pause_allow_wall_hook = i32::from(val != 0);
@@ -1176,6 +1329,16 @@ impl ExtentedConfig {
             _ => unreachable!(),
         }
         Ok(())
+    }
+
+    /// Returns the default integer value for a known `re_*` setting command.
+    pub fn default_int_for_command(name: &str) -> Option<i32> {
+        static DEFAULTS: std::sync::OnceLock<ExtentedConfig> = std::sync::OnceLock::new();
+        DEFAULTS
+            .get_or_init(ExtentedConfig::default)
+            .get_value_string(name)?
+            .parse::<i32>()
+            .ok()
     }
 
     /// Formats the current value of `name` for console output.
@@ -1461,6 +1624,9 @@ impl ExtentedConfig {
             "re_hide_menu_status" => self.hide_menu_status,
             "re_hide_chat_status" => self.hide_chat_status,
             "re_menu_tee_cursor" => self.menu_tee_cursor,
+            "re_menu_anim_hover" => self.menu_anim_hover,
+            "re_menu_anim_settings" => self.menu_anim_settings,
+            "re_menu_anim_other" => self.menu_anim_other,
             "re_unpause_on_move" => self.unpause_on_move,
             "re_close_chat_on_move" => self.close_chat_on_move,
             "re_camera_drift" => self.camera_drift,
@@ -1485,6 +1651,46 @@ impl ExtentedConfig {
             "re_desktop_notify_moved" => self.desktop_notify_moved,
             "re_desktop_notify_finish" => self.desktop_notify_finish,
             "re_desktop_notify_friend_join" => self.desktop_notify_friend_join,
+            "re_desktop_notify_freeze_alone" => self.desktop_notify_freeze_alone,
+            "re_auto_reply_tabbed" => self.auto_reply_tabbed,
+            "re_auto_reply_tabbed_text" => return Some(self.auto_reply_tabbed_text.clone()),
+            "re_auto_reply_muted" => self.auto_reply_muted,
+            "re_auto_reply_muted_text" => return Some(self.auto_reply_muted_text.clone()),
+            "re_mention_bubbles" => self.mention_bubbles,
+            "re_mention_bubbles_size" => self.mention_bubbles_size,
+            "re_mention_bubbles_x" => self.mention_bubbles_x,
+            "re_mention_bubbles_y" => self.mention_bubbles_y,
+            "re_mention_bubbles_duration" => self.mention_bubbles_duration,
+            "re_scoreboard_show_muted" => self.scoreboard_show_muted,
+            "re_chat_log_muted" => self.chat_log_muted,
+            "re_chat_filter" => self.chat_filter,
+            "re_chat_filter_char" => self.chat_filter_char,
+            "re_chat_filter_whole_words" => self.chat_filter_whole_words,
+            "re_chat_filter_console" => self.chat_filter_console,
+            "re_chat_filter_server" => self.chat_filter_server,
+            "re_chat_filter_names" => self.chat_filter_names,
+            "re_bindwheel_mode" => self.bindwheel_mode,
+            "re_bindwheel_reset_mouse" => self.bindwheel_reset_mouse,
+            "re_bindwheel_anim_mode" => self.bindwheel_anim_mode,
+            "re_bindwheel_anim_ms" => self.bindwheel_anim_ms,
+            "re_bindwheel_hover_scale" => self.bindwheel_hover_scale,
+            "re_bindwheel_hover_anim_ms" => self.bindwheel_hover_anim_ms,
+            "re_bindwheel_smooth_highlight" => self.bindwheel_smooth_highlight,
+            "re_bindwheel_outer_radius" => self.bindwheel_outer_radius,
+            "re_bindwheel_inner_radius" => self.bindwheel_inner_radius,
+            "re_bindwheel_sector_gap" => self.bindwheel_sector_gap,
+            "re_bindwheel_dividers" => self.bindwheel_dividers,
+            "re_bindwheel_show_command" => self.bindwheel_show_command,
+            "re_bindwheel_font_size" => self.bindwheel_font_size,
+            "re_bindwheel_bg_color" => return Some(self.bindwheel_bg_color.to_string()),
+            "re_bindwheel_bg_alpha" => self.bindwheel_bg_alpha,
+            "re_bindwheel_accent_color" => return Some(self.bindwheel_accent_color.to_string()),
+            "re_bindwheel_accent_alpha" => self.bindwheel_accent_alpha,
+            "re_bindwheel_border_color" => return Some(self.bindwheel_border_color.to_string()),
+            "re_bindwheel_border_alpha" => self.bindwheel_border_alpha,
+            "re_bindwheel_color_preset" => self.bindwheel_color_preset,
+            "re_bindwheel_color_fx" => self.bindwheel_color_fx,
+            "re_bindwheel_color_fx_speed" => self.bindwheel_color_fx_speed,
             "re_block_pause_in_air" => self.block_pause_in_air,
             "re_block_pause_allow_wall_hook" => self.block_pause_allow_wall_hook,
             "re_block_pause_allow_solid_below" => self.block_pause_allow_solid_below,
@@ -1786,6 +1992,9 @@ re_nameplate_menu_icon {}\n\
 re_hide_menu_status {}\n\
 re_hide_chat_status {}\n\
 re_menu_tee_cursor {}\n\
+re_menu_anim_hover {}\n\
+re_menu_anim_settings {}\n\
+re_menu_anim_other {}\n\
 re_unpause_on_move {}\n\
 re_close_chat_on_move {}\n\
 re_camera_drift {}\n\
@@ -1810,6 +2019,46 @@ re_desktop_notify_hooked {}\n\
 re_desktop_notify_moved {}\n\
 re_desktop_notify_finish {}\n\
 re_desktop_notify_friend_join {}\n\
+re_desktop_notify_freeze_alone {}\n\
+re_auto_reply_tabbed {}\n\
+re_auto_reply_tabbed_text \"{}\"\n\
+re_auto_reply_muted {}\n\
+re_auto_reply_muted_text \"{}\"\n\
+re_mention_bubbles {}\n\
+re_mention_bubbles_size {}\n\
+re_mention_bubbles_x {}\n\
+re_mention_bubbles_y {}\n\
+re_mention_bubbles_duration {}\n\
+re_scoreboard_show_muted {}\n\
+re_chat_log_muted {}\n\
+re_chat_filter {}\n\
+re_chat_filter_char {}\n\
+re_chat_filter_whole_words {}\n\
+re_chat_filter_console {}\n\
+re_chat_filter_server {}\n\
+re_chat_filter_names {}\n\
+re_bindwheel_mode {}\n\
+re_bindwheel_reset_mouse {}\n\
+re_bindwheel_anim_mode {}\n\
+re_bindwheel_anim_ms {}\n\
+re_bindwheel_hover_scale {}\n\
+re_bindwheel_hover_anim_ms {}\n\
+re_bindwheel_smooth_highlight {}\n\
+re_bindwheel_outer_radius {}\n\
+re_bindwheel_inner_radius {}\n\
+re_bindwheel_sector_gap {}\n\
+re_bindwheel_dividers {}\n\
+re_bindwheel_show_command {}\n\
+re_bindwheel_font_size {}\n\
+re_bindwheel_bg_color {}\n\
+re_bindwheel_bg_alpha {}\n\
+re_bindwheel_accent_color {}\n\
+re_bindwheel_accent_alpha {}\n\
+re_bindwheel_border_color {}\n\
+re_bindwheel_border_alpha {}\n\
+re_bindwheel_color_preset {}\n\
+re_bindwheel_color_fx {}\n\
+re_bindwheel_color_fx_speed {}\n\
 re_block_pause_in_air {}\n\
 re_block_pause_allow_wall_hook {}\n\
 re_block_pause_allow_solid_below {}\n\
@@ -2103,6 +2352,9 @@ re_block_chat_notify {}\n",
             i32::from(self.hide_menu_status != 0),
             i32::from(self.hide_chat_status != 0),
             i32::from(self.menu_tee_cursor != 0),
+            i32::from(self.menu_anim_hover != 0),
+            i32::from(self.menu_anim_settings != 0),
+            i32::from(self.menu_anim_other != 0),
             i32::from(self.unpause_on_move != 0),
             i32::from(self.close_chat_on_move != 0),
             i32::from(self.camera_drift != 0),
@@ -2127,6 +2379,54 @@ re_block_chat_notify {}\n",
             i32::from(self.desktop_notify_moved != 0),
             i32::from(self.desktop_notify_finish != 0),
             i32::from(self.desktop_notify_friend_join != 0),
+            i32::from(self.desktop_notify_freeze_alone != 0),
+            i32::from(self.auto_reply_tabbed != 0),
+            escape_quotes(if self.auto_reply_tabbed_text.trim().is_empty() {
+                DEFAULT_AUTO_REPLY_TABBED_TEXT
+            } else {
+                &self.auto_reply_tabbed_text
+            }),
+            i32::from(self.auto_reply_muted != 0),
+            escape_quotes(if self.auto_reply_muted_text.trim().is_empty() {
+                DEFAULT_AUTO_REPLY_MUTED_TEXT
+            } else {
+                &self.auto_reply_muted_text
+            }),
+            i32::from(self.mention_bubbles != 0),
+            self.mention_bubbles_size.clamp(6, 30),
+            self.mention_bubbles_x.clamp(0, 100),
+            self.mention_bubbles_y.clamp(0, 100),
+            self.mention_bubbles_duration.clamp(1, 15),
+            i32::from(self.scoreboard_show_muted != 0),
+            i32::from(self.chat_log_muted != 0),
+            i32::from(self.chat_filter != 0),
+            self.chat_filter_char.clamp(0, 1),
+            i32::from(self.chat_filter_whole_words != 0),
+            i32::from(self.chat_filter_console != 0),
+            i32::from(self.chat_filter_server != 0),
+            i32::from(self.chat_filter_names != 0),
+            self.bindwheel_mode.clamp(0, 1),
+            i32::from(self.bindwheel_reset_mouse != 0),
+            self.bindwheel_anim_mode.clamp(0, 3),
+            self.bindwheel_anim_ms.clamp(0, 1000),
+            i32::from(self.bindwheel_hover_scale != 0),
+            self.bindwheel_hover_anim_ms.clamp(0, 1000),
+            i32::from(self.bindwheel_smooth_highlight != 0),
+            self.bindwheel_outer_radius.clamp(130, 280),
+            self.bindwheel_inner_radius.clamp(35, 140),
+            self.bindwheel_sector_gap.clamp(0, 12),
+            i32::from(self.bindwheel_dividers != 0),
+            i32::from(self.bindwheel_show_command != 0),
+            self.bindwheel_font_size.clamp(8, 24),
+            self.bindwheel_bg_color & 0x00FF_FFFF,
+            self.bindwheel_bg_alpha.clamp(0, 100),
+            self.bindwheel_accent_color & 0x00FF_FFFF,
+            self.bindwheel_accent_alpha.clamp(0, 100),
+            self.bindwheel_border_color & 0x00FF_FFFF,
+            self.bindwheel_border_alpha.clamp(0, 100),
+            self.bindwheel_color_preset.clamp(0, 5),
+            self.bindwheel_color_fx.clamp(0, 3),
+            self.bindwheel_color_fx_speed.clamp(10, 300),
             i32::from(self.block_pause_in_air != 0),
             i32::from(self.block_pause_allow_wall_hook != 0),
             i32::from(self.block_pause_allow_solid_below != 0),
@@ -2143,6 +2443,23 @@ re_block_chat_notify {}\n",
             out.push_str(&escape_quotes(bind_cmd));
             out.push_str("\"\n");
         }
+        for entry in self.bindwheel_binds.iter().take(MAX_BINDWHEEL_BINDS) {
+            out.push_str("bindwheel \"");
+            out.push_str(&escape_quotes(&entry.name));
+            out.push_str("\" \"");
+            out.push_str(&escape_quotes(&entry.command));
+            out.push('"');
+            if let Some(color) = entry.color {
+                out.push(' ');
+                out.push_str(&(color & 0x00FF_FFFF).to_string());
+            } else if entry.hide_command {
+                out.push_str(" -");
+            }
+            if entry.hide_command {
+                out.push_str(" 1");
+            }
+            out.push('\n');
+        }
         out
     }
 
@@ -2153,6 +2470,8 @@ re_block_chat_notify {}\n",
             "re_chat_translate_libre_url" => Some(&mut self.chat_translate_libre_url),
             "re_chat_translate_libre_key" => Some(&mut self.chat_translate_libre_key),
             "re_hud_last_notify_text" => Some(&mut self.hud_last_notify_text),
+            "re_auto_reply_tabbed_text" => Some(&mut self.auto_reply_tabbed_text),
+            "re_auto_reply_muted_text" => Some(&mut self.auto_reply_muted_text),
             _ => None,
         }
     }
@@ -2186,6 +2505,9 @@ re_block_chat_notify {}\n",
             "re_player_indicator_saved_color" => {
                 Some((&mut self.player_indicator_saved_color, false))
             }
+            "re_bindwheel_bg_color" => Some((&mut self.bindwheel_bg_color, false)),
+            "re_bindwheel_accent_color" => Some((&mut self.bindwheel_accent_color, false)),
+            "re_bindwheel_border_color" => Some((&mut self.bindwheel_border_color, false)),
             _ => None,
         }
     }
@@ -2216,6 +2538,59 @@ fn parse_bind_entry(rest: &str) -> Option<(String, String)> {
     let key = unquote(&trimmed[..split_idx]);
     let cmd = unquote(&trimmed[split_idx..]);
     (!key.is_empty() && !cmd.is_empty()).then_some((key, cmd))
+}
+
+fn parse_quoted_token(s: &str) -> Option<(String, &str)> {
+    let trimmed = s.trim_start();
+    if let Some(after_open) = trimmed.strip_prefix('"') {
+        let mut out = String::new();
+        let mut chars = after_open.char_indices();
+        while let Some((idx, ch)) = chars.next() {
+            if ch == '\\' {
+                if let Some((_, esc)) = chars.next() {
+                    out.push(esc);
+                }
+            } else if ch == '"' {
+                return Some((out, &after_open[idx + 1..]));
+            } else {
+                out.push(ch);
+            }
+        }
+        return None;
+    }
+    let end = trimmed.find(char::is_whitespace).unwrap_or(trimmed.len());
+    if end == 0 {
+        return None;
+    }
+    Some((trimmed[..end].to_owned(), &trimmed[end..]))
+}
+
+fn parse_bindwheel_entry(rest: &str) -> Option<BindWheelEntry> {
+    let (name, rem) = parse_quoted_token(rest)?;
+    let (command, rem) = parse_quoted_token(rem)?;
+    if name.is_empty() && command.is_empty() {
+        return None;
+    }
+    let mut parts = rem.split_whitespace();
+    let color = parts
+        .next()
+        .and_then(|tok| {
+            if tok == "-" {
+                None
+            } else {
+                tok.parse::<u32>().ok().map(|c| c & 0x00FF_FFFF)
+            }
+        });
+    let hide_command = parts
+        .next()
+        .and_then(|tok| tok.parse::<i32>().ok())
+        .is_some_and(|v| v != 0);
+    Some(BindWheelEntry {
+        name,
+        command,
+        color,
+        hide_command,
+    })
 }
 
 fn split_key_value(line: &str) -> Option<(&str, &str)> {
@@ -2865,6 +3240,9 @@ mod tests {
             hide_menu_status: 1,
             hide_chat_status: 1,
             menu_tee_cursor: 1,
+            menu_anim_hover: 1,
+            menu_anim_settings: 1,
+            menu_anim_other: 1,
             unpause_on_move: 1,
             close_chat_on_move: 1,
             camera_drift: 1,
@@ -2889,6 +3267,60 @@ mod tests {
             desktop_notify_moved: 1,
             desktop_notify_finish: 1,
             desktop_notify_friend_join: 1,
+            desktop_notify_freeze_alone: 1,
+            auto_reply_tabbed: 1,
+            auto_reply_tabbed_text: "AFK right now".to_owned(),
+            auto_reply_muted: 1,
+            auto_reply_muted_text: "Muted you".to_owned(),
+            mention_bubbles: 1,
+            mention_bubbles_size: 14,
+            mention_bubbles_x: 35,
+            mention_bubbles_y: 60,
+            mention_bubbles_duration: 7,
+            scoreboard_show_muted: 1,
+            chat_log_muted: 1,
+            chat_filter: 1,
+            chat_filter_char: 1,
+            chat_filter_whole_words: 0,
+            chat_filter_console: 1,
+            chat_filter_server: 1,
+            chat_filter_names: 1,
+            bindwheel_mode: 1,
+            bindwheel_reset_mouse: 1,
+            bindwheel_anim_mode: 2,
+            bindwheel_anim_ms: 250,
+            bindwheel_hover_scale: 0,
+            bindwheel_hover_anim_ms: 120,
+            bindwheel_smooth_highlight: 0,
+            bindwheel_outer_radius: 230,
+            bindwheel_inner_radius: 90,
+            bindwheel_sector_gap: 4,
+            bindwheel_dividers: 0,
+            bindwheel_show_command: 0,
+            bindwheel_font_size: 16,
+            bindwheel_bg_color: 123_456,
+            bindwheel_bg_alpha: 70,
+            bindwheel_accent_color: 654_321,
+            bindwheel_accent_alpha: 55,
+            bindwheel_border_color: 111_222,
+            bindwheel_border_alpha: 65,
+            bindwheel_color_preset: 3,
+            bindwheel_color_fx: 2,
+            bindwheel_color_fx_speed: 180,
+            bindwheel_binds: vec![
+                BindWheelEntry {
+                    name: "Deep".to_owned(),
+                    command: "say \"hi\"".to_owned(),
+                    color: Some(77_889),
+                    hide_command: true,
+                },
+                BindWheelEntry {
+                    name: "Pause".to_owned(),
+                    command: "say /pause".to_owned(),
+                    color: None,
+                    hide_command: true,
+                },
+            ],
             block_pause_in_air: 1,
             block_pause_allow_wall_hook: 1,
             block_pause_allow_solid_below: 1,

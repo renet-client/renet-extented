@@ -117,6 +117,12 @@ pub fn with_ui<R>(
                 cl_back_button_x: c.cl_back_button_x,
                 cl_back_button_y: c.cl_back_button_y,
             };
+            let ext = &ctx.gs.extented;
+            ui.anim_config = renet_ui::UiAnimConfig {
+                menu_anim_hover: ext.menu_anim_hover != 0,
+                menu_anim_settings: ext.menu_anim_settings != 0,
+                menu_anim_other: ext.menu_anim_other != 0,
+            };
         }
         let mut ui_input = EngineUiInput(&mut *input);
         let mut uictx = ui.ctx(&mut gfx, &mut text, &mut ui_input, &ui_client);

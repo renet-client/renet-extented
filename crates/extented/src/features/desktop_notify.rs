@@ -1,6 +1,89 @@
 //! Pure trackers for coordinate-change triggers (unpause, chat close, desktop move) and hook alerts.
 
+use renet_protocol::system::MAX_CLIENTS;
+
 const MOVE_DISTANCE_SQ_THRESHOLD: f32 = 1.5 * 1.5;
+
+/// Per-player screen visibility and freeze snapshot for `FreezeAloneTracker`.
+#[derive(Clone, Copy, Debug)]
+pub struct ScreenTeeFreezeState {
+    pub client_id: usize,
+    pub on_screen: bool,
+    pub frozen: bool,
+}
+
+/// Detects when a visible tee freezes and no other unfrozen tees remain on screen.
+#[derive(Clone, Debug)]
+pub struct FreezeAloneTracker {
+    prev_frozen: Vec<Option<bool>>,
+    cooldown_s: f32,
+}
+
+impl Default for FreezeAloneTracker {
+    fn default() -> Self {
+        Self {
+            prev_frozen: vec![None; MAX_CLIENTS as usize],
+            cooldown_s: 0.0,
+        }
+    }
+}
+
+impl FreezeAloneTracker {
+    pub fn reset(&mut self) {
+        self.prev_frozen.fill(None);
+        self.cooldown_s = 0.0;
+    }
+
+    /// Returns `Some(client_id)` when a visible tee enters freeze with no other alive tee on screen.
+    pub fn update(
+        &mut self,
+        dt_s: f32,
+        active: bool,
+        players: &[ScreenTeeFreezeState],
+    ) -> Option<usize> {
+        let dt = dt_s.clamp(0.0, 0.25);
+        self.cooldown_s = (self.cooldown_s - dt).max(0.0);
+        if !active {
+            self.reset();
+            return None;
+        }
+
+        let mut present = [false; MAX_CLIENTS as usize];
+        let mut newly_frozen_on_screen: Option<usize> = None;
+
+        for p in players {
+            if p.client_id >= self.prev_frozen.len() {
+                continue;
+            }
+            present[p.client_id] = true;
+            if let Some(was_frozen) = self.prev_frozen[p.client_id]
+                && !was_frozen
+                && p.frozen
+                && p.on_screen
+                && newly_frozen_on_screen.is_none()
+            {
+                newly_frozen_on_screen = Some(p.client_id);
+            }
+            self.prev_frozen[p.client_id] = Some(p.frozen);
+        }
+
+        for (cid, slot) in self.prev_frozen.iter_mut().enumerate() {
+            if !present[cid] {
+                *slot = None;
+            }
+        }
+
+        let frozen_cid = newly_frozen_on_screen?;
+        let other_alive_on_screen = players
+            .iter()
+            .any(|p| p.client_id != frozen_cid && p.on_screen && !p.frozen);
+        if other_alive_on_screen || self.cooldown_s > 0.0 {
+            return None;
+        }
+        self.cooldown_s = 2.0;
+        Some(frozen_cid)
+    }
+}
 
 /// Detects server coordinate changes relative to a baseline and enforces an anti-spam cooldown.
 #[derive(Clone, Debug)]
@@ -116,5 +199,44 @@ mod tests {
             t.update(0.25, None);
         }
         assert_eq!(t.update(0.1, Some(5)), Some(5));
+    }
+
+    fn tee(client_id: usize, on_screen: bool, frozen: bool) -> ScreenTeeFreezeState {
+        ScreenTeeFreezeState {
+            client_id,
+            on_screen,
+            frozen,
+        }
+    }
+
+    #[test]
+    fn freeze_alone_tracker_triggers_only_when_no_other_alive_on_screen() {
+        let mut t = FreezeAloneTracker::default();
+        // Initial observation never triggers even if already frozen.
+        assert_eq!(t.update(0.1, true, &[tee(1, true, true)]), None);
+        assert_eq!(t.update(0.1, true, &[tee(1, true, false)]), None);
+        // Another alive tee on screen suppresses notification.
+        assert_eq!(
+            t.update(0.1, true, &[tee(1, true, true), tee(2, true, false)]),
+            None
+        );
+        // Alive tee off screen does not suppress notification.
+        assert_eq!(
+            t.update(0.1, true, &[tee(1, true, false), tee(2, false, false)]),
+            None
+        );
+        assert_eq!(
+            t.update(0.1, true, &[tee(1, true, true), tee(2, false, false)]),
+            Some(1)
+        );
+        // Cooldown prevents immediate re-trigger.
+        assert_eq!(t.update(0.1, true, &[tee(1, true, false)]), None);
+        assert_eq!(t.update(0.1, true, &[tee(1, true, true)]), None);
+        for _ in 0..8 {
+            t.update(0.25, true, &[tee(1, true, false)]);
+        }
+        // Freezing off screen does not trigger.
+        assert_eq!(t.update(0.1, true, &[tee(1, false, true)]), None);
+        assert_eq!(t.update(0.1, true, &[tee(1, true, true)]), None);
     }
 }

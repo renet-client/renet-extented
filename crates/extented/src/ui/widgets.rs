@@ -261,6 +261,19 @@ pub fn ext_checkbox<'a>(
     clicked
 }
 
+/// Returns the default integer value for a slider command (extended or proxied DDNet var).
+fn default_slider_value(cmd_name: &str) -> Option<i32> {
+    if let Some(v) = crate::config::ExtentedConfig::default_int_for_command(cmd_name) {
+        return Some(v);
+    }
+    match cmd_name {
+        "cl_prediction_margin" => Some(10),
+        "cl_antiping_limit" => Some(0),
+        "cl_antiping_percent" => Some(100),
+        _ => None,
+    }
+}
+
 /// Renders an extended integer slider with a mandatory console command tooltip.
 #[allow(clippy::too_many_arguments)]
 pub fn ext_slider<'a>(
@@ -276,22 +289,39 @@ pub fn ext_slider<'a>(
     suffix: &str,
     cmd: impl Into<CommandHint<'a>>,
 ) -> bool {
-    let changed = ui.do_scrollbar_option(
-        state.slider,
-        value,
-        rect,
-        label,
-        min,
-        max,
-        &LINEAR_SCROLLBAR_SCALE,
-        flags,
-        suffix,
-    );
+    let hint = cmd.into();
+    let changed = if let Some(default_val) = default_slider_value(hint.name) {
+        ui.do_scrollbar_option_with_reset(
+            state.slider,
+            value,
+            rect,
+            label,
+            min,
+            max,
+            default_val,
+            &LINEAR_SCROLLBAR_SCALE,
+            flags,
+            suffix,
+        )
+    } else {
+        ui.do_scrollbar_option(
+            state.slider,
+            value,
+            rect,
+            label,
+            min,
+            max,
+            &LINEAR_SCROLLBAR_SCALE,
+            flags,
+            suffix,
+        )
+    };
     let (label_rect, _) = rect.v_split_mid(rect.w.min(10.0).min(rect.w * 0.05));
-    let tip = format_command_tooltip(cmd.into(), |k| host.localize(k));
+    let tip = format_command_tooltip(hint, |k| host.localize(k));
     ui.do_button_logic(state.label, 0, &label_rect, BUTTONFLAG_NONE);
     ui.do_tooltip(state.label, &label_rect, &tip, -1.0);
-    if !ui.ui.check_active_item(state.slider) {
+    let reset_id = ui.ui.scrollbar_reset_id(state.slider);
+    if !ui.ui.check_active_item(state.slider) && ui.ui.hot_item() != Some(reset_id) {
         ui.do_tooltip(state.slider, rect, &tip, -1.0);
     }
     changed

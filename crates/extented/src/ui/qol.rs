@@ -17,13 +17,14 @@ use crate::commands::{
     CMD_CHAT_ANIM_MESSAGES, CMD_CHAT_ANIM_OPEN, CMD_CHAT_ANIM_TYPING,
     CMD_CHAT_BUBBLE_CUSTOM_OPACITY, CMD_CHAT_BUBBLE_GAP, CMD_CHAT_BUBBLE_OPACITY,
     CMD_CHAT_BUBBLE_ROUNDING, CMD_CHAT_COMMAND_HINTS, CMD_CHAT_DRAFT_SHARE_MODES,
-    CMD_CHAT_FIX_LAYOUT, CMD_CHAT_HIDE_IDS, CMD_CHAT_MULTI_SELECT, CMD_CHAT_PLAYER_PICKER,
+    CMD_CHAT_FIX_LAYOUT, CMD_CHAT_HIDE_IDS, CMD_CHAT_LOG_MUTED, CMD_CHAT_MULTI_SELECT,
+    CMD_CHAT_PLAYER_PICKER,
     CMD_CHAT_SAVE_DRAFT, CMD_CHAT_SCROLL, CMD_CHAT_SCROLLBAR_SIDE, CMD_CHAT_SHOW_LAYOUT,
     CMD_CHAT_STRIP_ECHO_DASH, CMD_CHAT_STRIP_SERVER_PREFIX, CMD_CHAT_TEXT_SELECT,
     CMD_CHAT_TRANSLATE_CMD, CMD_CHAT_TRANSLATE_INSTANT, CMD_CHAT_TRANSLATE_LIBRE_KEY,
     CMD_CHAT_TRANSLATE_LIBRE_URL, CMD_CHAT_TRANSLATE_PROVIDER, CMD_CHAT_TRANSLATE_TARGET,
     CMD_CLOSE_CHAT_ON_MOVE, CMD_HIDE_CHAT_STATUS, CMD_HIDE_JOIN_MOTD,
-    CMD_SCOREBOARD_ALWAYS_CURSOR, CMD_UNPAUSE_ON_MOVE,
+    CMD_SCOREBOARD_ALWAYS_CURSOR, CMD_SCOREBOARD_SHOW_MUTED, CMD_UNPAUSE_ON_MOVE,
 };
 use crate::config::ExtentedConfig;
 use crate::features::{
@@ -205,6 +206,22 @@ pub(super) fn render_qol_tab(
         cfg,
         host,
     );
+    changed |= super::desktop_notify::render_auto_reply_box(
+        ui,
+        scroll,
+        &mut right,
+        &mut state.qol_extra,
+        cfg,
+        host,
+    );
+    changed |= super::chat_filter::render_chat_filter_box(
+        ui,
+        scroll,
+        &mut right,
+        &mut state.chat_filter,
+        cfg,
+        host,
+    );
     changed
 }
 
@@ -221,7 +238,7 @@ fn render_misc_box(
         scroll,
         col,
         &host.localize("Misc"),
-        6,
+        8,
         SectionBoxOptions::default(),
         host,
     );
@@ -307,6 +324,30 @@ fn render_misc_box(
         &close_chat_row,
         ROW_HEIGHT,
         &CMD_CLOSE_CHAT_ON_MOVE,
+    );
+
+    let show_muted_row = next_row(&mut box_area);
+    changed |= ext_checkbox(
+        ui,
+        host,
+        state.scoreboard_show_muted_id,
+        &host.localize("Show muted icon in TAB"),
+        &mut cfg.scoreboard_show_muted,
+        &show_muted_row,
+        ROW_HEIGHT,
+        &CMD_SCOREBOARD_SHOW_MUTED,
+    );
+
+    let log_muted_row = next_row(&mut box_area);
+    changed |= ext_checkbox(
+        ui,
+        host,
+        state.chat_log_muted_id,
+        &host.localize("Log muted player messages in console"),
+        &mut cfg.chat_log_muted,
+        &log_muted_row,
+        ROW_HEIGHT,
+        &CMD_CHAT_LOG_MUTED,
     );
 
     changed

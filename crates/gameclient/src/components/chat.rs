@@ -582,7 +582,12 @@ impl Chat {
         ctx.comps.sounds = Some(s);
     }
 
-    fn print_line(line: &ChatLine, cfg: &renet_console::Config) {
+    fn print_line(
+        line: &ChatLine,
+        cfg: &renet_console::Config,
+        name_override: Option<&str>,
+        text_override: Option<&str>,
+    ) {
         let chat_log_color = if line.highlighted {
             hsla(cfg.cl_message_highlight_color)
         } else if line.friend && cfg.cl_message_friend != 0 {
@@ -615,16 +620,34 @@ impl Chat {
         } else {
             "chat/all"
         };
+        let log_name = name_override.unwrap_or(&line.name);
+        let log_text = text_override.unwrap_or(&line.text);
         renet_client::logger::log_with_color(
             renet_client::logger::Level::Info,
             from,
             &format!(
                 "{}{}{}",
-                line.name,
+                log_name,
                 if line.client_id >= 0 { ": " } else { "" },
-                line.text
+                log_text
             ),
             Some(log_color),
+        );
+    }
+
+    fn print_muted_line(client_name: &str, team: i32, line: &str) {
+        let from = if team == TEAM_WHISPER_RECV {
+            "chat/whisper"
+        } else if team == 1 {
+            "chat/team"
+        } else {
+            "chat/all"
+        };
+        renet_client::logger::log_with_color(
+            renet_client::logger::Level::Info,
+            from,
+            &format!("[muted] {client_name}: {line}"),
+            Some([160, 160, 160]),
         );
     }
 
@@ -652,6 +675,42 @@ impl Chat {
         if add_entry {
             self.history
                 .allocate(HISTORY_ENTRY_SIZE + line.len(), (team, line.to_owned()));
+        }
+    }
+
+    fn maybe_send_auto_reply(
+        &mut self,
+        ctx: &mut Ctx<'_>,
+        client_id: i32,
+        team: i32,
+        is_muted: bool,
+    ) {
+        if ctx.client.state() != ClientState::Online
+            || client_id < 0
+            || team == TEAM_WHISPER_SEND
+            || client_id == ctx.gs.local_ids[0]
+            || client_id == ctx.gs.local_ids[1]
+        {
+            return;
+        }
+        let sender_name = ctx.gs.clients[client_id as usize].name.clone();
+        let window_active = ctx.client.graphics.window_active();
+        let ext = &ctx.gs.extented;
+        let Some((reply_team, reply_line)) = renet_extented::build_auto_reply(
+            &sender_name,
+            team,
+            is_muted,
+            window_active,
+            ext.auto_reply_muted != 0,
+            &ext.auto_reply_muted_text,
+            ext.auto_reply_tabbed != 0,
+            &ext.auto_reply_tabbed_text,
+        ) else {
+            return;
+        };
+        let now_s = time_get() as f64 / time_freq().max(1) as f64;
+        if ctx.gs.auto_reply_tracker.try_acquire(now_s, client_id as usize) {
+            self.send_chat_queued_team(ctx, reply_team, &reply_line);
         }
     }
 
@@ -2452,12 +2511,63 @@ impl ChatApi for Chat {
         if line.is_empty() || (client_id == SERVER_MSG && cfg.cl_show_chat_system == 0) {
             return;
         }
+        let raw_line = trim_chat_line(line);
+        if raw_line.is_empty() {
+            return;
+        }
+        let should_filter_msg = ctx.gs.extented.chat_filter != 0
+            && (client_id >= 0
+                || (client_id == SERVER_MSG && ctx.gs.extented.chat_filter_server != 0));
+        let line = if should_filter_msg {
+            ctx.gs.chat_filter.filter_text(
+                &raw_line,
+                ctx.gs.extented.chat_filter_char,
+                ctx.gs.extented.chat_filter_whole_words != 0,
+            )
+        } else {
+            raw_line.clone()
+        };
+
         if client_id >= 0 {
             let local = ctx.gs.snap.local_client_id;
+            let is_muted = ctx.gs.clients[client_id as usize].chat_ignore;
+            let name_empty = ctx.gs.clients[client_id as usize].name.is_empty();
+            if name_empty {
+                return;
+            }
+            if is_muted {
+                if ctx.gs.extented.chat_log_muted != 0 && team != TEAM_WHISPER_SEND {
+                    let raw_name = &ctx.gs.clients[client_id as usize].name;
+                    let console_filter = ctx.gs.extented.chat_filter != 0
+                        && ctx.gs.extented.chat_filter_console != 0;
+                    let log_name = if console_filter && ctx.gs.extented.chat_filter_names != 0 {
+                        ctx.gs.chat_filter.filter_text(
+                            raw_name,
+                            ctx.gs.extented.chat_filter_char,
+                            ctx.gs.extented.chat_filter_whole_words != 0,
+                        )
+                    } else {
+                        raw_name.clone()
+                    };
+                    let log_line = if console_filter { &line } else { &raw_line };
+                    Self::print_muted_line(&log_name, team, log_line);
+                }
+                let tagged_local = team == TEAM_WHISPER_RECV
+                    || (team != TEAM_WHISPER_SEND
+                        && ctx.gs.local_ids.iter().any(|&local_id| {
+                            local_id >= 0
+                                && line_should_highlight(
+                                    raw_line.as_bytes(),
+                                    ctx.gs.clients[local_id as usize].name.as_bytes(),
+                                )
+                        }));
+                if tagged_local {
+                    self.maybe_send_auto_reply(ctx, client_id, team, true);
+                }
+                return;
+            }
             let c = &ctx.gs.clients[client_id as usize];
-            if c.name.is_empty() // unknown client
-                || c.chat_ignore
-                || (local != client_id && cfg.cl_show_chat_friends != 0 && !c.friend)
+            if (local != client_id && cfg.cl_show_chat_friends != 0 && !c.friend)
                 || (local != client_id
                     && cfg.cl_show_chat_team_members_only != 0
                     && is_other_team(ctx.gs, client_id)
@@ -2466,12 +2576,6 @@ impl ChatApi for Chat {
             {
                 return;
             }
-        }
-
-        // trim right and set maximum length to 256 utf8-characters
-        let line = trim_chat_line(line);
-        if line.is_empty() {
-            return;
         }
 
         let mut highlighted = false;
@@ -2485,6 +2589,26 @@ impl ChatApi for Chat {
 
         // Team Number:
         // 0 = global; 1 = team; 2 = sending whisper; 3 = receiving whisper
+
+        let console_filter =
+            ctx.gs.extented.chat_filter != 0 && ctx.gs.extented.chat_filter_console != 0;
+        let console_text = (!console_filter && should_filter_msg).then_some(raw_line.as_str());
+        let console_name_buf;
+        let console_name = if !console_filter
+            && ctx.gs.extented.chat_filter != 0
+            && ctx.gs.extented.chat_filter_names != 0
+            && client_id >= 0
+        {
+            let author = &ctx.gs.clients[client_id as usize];
+            console_name_buf = match team {
+                TEAM_WHISPER_SEND if author.active => format!("→ {}", author.name),
+                TEAM_WHISPER_RECV if author.active => format!("← {}", author.name),
+                _ => author.name.clone(),
+            };
+            Some(console_name_buf.as_str())
+        } else {
+            None
+        };
 
         // If it's a client message, m_aText will have ": " prepended so we have to work around it.
         {
@@ -2512,7 +2636,7 @@ impl ChatApi for Chat {
                         .bump_repeat(&ctx.client.storage, prev.times_repeated, now);
                 }
 
-                Self::print_line(prev, ctx.config());
+                Self::print_line(prev, ctx.config(), console_name, console_text);
                 if ctx.gs.extented.floating_chat != 0
                     && client_id >= 0
                     && team != TEAM_WHISPER_SEND
@@ -2555,7 +2679,7 @@ impl ChatApi for Chat {
                 for local_id in ctx.gs.local_ids {
                     highlighted |= local_id >= 0
                         && line_should_highlight(
-                            line.as_bytes(),
+                            raw_line.as_bytes(),
                             ctx.gs.clients[local_id as usize].name.as_bytes(),
                         );
                 }
@@ -2566,7 +2690,7 @@ impl ChatApi for Chat {
             let local = ctx.gs.snap.local_client_id;
             highlighted |= local >= 0
                 && line_should_highlight(
-                    line.as_bytes(),
+                    raw_line.as_bytes(),
                     ctx.gs.clients[local as usize].name.as_bytes(),
                 );
         }
@@ -2580,6 +2704,17 @@ impl ChatApi for Chat {
         } else {
             let team_play = crate::gameclient::is_team_play(ctx.gs);
             let author = &ctx.gs.clients[client_id as usize];
+            let display_author_name = if ctx.gs.extented.chat_filter != 0
+                && ctx.gs.extented.chat_filter_names != 0
+            {
+                ctx.gs.chat_filter.filter_text(
+                    &author.name,
+                    ctx.gs.extented.chat_filter_char,
+                    ctx.gs.extented.chat_filter_whole_words != 0,
+                )
+            } else {
+                author.name.clone()
+            };
             if author.active {
                 if author.team == TEAM_SPECTATORS {
                     cur.name_color = TEAM_SPECTATORS;
@@ -2596,7 +2731,7 @@ impl ChatApi for Chat {
                 cur.name = "→".to_owned();
                 if author.active {
                     cur.name.push(' ');
-                    cur.name.push_str(&author.name);
+                    cur.name.push_str(&display_author_name);
                 }
                 cur.name_color = TEAM_BLUE;
                 cur.highlighted = false;
@@ -2605,13 +2740,13 @@ impl ChatApi for Chat {
                 cur.name = "←".to_owned();
                 if author.active {
                     cur.name.push(' ');
-                    cur.name.push_str(&author.name);
+                    cur.name.push_str(&display_author_name);
                 }
                 cur.name_color = TEAM_RED;
                 cur.highlighted = true;
                 highlighted = true;
             } else {
-                cur.name = author.name.clone();
+                cur.name = display_author_name;
             }
             if author.active {
                 cur.friend = author.friend;
@@ -2623,7 +2758,7 @@ impl ChatApi for Chat {
             }
         }
 
-        Self::print_line(&cur, ctx.config());
+        Self::print_line(&cur, ctx.config(), console_name, console_text);
         let is_team = cur.team;
         if ctx.client.state() != ClientState::DemoPlayback {
             let addr = ctx.client.connect_address_string().to_owned();
@@ -2685,6 +2820,34 @@ impl ChatApi for Chat {
             .then(|| format!("{}: {}", cur.name, cur.text));
         self.lines[self.current_line] = cur;
 
+        if ctx.gs.extented.mention_bubbles != 0
+            && highlighted
+            && client_id >= 0
+            && team != TEAM_WHISPER_SEND
+        {
+            let author_name = if ctx.gs.extented.chat_filter != 0
+                && ctx.gs.extented.chat_filter_names != 0
+            {
+                ctx.gs.chat_filter.filter_text(
+                    &ctx.gs.clients[client_id as usize].name,
+                    ctx.gs.extented.chat_filter_char,
+                    ctx.gs.extented.chat_filter_whole_words != 0,
+                )
+            } else {
+                ctx.gs.clients[client_id as usize].name.clone()
+            };
+            let now_s = now as f64 / time_freq().max(1) as f64;
+            let line_ref = &self.lines[self.current_line];
+            ctx.gs.mention_bubbles.push(
+                author_name,
+                &line_ref.text,
+                client_id,
+                line_ref.team,
+                team == TEAM_WHISPER_RECV,
+                now_s,
+            );
+        }
+
         if ctx.gs.extented.floating_chat != 0
             && client_id >= 0
             && team != TEAM_WHISPER_SEND
@@ -2726,6 +2889,9 @@ impl ChatApi for Chat {
         } else if highlighted && ctx.client.state() != ClientState::DemoPlayback {
             if let Some(msg) = desktop_notify_msg {
                 ctx.client.notify(&localize("Chat"), &msg);
+            }
+            if team != TEAM_WHISPER_SEND {
+                self.maybe_send_auto_reply(ctx, client_id, team, false);
             }
             if now - self.last_sound_played[CHAT_HIGHLIGHT] >= time_freq() * 3 / 10 && snd_highlight
             {

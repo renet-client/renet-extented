@@ -2953,6 +2953,7 @@ impl Hud {
             self.render_record(ctx, &mut gfx, &mut text);
         }
         self.render_notification_center(ctx);
+        self.render_mention_bubbles(ctx);
     }
 
     fn render_last_notify_bubble(&mut self, ctx: &Ctx<'_>, gfx: &mut Graphics, text: &mut TextRender) {
@@ -3296,6 +3297,132 @@ impl Hud {
             );
         }
         ctx.gs.notifications = center;
+    }
+
+    fn render_mention_bubbles(&self, ctx: &mut Ctx<'_>) {
+        if ctx.gs.extented.mention_bubbles == 0 || ctx.gs.mention_bubbles.is_empty() {
+            return;
+        }
+        let Some(text_rc) = ctx.media.text.clone() else {
+            return;
+        };
+        let gfx_rc = ctx.media.graphics.clone();
+        let rt_rc = ctx.media.render_tools.clone();
+
+        let ext = ctx.gs.extented.clone();
+        let font_size = ext.mention_bubbles_size.clamp(6, 30) as f32;
+        let tee_size = font_size * (7.0 / 6.0);
+        let bubble_height = font_size.max(tee_size) + 8.0;
+        let gap = 3.0;
+        let duration_s = ext.mention_bubbles_duration.clamp(1, 15) as f32;
+        let now_s = renet_net::time::time_get() as f64 / renet_net::time::time_freq().max(1) as f64;
+        let dt_s = ctx.client.render_frame_time();
+
+        let frames = ctx.gs.mention_bubbles.step_and_collect(
+            now_s,
+            dt_s,
+            duration_s,
+            bubble_height,
+            gap,
+        );
+        if frames.is_empty() {
+            return;
+        }
+
+        let cfg = ctx.config();
+        let old_chat = cfg.cl_chat_old != 0;
+        let team_colors = cfg.cl_chat_teamcolors != 0;
+        let bg_packed = cfg.cl_chat_background_color;
+        let msg_team_packed = cfg.cl_message_team_color;
+        let msg_highlight_packed = cfg.cl_message_highlight_color;
+        let render_cfg = crate::components::map_layers::render_config(ctx);
+
+        let max_bubble_width = self.width * 0.62;
+        let center_x = self.width * (ext.mention_bubbles_x.clamp(0, 100) as f32 / 100.0);
+        let anchor_y = self.height * (ext.mention_bubbles_y.clamp(0, 100) as f32 / 100.0);
+
+        let mut gfx = gfx_rc.borrow_mut();
+        let mut text = text_rc.borrow_mut();
+        let rt = rt_rc.borrow();
+        text.set_font_preset(FontPreset::DefaultFont);
+        let colon_w = text.text_width(&mut gfx, font_size, ": ", None, -1.0, 0);
+
+        for b in &frames {
+            let name_w = text.text_width(&mut gfx, font_size, &b.name, None, -1.0, 0);
+            let msg_w = text.text_width(&mut gfx, font_size, &b.text, None, -1.0, 0);
+            let text_offset = if old_chat || b.client_id < 0 {
+                7.0
+            } else {
+                tee_size + 8.0
+            };
+            let bubble_w = (text_offset + name_w + colon_w + msg_w + 14.0).clamp(40.0, max_bubble_width);
+            let y = anchor_y + b.y_offset;
+            let x = center_x - bubble_w * 0.5;
+
+            if !old_chat {
+                let bg = renet_console::ColorHSLA::from_packed(bg_packed, true).to_rgba();
+                gfx.draw_rect(
+                    x,
+                    y,
+                    bubble_w,
+                    bubble_height,
+                    rgba(bg.x, bg.y, bg.z, bg.a * b.alpha),
+                    Corners::ALL,
+                    4.0,
+                );
+            }
+
+            let mut text_x = x + 7.0;
+            if !old_chat
+                && b.client_id >= 0
+                && let Some(rt_ref) = rt.as_ref()
+            {
+                let mut ri = ctx.gs.clients[b.client_id as usize].render_info;
+                ri.size = tee_size;
+                rt_ref.render_idle_tee_at_center(
+                    &mut gfx,
+                    &render_cfg,
+                    &ri,
+                    GVec2::new(x + tee_size * 0.5 + 3.0, y + bubble_height * 0.5),
+                    EMOTE_NORMAL,
+                    GVec2::new(1.0, 0.1),
+                    b.alpha,
+                );
+                text_x = x + tee_size + 7.0;
+            }
+
+            let name_color = if b.is_team {
+                let c = renet_console::ColorHSLA::from_packed(msg_team_packed, false).to_rgba();
+                rgba(c.x, c.y, c.z, b.alpha)
+            } else if b.client_id >= 0
+                && team_colors
+                && ctx.gs.teams.team(b.client_id) != 0
+            {
+                let c = crate::gameclient::get_dd_team_color(ctx.gs.teams.team(b.client_id), 0.75);
+                rgba(c.x, c.y, c.z, b.alpha)
+            } else if b.is_whisper {
+                rgba(1.0, 0.5, 0.5, b.alpha)
+            } else {
+                rgba(0.8, 0.8, 0.8, b.alpha)
+            };
+
+            text.set_text_color(name_color);
+            text.text(&mut gfx, text_x, y + 4.0, font_size, &b.name, -1.0);
+            text_x += name_w;
+            text.text(&mut gfx, text_x, y + 4.0, font_size, ": ", -1.0);
+            text_x += colon_w;
+
+            let msg_packed = if b.is_team {
+                msg_team_packed
+            } else {
+                msg_highlight_packed
+            };
+            let mc = renet_console::ColorHSLA::from_packed(msg_packed, false).to_rgba();
+            text.set_text_color(rgba(mc.x, mc.y, mc.z, b.alpha));
+            let avail_w = (x + bubble_w - 7.0 - text_x).max(0.0);
+            text.text(&mut gfx, text_x, y + 4.0, font_size, &b.text, avail_w);
+        }
+        text.set_text_color(DEFAULT_TEXT_COLOR);
     }
 }
 

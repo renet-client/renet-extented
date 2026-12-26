@@ -513,6 +513,7 @@ components! {
         Censor => censor: censor::Censor,
         Ghost => ghost: ghost::Ghost,
         Emoticon => emoticon: emoticon::Emoticon,
+        BindWheel => bind_wheel: bindwheel::BindWheel,
         Scoreboard => scoreboard: scoreboard::Scoreboard,
         Statboard => statboard: statboard::Statboard,
         MenuBackground => menu_background: background::MenuBackground,
@@ -555,7 +556,7 @@ impl Default for Components {
 }
 
 /// `m_vpAll`: the order of every hook (render order).
-pub const RENDER_ORDER: [ComponentId; 46] = {
+pub const RENDER_ORDER: [ComponentId; 47] = {
     use ComponentId::*;
     [
         Skins,
@@ -591,6 +592,7 @@ pub const RENDER_ORDER: [ComponentId; 46] = {
         Hud,
         Spectator,
         Emoticon,
+        BindWheel,
         InfoMessages,
         Chat,
         Broadcast,
@@ -608,7 +610,7 @@ pub const RENDER_ORDER: [ComponentId; 46] = {
 };
 
 /// `m_vpInput`: the input stack.
-pub const INPUT_ORDER: [ComponentId; 13] = {
+pub const INPUT_ORDER: [ComponentId; 14] = {
     use ComponentId::*;
     [
         KeyBinder, // this will take over all input when we want to bind a key
@@ -619,6 +621,7 @@ pub const INPUT_ORDER: [ComponentId; 13] = {
         Motd, // for pressing esc to remove it
         Spectator,
         Emoticon,
+        BindWheel,
         ImportantAlert,
         Menus,
         Controls,
@@ -691,6 +694,7 @@ impl Components {
             Censor => s!(censor),
             Ghost => s!(ghost),
             Emoticon => s!(emoticon),
+            BindWheel => s!(bind_wheel),
             ImportantAlert => s!(important_alert),
             Effects => s!(effects),
             Particles => s!(particles),

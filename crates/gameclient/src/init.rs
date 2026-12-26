@@ -46,6 +46,7 @@ pub fn on_init(gc: &mut GameClient, client: &mut Client) {
         }
 
         ctx.gs.extented = renet_extented::ExtentedConfig::load(&ctx.client.storage);
+        ctx.gs.chat_filter.reload(&ctx.client.storage);
 
         if let Some(text) = ctx.media.text.clone() {
             let storage = crate::text_storage::TextStorage(ctx.client.storage.clone());
