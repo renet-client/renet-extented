@@ -355,13 +355,16 @@ impl SpectatorTransitionSnapshot {
     }
 }
 
-/// Critically-damped spring camera transition when switching spectator targets or modes.
+/// Bounded-time C1 smooth camera transition when switching spectator targets or modes.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct SpectatorTransitionState {
     pub initialized: bool,
     pub transitioning: bool,
     pub position: Vec2,
-    pub velocity: Vec2,
+    start_pos: Vec2,
+    elapsed_s: f32,
+    duration_s: f32,
+    retargeted: bool,
     previous: SpectatorTransitionSnapshot,
 }
 
@@ -370,7 +373,10 @@ impl SpectatorTransitionState {
         self.initialized = false;
         self.transitioning = false;
         self.position = Vec2::default();
-        self.velocity = Vec2::default();
+        self.start_pos = Vec2::default();
+        self.elapsed_s = 0.0;
+        self.duration_s = 0.0;
+        self.retargeted = false;
         self.previous = SpectatorTransitionSnapshot::default();
     }
 
@@ -410,7 +416,10 @@ impl SpectatorTransitionState {
             self.initialized = true;
             self.transitioning = false;
             self.position = target;
-            self.velocity = Vec2::default();
+            self.start_pos = target;
+            self.elapsed_s = 0.0;
+            self.duration_s = 0.0;
+            self.retargeted = false;
             self.previous = input;
             return (target, false);
         }
@@ -426,17 +435,26 @@ impl SpectatorTransitionState {
             if next_mode == SpectatorCameraMode::Freeview {
                 // Entering freeview inherits current camera center cleanly via cursor sync.
                 self.transitioning = false;
-                self.velocity = Vec2::default();
                 self.position = target;
+                self.start_pos = target;
+                self.elapsed_s = 0.0;
+                self.duration_s = 0.0;
+                self.retargeted = false;
             } else {
-                let start = if self.transitioning {
+                let was_transitioning = self.transitioning;
+                let start = if was_transitioning {
                     self.position
                 } else if current.x.is_finite() && current.y.is_finite() {
                     current
                 } else {
                     self.position
                 };
+                let s = smoothness.clamp(10, 100) as f32 / 100.0;
+                self.start_pos = start;
                 self.position = start;
+                self.elapsed_s = 0.0;
+                self.duration_s = 0.08 + 0.34 * s * s;
+                self.retargeted = was_transitioning;
                 self.transitioning = true;
             }
         }
@@ -445,32 +463,31 @@ impl SpectatorTransitionState {
 
         if !self.transitioning {
             self.position = target;
-            self.velocity = Vec2::default();
             return (target, false);
         }
 
         if delta_t > 0.0 {
-            let s = smoothness.clamp(10, 100) as f32 / 100.0;
-            let smooth_time = 0.03 + 0.28 * s * s;
-            let omega = 2.0 / smooth_time;
-            let x = omega * delta_t;
-            let exp = 1.0 / (1.0 + x + 0.48 * x * x + 0.235 * x * x * x);
-            let change = self.position - target;
-            let temp = (self.velocity + change * omega) * delta_t;
-            self.velocity = (self.velocity - temp * omega) * exp;
-            self.position = target + (change + temp) * exp;
+            self.elapsed_s += delta_t;
         }
-
-        let diff = self.position - target;
-        let dist_sq = diff.x * diff.x + diff.y * diff.y;
-        let vel_sq = self.velocity.x * self.velocity.x + self.velocity.y * self.velocity.y;
-        if dist_sq <= 0.12 && vel_sq <= 16.0 {
+        let duration = self.duration_s.max(0.001);
+        let t = (self.elapsed_s / duration).clamp(0.0, 1.0);
+        if t >= 1.0 {
             self.position = target;
-            self.velocity = Vec2::default();
             self.transitioning = false;
+            self.retargeted = false;
+            return (target, false);
         }
 
-        (self.position, self.transitioning)
+        // Smoothstep / ease-out strictly converges weight to 1.0 within duration_s so fast tees never outrun the camera.
+        let ease = if self.retargeted {
+            let inv = 1.0 - t;
+            1.0 - inv * inv * inv
+        } else {
+            t * t * (3.0 - 2.0 * t)
+        };
+        self.position = self.start_pos + (target - self.start_pos) * ease;
+
+        (self.position, true)
     }
 }
 
@@ -572,15 +589,27 @@ mod tests {
         assert!(active1);
         assert!(p1.x > 100.0 && p1.x < 900.0);
 
-        // Switching to MultiView mid-flight keeps continuous velocity & glides cleanly.
+        // Switching to MultiView mid-flight keeps continuous motion & glides cleanly.
         let s3 = SpectatorTransitionSnapshot {
             multi_view_active: true,
             ..s2
         };
-        let (p2, active2) =
-            st.update(true, 70, s3, p1, Vec2::new(1200.0, 300.0), 0.016);
+        let (p2, active2) = st.update(true, 70, s3, p1, Vec2::new(1200.0, 300.0), 0.016);
         assert!(active2);
         assert!(p2.x > p1.x && p2.x < 1200.0);
         assert!(p2.y > 0.0 && p2.y < 300.0);
+
+        // Even a very fast moving target (3000 px/s) is caught up completely within transition duration.
+        let mut fast_target = Vec2::new(1200.0, 300.0);
+        let mut pos = p2;
+        let mut still_active = active2;
+        for _ in 0..30 {
+            fast_target.x += 3000.0 * 0.016;
+            let res = st.update(true, 70, s3, pos, fast_target, 0.016);
+            pos = res.0;
+            still_active = res.1;
+        }
+        assert!(!still_active);
+        assert_eq!(pos, fast_target);
     }
 }
