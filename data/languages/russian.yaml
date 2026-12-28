@@ -1562,6 +1562,18 @@ translations:
   "Sparkle burst": "Всплеск искр"
   "Star burst": "Вспышка звёзд"
   "Center calibration": "Калибровка центра"
+  "Other": "Прочее"
+  "Links": "Ссылки"
+  "GitHub": "GitHub"
+  "Developers": "Разработчики"
+  "Founder": "Основатель"
+  "About": "О клиенте"
+  "ReNet Extented is a client written from scratch in Rust. It combines original features with popular ideas from other clients for a better gameplay experience. Special thanks to Best Client, Nova Client, T-Client, and QmClient.": "ReNet Extented — клиент, написанный с нуля на языке Rust. Он объединяет как оригинальные возможности, так и проверенные идеи из других клиентов для удобной игры. Особая благодарность проектам Best Client, Nova Client, T-Client и QmClient."
+  "Extented tabs": "Вкладки Extented"
+  "Always enabled": "Всегда включена"
+  "Move earlier": "Переместить левее"
+  "Move later": "Переместить правее"
+  "Reset tabs": "Сбросить вкладки"
 contexts:
   "Start menu":
     "Play": "Играть"

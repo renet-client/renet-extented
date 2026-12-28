@@ -115,9 +115,9 @@ In addition to `ddnet-resources`, Cargo builds static C/C++ dependencies directl
 - **Dual delivery:** `crates/gameclient/build.rs` generates `$OUT_DIR/languages_embed.rs` (embedding every YAML file via `include_bytes!`) AND copies `data/languages/` into `target/<profile>/data/languages/`. `scripts/release.py` also copies `data/languages/` into release archives.
 - **Runtime application:** Selecting a language in the menu or setting `cl_languagefile` in the console applies it without restarting. Deferred game-client handling reloads translations, updates the font language variant, and invalidates component text caches. Empty `cl_languagefile` selects English, and legacy `.txt` paths resolve to `.yaml`; external edits to language files are not watched or automatically reloaded.
 
-### 3.2 Custom Fonts (`data/fonts/`)
-- 9 `.ttf` fonts tracked in the repository (`Cabin-Regular.ttf`, `FreeSansBold.ttf`, `GoogleSans-Regular.ttf`, `Inter_24pt-Regular.ttf`, `Inter_24pt-SemiBold.ttf`, `minecraft_font.ttf`, `Montserrat-Regular.ttf`, `Nunito-Black.ttf`, `Rubik-Regular.ttf`).
-- **Merge staging:** `crates/gameclient/build.rs`, `scripts/release.py`, and `scripts/androidBuild.py` merge `data/fonts/` on top of `build/ddnet-resources/data/fonts/` (keeping `index.json` and the default DDNet fonts) into `target/<profile>/data/fonts/`, release archives, and Android APK `asset_integrity_files/data/fonts/`.
+### 3.2 Custom Fonts & Skins (`data/fonts/`, `data/skins/`)
+- 9 `.ttf` fonts tracked in `data/fonts/` (`Cabin-Regular.ttf`, `FreeSansBold.ttf`, `GoogleSans-Regular.ttf`, `Inter_24pt-Regular.ttf`, `Inter_24pt-SemiBold.ttf`, `minecraft_font.ttf`, `Montserrat-Regular.ttf`, `Nunito-Black.ttf`, `Rubik-Regular.ttf`), plus bundled skin `10Mermyfox.png` in `data/skins/`.
+- **Merge staging:** `crates/gameclient/build.rs`, `scripts/release.py`, and `scripts/androidBuild.py` merge `data/fonts/` and `data/skins/` on top of `build/ddnet-resources/data/fonts/` and `build/ddnet-resources/data/skins/` (keeping `index.json` and the default DDNet assets) into `target/<profile>/data/`, release archives, and Android APK `asset_integrity_files/data/`.
 
 ### 3.3 Vulkan Backend Shaders & C++ Fragment (`crates/backend-vulkan/`)
 - **`crates/backend-vulkan/shaders/`** (17 GLSL shader files):

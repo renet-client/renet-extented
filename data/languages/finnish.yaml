@@ -1513,6 +1513,18 @@ translations:
   "Sparkle burst": ""
   "Star burst": ""
   "Center calibration": ""
+  "Other": ""
+  "Links": ""
+  "GitHub": ""
+  "Developers": ""
+  "Founder": ""
+  "About": ""
+  "ReNet Extented is a client written from scratch in Rust. It combines original features with popular ideas from other clients for a better gameplay experience. Special thanks to Best Client, Nova Client, T-Client, and QmClient.": ""
+  "Extented tabs": ""
+  "Always enabled": ""
+  "Move earlier": ""
+  "Move later": ""
+  "Reset tabs": ""
 contexts:
   "Start menu":
     "Play": "Pelaa"

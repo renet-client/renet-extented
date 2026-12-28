@@ -1910,6 +1910,48 @@ Based on DDRace by the DDRace developers,";
                 let sample = renet_extented::font_preview_sample(&code, &fallback);
                 (name, sample)
             }
+
+            fn open_link(&self, url: &str) {
+                self.ctx.client.view_link(url);
+            }
+
+            fn render_developer_tee(&mut self, ui: &mut UiCtx<'_>, rect: &UiRect, skin_name: &str) {
+                let cfg = self.ctx.config().clone();
+                let skin = self.ctx.comps.skins().find(&cfg, skin_name);
+                let mut tee_info = renet_render::render_tools::TeeRenderInfo::default();
+                tee_info.apply(&skin);
+                tee_info.apply_colors(false, 0, 0);
+                let side = rect.w.min(rect.h);
+                tee_info.size = side * 0.92;
+
+                let center = rect.center();
+                let mouse = ui.ui.mouse_pos();
+                let dx = mouse.x - center.x;
+                let dy = mouse.y - center.y;
+                let dist = (dx * dx + dy * dy).sqrt();
+                let dir = if dist > 1e-4 {
+                    renet_graphics::Vec2::new(dx / dist, dy / dist)
+                } else {
+                    renet_graphics::Vec2::new(1.0, 0.0)
+                };
+                let emote = if dist < side * 0.7 {
+                    renet_protocol::game::EMOTE_HAPPY
+                } else {
+                    renet_protocol::game::EMOTE_NORMAL
+                };
+                let rc = crate::components::map_layers::render_config(self.ctx);
+                if let Some(rt) = self.ctx.media.render_tools.borrow().as_ref() {
+                    rt.render_idle_tee_at_center(
+                        ui.gfx,
+                        &rc,
+                        &tee_info,
+                        renet_graphics::Vec2::new(center.x, center.y),
+                        emote,
+                        dir,
+                        1.0,
+                    );
+                }
+            }
         }
 
         let mut st = std::mem::take(&mut self.settings.extented);

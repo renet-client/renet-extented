@@ -12,7 +12,7 @@ ReNet is organized as a Rust Cargo workspace under `crates/`, paired with reposi
 | `LICENSE`, `README.md` | Project licenses (`MIT` for ReNet; preserved `zlib`, `CC-BY-SA 3.0`, and `SIL OFL 1.1` upstream notices) and overview |
 | `crates/` | All workspace crates (production client, engine, server wrapper, and parity test crates) |
 | `android/` | Android Gradle application (`de.shareui.renet_e`), `AndroidManifest.xml`, Kotlin `ClientActivity.kt` & `ServerService.kt`, editable SDL2 Java sources (`org.libsdl.app`), and app icons/strings |
-| `data/` | Repository-owned runtime data: YAML localization files in `data/languages/` |
+| `data/` | Repository-owned runtime data: YAML localization files in `data/languages/`, custom fonts in `data/fonts/`, audio in `data/audio/`, and bundled skins in `data/skins/` |
 | `scripts/` | Build scripts (`dev.py` for host/Android dev builds, `androidBuild.py` for `cargo-ndk` + Gradle staging, `release.py` for portable `.tzst`/`.zip`/`.apk` artifacts) |
 | `docs/` | Developer documentation (`build.md`, `resources.md`, `map.md`, `features.md`) |
 | `build/` | Build-time artifacts (gitignored): `ddnet-resources/`, `res.json` manifest, `android/stage/` APK staging, and release outputs in `build/output/` |
@@ -54,7 +54,7 @@ ReNet is organized as a Rust Cargo workspace under `crates/`, paired with reposi
 | `crates/game` | `renet-game` | Shared game physics (`gamecore`), tuning parameters, DDRace teams, and client-side prediction world |
 | `crates/ui` | `renet-ui` | Immediate-mode UI framework (`CUi`, `CUIRect`, `CScrollRegion`, `CListBox`, `CLineInput`, tooltips, built-in popups); optional `parity` feature |
 | `crates/editor` | `renet-editor` | In-game map editor (`game/editor`): layers, tiles, quads, envelopes, brushes, automap, file browser, embedded local server runner |
-| `crates/extented` | `renet-extented` | Modular extended client features (`src/features/`, including `enhanced_chat.rs`, `input_prediction.rs`, `input_enhancements.rs`, `auto_margin.rs`, `world_prediction.rs`, `gores.rs`, and `gores_prediction.rs`), `re_*` command registry (`src/commands.rs`), tooltip-enforced `Extented` settings UI (`src/ui/`, shared warning/help section headings in `widgets.rs`, `network_input.rs` / `network_input_latency.rs`, `jump_height.rs`, and `gores.rs`), and persistent `settings_extented.cfg` config (`src/config.rs`, separate from `settings_ddnet.cfg`) |
+| `crates/extented` | `renet-extented` | Modular extended client features (`src/features/`, including `enhanced_chat.rs`, `input_prediction.rs`, `input_enhancements.rs`, `auto_margin.rs`, `world_prediction.rs`, `gores.rs`, and `gores_prediction.rs`), `re_*` command registry (`src/commands.rs`), tooltip-enforced `Extented` settings UI (`src/ui/`, shared warning/help section headings in `widgets.rs`, `other.rs`, `network_input.rs` / `network_input_latency.rs`, `jump_height.rs`, and `gores.rs`), and persistent `settings_extented.cfg` config (`src/config.rs`, separate from `settings_ddnet.cfg`) |
 | `crates/gameclient` | `renet-gameclient` | Top-level game client (`game/client/gameclient.cpp`), HUD, menus, scoreboard, chat, camera, YAML localization loader, desktop **`renet`** binary, and Android `librenet.so` (`SDL_main`) `cdylib` |
 
 ### 2.4 Server & Build Infrastructure

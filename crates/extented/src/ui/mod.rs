@@ -1,4 +1,4 @@
-//! Settings UI for the `Extented` section (`Visuals`, `QoL`, `Network & Input`).
+//! Settings UI for the `Extented` section (`Visuals`, `QoL`, `Bind wheel`, `Network & Input`, `Other`).
 
 mod bind_wheel;
 mod camera;
@@ -13,6 +13,7 @@ mod jump_height;
 mod network_input;
 mod network_input_latency;
 mod notifications;
+mod other;
 mod qol;
 mod visuals;
 mod visuals_bc;
@@ -31,6 +32,7 @@ use freeze_hook::FreezeHookUiState;
 use info_panel::InfoPanelUiState;
 use network_input::NetworkInputUiState;
 use notifications::NotificationCenterUiState;
+use other::OtherUiState;
 use qol::{AccidentalPressUiState, ChatTranslationUiState, EnhancedChatUiState};
 use visuals_bc::VisualsBcUiState;
 use visuals_color::VisualsColorUiState;
@@ -52,7 +54,41 @@ const TAB_VISUALS: usize = 0;
 const TAB_QOL: usize = 1;
 const TAB_BIND_WHEEL: usize = 2;
 const TAB_NETWORK_INPUT: usize = 3;
-const NUM_TABS: usize = 4;
+const TAB_OTHER: usize = 4;
+const NUM_TABS: usize = 5;
+
+fn tab_index_from_code(code: char) -> Option<usize> {
+    match code {
+        'v' => Some(TAB_VISUALS),
+        'q' => Some(TAB_QOL),
+        'b' => Some(TAB_BIND_WHEEL),
+        'n' => Some(TAB_NETWORK_INPUT),
+        'o' => Some(TAB_OTHER),
+        _ => None,
+    }
+}
+
+fn is_tab_visible(cfg: &ExtentedConfig, tab_idx: usize) -> bool {
+    match tab_idx {
+        TAB_VISUALS => cfg.ext_tab_visuals != 0,
+        TAB_QOL => cfg.ext_tab_qol != 0,
+        TAB_BIND_WHEEL => cfg.ext_tab_bind_wheel != 0,
+        TAB_NETWORK_INPUT => cfg.ext_tab_network_input != 0,
+        TAB_OTHER => true,
+        _ => false,
+    }
+}
+
+fn tab_title(host: &dyn ExtentedUiHost, tab_idx: usize) -> String {
+    match tab_idx {
+        TAB_VISUALS => host.localize("Visuals"),
+        TAB_QOL => host.localize("QoL"),
+        TAB_BIND_WHEEL => host.localize("Bind wheel"),
+        TAB_NETWORK_INPUT => host.localize("Network & Input"),
+        TAB_OTHER => host.localize("Other"),
+        _ => String::new(),
+    }
+}
 
 /// Snapshot of core DDNet Anti-Ping settings exposed inside `Network & Input`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -94,6 +130,8 @@ pub trait ExtentedUiHost {
     fn on_font_changed(&mut self, ui: &mut UiCtx<'_>, font_name: &str);
     fn on_font_size_changed(&mut self, ui: &mut UiCtx<'_>, font_size_pct: i32);
     fn open_fonts_dir(&self);
+    fn open_link(&self, _url: &str) {}
+    fn render_developer_tee(&mut self, _ui: &mut UiCtx<'_>, _rect: &UiRect, _skin_name: &str) {}
     fn banned_words_path(&self) -> String {
         String::new()
     }
@@ -256,6 +294,7 @@ pub struct ExtentedUiState {
     pub(super) gores_notify_hammer_id: UiId,
     pub(super) gores_notify_hammer_ms: ExtSliderState,
     network_input: NetworkInputUiState,
+    other: OtherUiState,
 }
 
 impl Default for ExtentedUiState {
@@ -359,6 +398,7 @@ impl Default for ExtentedUiState {
             gores_notify_hammer_id: UiId::new_unique(),
             gores_notify_hammer_ms: ExtSliderState::default(),
             network_input: NetworkInputUiState::default(),
+            other: OtherUiState::default(),
         }
     }
 }
@@ -372,34 +412,44 @@ pub fn render_settings_extented(
     host: &mut dyn ExtentedUiHost,
 ) {
     let (mut tab_bar, mut content) = main_view.h_split_top(20.0);
-    let tab_names = [
-        host.localize("Visuals"),
-        host.localize("QoL"),
-        host.localize("Bind wheel"),
-        host.localize("Network & Input"),
-    ];
-    let tab_width = tab_bar.w / NUM_TABS as f32;
-    for (idx, name) in tab_names.iter().enumerate() {
+    let visible_tabs: Vec<usize> = crate::config::normalize_ext_tabs_order(&cfg.ext_tabs_order)
+        .chars()
+        .filter_map(tab_index_from_code)
+        .filter(|&idx| is_tab_visible(cfg, idx))
+        .collect();
+    let visible_tabs = if visible_tabs.is_empty() {
+        vec![TAB_OTHER]
+    } else {
+        visible_tabs
+    };
+    if !visible_tabs.contains(&state.cur_tab) {
+        state.cur_tab = visible_tabs[0];
+    }
+
+    let tab_count = visible_tabs.len();
+    let tab_width = tab_bar.w / tab_count as f32;
+    for (pos, &tab_idx) in visible_tabs.iter().enumerate() {
         let (button, rest) = tab_bar.v_split_left(tab_width);
         tab_bar = rest;
-        let corners = if NUM_TABS == 1 {
+        let corners = if tab_count == 1 {
             Corners::ALL
-        } else if idx == 0 {
+        } else if pos == 0 {
             Corners::L
-        } else if idx + 1 == NUM_TABS {
+        } else if pos + 1 == tab_count {
             Corners::R
         } else {
             Corners::NONE
         };
+        let name = tab_title(host, tab_idx);
         if host.tab_button(
             ui,
-            state.tab_ids[idx],
-            name,
-            state.cur_tab == idx,
+            state.tab_ids[tab_idx],
+            &name,
+            state.cur_tab == tab_idx,
             &button,
             corners,
         ) {
-            state.cur_tab = idx;
+            state.cur_tab = tab_idx;
         }
     }
 
@@ -437,6 +487,8 @@ pub fn render_settings_extented(
         changed = bind_wheel::render_bind_wheel_tab(ui, &mut scroll, content, state, cfg, host);
     } else if state.cur_tab == TAB_NETWORK_INPUT {
         changed = network_input::render_network_input_tab(ui, &mut scroll, content, state, cfg, host);
+    } else if state.cur_tab == TAB_OTHER {
+        changed = other::render_other_tab(ui, &mut scroll, content, state, cfg, host);
     }
 
     scroll.end(ui);

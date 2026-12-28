@@ -21,6 +21,36 @@ use crate::features::{
 
 pub const EXTENTED_CONFIG_FILE: &str = "settings_extented.cfg";
 pub const DEFAULT_CUSTOM_FONT: &str = "DejaVu Sans";
+pub const DEFAULT_EXT_TABS_ORDER: &str = "vqbno";
+
+/// Normalizes an `Extented` tab order string so all 5 tab codes appear once.
+pub fn normalize_ext_tabs_order(raw: &str) -> String {
+    let mut out = String::with_capacity(5);
+    for ch in raw.chars() {
+        let low = ch.to_ascii_lowercase();
+        if matches!(low, 'v' | 'q' | 'b' | 'n' | 'o') && !out.contains(low) {
+            out.push(low);
+        }
+    }
+    for ch in DEFAULT_EXT_TABS_ORDER.chars() {
+        if !out.contains(ch) {
+            out.push(ch);
+        }
+    }
+    out
+}
+
+/// Moves a tab code by `delta` (`-1` or `1`) inside `raw` and returns the normalized order.
+pub fn move_ext_tab(raw: &str, code: char, delta: isize) -> String {
+    let mut chars: Vec<char> = normalize_ext_tabs_order(raw).chars().collect();
+    if let Some(pos) = chars.iter().position(|&c| c == code) {
+        let new_pos = (pos as isize + delta).clamp(0, chars.len() as isize - 1) as usize;
+        if new_pos != pos {
+            chars.swap(pos, new_pos);
+        }
+    }
+    chars.into_iter().collect()
+}
 
 pub const DEFAULT_OUTLINE_COLOR_PACKED: u32 = 0xFF00_0000;
 pub const DEFAULT_BG_DRAW_COLOR_PACKED: u32 = 14_024_576;
@@ -214,6 +244,11 @@ pub struct ExtentedConfig {
     pub info_panel_fps_avg: i32,
     pub info_panel_fps_max: i32,
     pub info_panel_order: String,
+    pub ext_tab_visuals: i32,
+    pub ext_tab_qol: i32,
+    pub ext_tab_bind_wheel: i32,
+    pub ext_tab_network_input: i32,
+    pub ext_tabs_order: String,
     pub info_panel_show_local_time: i32,
     pub info_panel_show_race_time: i32,
     pub info_panel_show_fps: i32,
@@ -791,6 +826,11 @@ impl Default for ExtentedConfig {
             info_panel_fps_avg: 0,
             info_panel_fps_max: 0,
             info_panel_order: DEFAULT_INFO_PANEL_ORDER.to_owned(),
+            ext_tab_visuals: 1,
+            ext_tab_qol: 1,
+            ext_tab_bind_wheel: 1,
+            ext_tab_network_input: 1,
+            ext_tabs_order: DEFAULT_EXT_TABS_ORDER.to_owned(),
             info_panel_show_local_time: 1,
             info_panel_show_race_time: 1,
             info_panel_show_fps: 1,
@@ -1335,6 +1375,12 @@ impl ExtentedConfig {
             return Ok(());
         }
 
+        if canonical == "re_ext_tabs_order" {
+            let parsed = unquote(raw_value);
+            self.ext_tabs_order = normalize_ext_tabs_order(&parsed);
+            return Ok(());
+        }
+
         if let Some(target) = self.translate_text_field_mut(canonical) {
             let parsed = unquote(raw_value);
             if canonical == "re_chat_translate_target" && parsed.is_empty() {
@@ -1587,6 +1633,10 @@ impl ExtentedConfig {
             }
             "re_info_panel_show_angle" => self.info_panel_show_angle = i32::from(val != 0),
             "re_info_panel_show_zoom" => self.info_panel_show_zoom = i32::from(val != 0),
+            "re_ext_tab_visuals" => self.ext_tab_visuals = i32::from(val != 0),
+            "re_ext_tab_qol" => self.ext_tab_qol = i32::from(val != 0),
+            "re_ext_tab_bind_wheel" => self.ext_tab_bind_wheel = i32::from(val != 0),
+            "re_ext_tab_network_input" => self.ext_tab_network_input = i32::from(val != 0),
             "re_frozen_tees" => self.frozen_tees = i32::from(val != 0),
             "re_frozen_tees_layout" => self.frozen_tees_layout = val.clamp(0, 2),
             "re_frozen_tees_skins" => self.frozen_tees_skins = i32::from(val != 0),
@@ -2234,6 +2284,13 @@ impl ExtentedConfig {
             "re_info_panel_order" => {
                 return Some(normalize_info_panel_order(&self.info_panel_order));
             }
+            "re_ext_tabs_order" => {
+                return Some(normalize_ext_tabs_order(&self.ext_tabs_order));
+            }
+            "re_ext_tab_visuals" => self.ext_tab_visuals,
+            "re_ext_tab_qol" => self.ext_tab_qol,
+            "re_ext_tab_bind_wheel" => self.ext_tab_bind_wheel,
+            "re_ext_tab_network_input" => self.ext_tab_network_input,
             "re_info_panel_show_local_time" => self.info_panel_show_local_time,
             "re_info_panel_show_race_time" => self.info_panel_show_race_time,
             "re_info_panel_show_fps" => self.info_panel_show_fps,
@@ -2834,6 +2891,11 @@ re_info_panel_fps_cur {}\n\
 re_info_panel_fps_avg {}\n\
 re_info_panel_fps_max {}\n\
 re_info_panel_order \"{}\"\n\
+re_ext_tab_visuals {}\n\
+re_ext_tab_qol {}\n\
+re_ext_tab_bind_wheel {}\n\
+re_ext_tab_network_input {}\n\
+re_ext_tabs_order \"{}\"\n\
 re_info_panel_show_local_time {}\n\
 re_info_panel_show_race_time {}\n\
 re_info_panel_show_fps {}\n\
@@ -3407,6 +3469,11 @@ re_screen_stretch_menus {}\n",
             i32::from(self.info_panel_fps_avg != 0),
             i32::from(self.info_panel_fps_max != 0),
             escape_quotes(&normalize_info_panel_order(&self.info_panel_order)),
+            i32::from(self.ext_tab_visuals != 0),
+            i32::from(self.ext_tab_qol != 0),
+            i32::from(self.ext_tab_bind_wheel != 0),
+            i32::from(self.ext_tab_network_input != 0),
+            escape_quotes(&normalize_ext_tabs_order(&self.ext_tabs_order)),
             i32::from(self.info_panel_show_local_time != 0),
             i32::from(self.info_panel_show_race_time != 0),
             i32::from(self.info_panel_show_fps != 0),
@@ -5014,5 +5081,30 @@ mod tests {
         let mut parsed = ExtentedConfig::default();
         parsed.parse_str(&cfg.to_cfg_string());
         assert_eq!(parsed, cfg);
+    }
+
+    #[test]
+    fn extented_tabs_visibility_and_order_round_trip() {
+        assert_eq!(normalize_ext_tabs_order(""), "vqbno");
+        assert_eq!(normalize_ext_tabs_order("o x q o"), "oqvbn");
+        assert_eq!(move_ext_tab("vqbno", 'v', -1), "vqbno");
+        assert_eq!(move_ext_tab("vqbno", 'v', 1), "qvbno");
+        assert_eq!(move_ext_tab("vqbno", 'o', -1), "vqbon");
+
+        let cfg = ExtentedConfig {
+            ext_tab_visuals: 0,
+            ext_tab_qol: 1,
+            ext_tab_bind_wheel: 0,
+            ext_tab_network_input: 1,
+            ext_tabs_order: "onq".to_owned(),
+            ..ExtentedConfig::default()
+        };
+        let mut parsed = ExtentedConfig::default();
+        parsed.parse_str(&cfg.to_cfg_string());
+        assert_eq!(parsed.ext_tab_visuals, 0);
+        assert_eq!(parsed.ext_tab_qol, 1);
+        assert_eq!(parsed.ext_tab_bind_wheel, 0);
+        assert_eq!(parsed.ext_tab_network_input, 1);
+        assert_eq!(parsed.ext_tabs_order, "onqvb");
     }
 }

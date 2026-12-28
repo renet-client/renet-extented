@@ -466,6 +466,9 @@ def buildTarget(triple, osName, version, env, cargoArgs, includeServer):
         fontsSrc = rootDir / "data/fonts"
         if fontsSrc.is_dir():
             shutil.copytree(fontsSrc, stageDir / "data/fonts", dirs_exist_ok=True)
+        skinsSrc = rootDir / "data/skins"
+        if skinsSrc.is_dir():
+            shutil.copytree(skinsSrc, stageDir / "data/skins", dirs_exist_ok=True)
 
         for cfgFile, dstName in [
             (resDir / "storage.cfg", "storage.cfg"),

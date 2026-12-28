@@ -1733,6 +1733,36 @@ pub const CMD_BINDWHEEL_ADD_NAME: &str = "re_add_bindwheel";
 pub const CMD_BINDWHEEL_REMOVE_NAME: &str = "re_remove_bindwheel";
 pub const CMD_BINDWHEEL_CLEAR_NAME: &str = "re_clear_bindwheel";
 pub const CMD_VOTE_CANCEL_QUEUE_NAME: &str = "re_vote_cancel_queue";
+pub const CMD_EXT_TAB_VISUALS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_ext_tab_visuals",
+    legacy_name: "re_ext_tab_visuals",
+    kind: CommandValueKind::Bool,
+    help: "Show Visuals tab in Extented settings",
+};
+pub const CMD_EXT_TAB_QOL: ExtCommandSpec = ExtCommandSpec {
+    name: "re_ext_tab_qol",
+    legacy_name: "re_ext_tab_qol",
+    kind: CommandValueKind::Bool,
+    help: "Show QoL tab in Extented settings",
+};
+pub const CMD_EXT_TAB_BIND_WHEEL: ExtCommandSpec = ExtCommandSpec {
+    name: "re_ext_tab_bind_wheel",
+    legacy_name: "re_ext_tab_bind_wheel",
+    kind: CommandValueKind::Bool,
+    help: "Show Bind wheel tab in Extented settings",
+};
+pub const CMD_EXT_TAB_NETWORK_INPUT: ExtCommandSpec = ExtCommandSpec {
+    name: "re_ext_tab_network_input",
+    legacy_name: "re_ext_tab_network_input",
+    kind: CommandValueKind::Bool,
+    help: "Show Network & Input tab in Extented settings",
+};
+pub const CMD_EXT_TABS_ORDER: ExtCommandSpec = ExtCommandSpec {
+    name: "re_ext_tabs_order",
+    legacy_name: "re_ext_tabs_order",
+    kind: CommandValueKind::Text,
+    help: "Tab order codes for Extented settings (v,q,b,n,o)",
+};
 pub const CMD_INFO_PANEL_ORDER: ExtCommandSpec = ExtCommandSpec {
     name: "re_info_panel_order",
     legacy_name: "re_info_panel_order",
@@ -4607,6 +4637,11 @@ pub const EXTENTED_COMMANDS: &[ExtCommandSpec] = &[
     CMD_INFO_PANEL_FPS_AVG,
     CMD_INFO_PANEL_FPS_MAX,
     CMD_INFO_PANEL_ORDER,
+    CMD_EXT_TAB_VISUALS,
+    CMD_EXT_TAB_QOL,
+    CMD_EXT_TAB_BIND_WHEEL,
+    CMD_EXT_TAB_NETWORK_INPUT,
+    CMD_EXT_TABS_ORDER,
     CMD_INFO_PANEL_SHOW_LOCAL_TIME,
     CMD_INFO_PANEL_SHOW_RACE_TIME,
     CMD_INFO_PANEL_SHOW_FPS,

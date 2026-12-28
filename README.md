@@ -1,31 +1,52 @@
-# ReNet: DDRaceNetwork client in Rust
+# ReNet Extented
 
-> ReNet Extented in devlopement!
+> In active devlopement [Unfinished]
 
-A 1:1 Rust rewrite of the [DDRaceNetwork](https://github.com/ddnet/ddnet) client, initially ported with Claude Opus 5.5 and manually refined (the build system, Android port, and the differences listed in [docs/diff.md](docs/diff.md) were implemented by hand).
+An extended, feature-rich DDNet-compatible client written in Rust and built on top of **ReNet**. ReNet Extented combines original features with popular ideas from other clients for everyday gameplay across Linux, Windows, macOS, and Android.
 
-> **Intended audience:** ReNet is **not** meant for end-user gameplay directly. It is a developer-oriented base for building custom DDNet-compatible clients in Rust that developers can distribute to players.
+## Features
 
-## Upstream Tracking
+ReNet Extented adds a dedicated **Settings → Extented** menu, extra key binds in **Settings → Controls → ReNet Extented**, and tee **Profiles** in **Settings → Profiles**, including:
 
-This repository follows the `master` branch of [ddnet/ddnet](https://github.com/ddnet/ddnet) 1-to-1.
+- **Visuals** — custom fonts and font scaling, hammer modes, animated hammer hit effects, jump height indicator, nameplate status/ping/flags, menu & cursor FX, floating chat, mention bubbles, hook wheel, freeze timer, detailed votes, frozen tees panel, tile outlines, RGB colors, tee trails, color correction, color blindness compensation, pistol FX, motion blur, screen stretch, and more.
+- **QoL** — accidental press protection, enhanced chat (message actions, text selection, command hints, layout fixing, scroll history, draft saving, and live translation), customizable info panel, toast notification center, desktop notifications, auto-replies, chat filter, vote queue & auto-F4, and profile management.
+- **Bind wheel** — radial command wheel with custom icons, sector colors, opening animations, and an interactive preview editor.
+- **Network & Input** — configurable input prediction modes and modifiers, Snap Tap, A/D micro-tap, input debounce, Gores mode, anti-latency tools, improved anti-ping smoothing, and world/effect prediction.
 
-- **Latest implemented commit:** `81a2cb13` (*Also register list chat command as console command*, Dec 18, 2026)
+For the full list of features and options, see [docs/features.md](docs/features.md).
 
-## Documentation
+## Building
 
-- [docs/build.md](docs/build.md) — Prerequisites, host/Android dev builds (`scripts/dev.py`), release packaging (`scripts/release.py`), signing, and environment variables.
-- [docs/map.md](docs/map.md) — Repository layout, Cargo crate roles, and dependency overview.
-- [docs/resources.md](docs/resources.md) — Inventory of upstream files fetched into `build/ddnet-resources/` versus repository-owned assets, shaders, Kotlin/Java Android sources, and YAML translations.
-- [docs/diff.md](docs/diff.md) — Intentional user-facing differences from the official DDNet client.
+Detailed prerequisites, platform toolchains, and environment variables are documented in [docs/build.md](docs/build.md).
 
-## Issues & Pull Requests
+Quick dev build for the current host platform:
 
-- **Issues:** Open an issue here only for bugs caused by ReNet's own implementation. Check whether the bug also exists in upstream DDNet first, if it does, report it to [ddnet/ddnet](https://github.com/ddnet/ddnet/issues) instead.
-- **Pull requests:** Open PRs for bug fixes, or for useful, self-contained features that you already submitted to upstream DDNet and had rejected (avoid broad or global changes that diverge from 1:1 parity).
+```sh
+python3 scripts/dev.py
+```
+
+Release build or Android (`arm64-v8a`) APK:
+
+```sh
+python3 scripts/dev.py --release
+python3 scripts/dev.py -a
+```
+
+Self-contained portable release archives can be built with `python3 scripts/release.py`. See also [docs/map.md](docs/map.md) for crate architecture and [docs/resources.md](docs/resources.md) for assets and dependencies.
+
+## Special Thanks
+
+Special thanks to the projects and communities that inspired and shaped ReNet Extented:
+
+- **Best Client**
+- **Nova Client**
+- **T-Client**
+- **QmClient**
+- **ReNet**, **DDNet**, **DDRace**, and **Teeworlds**
 
 ## License
 
+- **ReNet Extented:** [MIT License](LICENSE) (`Copyright (c) 2026 shareui`).
 - **ReNet:** [MIT License](LICENSE) (`Copyright (c) 2026 shareui`).
 - **DDRaceNetwork / DDRace / Teeworlds:** zlib license (upstream code and embedded server — see [LICENSE](LICENSE)).
 - **Game assets:** Upstream `data/` content (excluding fonts, skins, languages, and external assets with their own licenses, such as SIL OFL 1.1 for bundled fonts) is licensed under [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/): see [LICENSE](LICENSE) for full notices.
