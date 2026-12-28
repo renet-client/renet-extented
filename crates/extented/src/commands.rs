@@ -2687,6 +2687,142 @@ pub const CMD_MENU_UI_SOUND_TAB: ExtCommandSpec = ExtCommandSpec {
     },
     help: "Sound played when switching menu or settings tabs",
 };
+pub const CMD_KEYSTROKES_KEYBOARD: ExtCommandSpec = ExtCommandSpec {
+    name: "re_keystrokes_keyboard",
+    legacy_name: "re_keystrokes_keyboard",
+    kind: CommandValueKind::Bool,
+    help: "Show keyboard keystrokes HUD",
+};
+pub const CMD_KEYSTROKES_KEYBOARD_PRESET: ExtCommandSpec = ExtCommandSpec {
+    name: "re_keystrokes_keyboard_preset",
+    legacy_name: "re_keystrokes_keyboard_preset",
+    kind: CommandValueKind::Choice {
+        choices: &["Minimal", "Full", "Micro"],
+    },
+    help: "Keyboard keystrokes layout preset",
+};
+pub const CMD_KEYSTROKES_MOUSE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_keystrokes_mouse",
+    legacy_name: "re_keystrokes_mouse",
+    kind: CommandValueKind::Bool,
+    help: "Show mouse keystrokes HUD",
+};
+pub const CMD_KEYSTROKES_MOUSE_PRESET: ExtCommandSpec = ExtCommandSpec {
+    name: "re_keystrokes_mouse_preset",
+    legacy_name: "re_keystrokes_mouse_preset",
+    kind: CommandValueKind::Choice {
+        choices: &["Arrow", "Dot", "Plain"],
+    },
+    help: "Mouse keystrokes overlay style",
+};
+pub const CMD_KEYSTROKES_SCALE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_keystrokes_scale",
+    legacy_name: "re_keystrokes_scale",
+    kind: CommandValueKind::Int {
+        min: 25,
+        max: 300,
+        unit: "%",
+    },
+    help: "Scale of keystrokes HUD",
+};
+pub const CMD_KEYSTROKES_X: ExtCommandSpec = ExtCommandSpec {
+    name: "re_keystrokes_x",
+    legacy_name: "re_keystrokes_x",
+    kind: CommandValueKind::Int {
+        min: 0,
+        max: 100,
+        unit: "%",
+    },
+    help: "Horizontal position of keyboard keystrokes HUD",
+};
+pub const CMD_KEYSTROKES_Y: ExtCommandSpec = ExtCommandSpec {
+    name: "re_keystrokes_y",
+    legacy_name: "re_keystrokes_y",
+    kind: CommandValueKind::Int {
+        min: 0,
+        max: 100,
+        unit: "%",
+    },
+    help: "Vertical position of keyboard keystrokes HUD",
+};
+pub const CMD_KEYSTROKES_MOUSE_FOLLOW: ExtCommandSpec = ExtCommandSpec {
+    name: "re_keystrokes_mouse_follow",
+    legacy_name: "re_keystrokes_mouse_follow",
+    kind: CommandValueKind::Bool,
+    help: "Automatically place mouse keystrokes next to keyboard",
+};
+pub const CMD_KEYSTROKES_MOUSE_X: ExtCommandSpec = ExtCommandSpec {
+    name: "re_keystrokes_mouse_x",
+    legacy_name: "re_keystrokes_mouse_x",
+    kind: CommandValueKind::Int {
+        min: 0,
+        max: 100,
+        unit: "%",
+    },
+    help: "Horizontal position of mouse keystrokes HUD",
+};
+pub const CMD_KEYSTROKES_MOUSE_Y: ExtCommandSpec = ExtCommandSpec {
+    name: "re_keystrokes_mouse_y",
+    legacy_name: "re_keystrokes_mouse_y",
+    kind: CommandValueKind::Int {
+        min: 0,
+        max: 100,
+        unit: "%",
+    },
+    help: "Vertical position of mouse keystrokes HUD",
+};
+pub const CMD_KEY_SOUNDS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_key_sounds",
+    legacy_name: "re_key_sounds",
+    kind: CommandValueKind::Bool,
+    help: "Play realistic mechanical switch sounds on keyboard presses",
+};
+pub const CMD_KEY_SOUNDS_VOLUME: ExtCommandSpec = ExtCommandSpec {
+    name: "re_key_sounds_volume",
+    legacy_name: "re_key_sounds_volume",
+    kind: CommandValueKind::Int {
+        min: 10,
+        max: 200,
+        unit: "%",
+    },
+    help: "Volume of keyboard key sounds",
+};
+pub const CMD_KEY_SOUNDS_IN_GAME: ExtCommandSpec = ExtCommandSpec {
+    name: "re_key_sounds_in_game",
+    legacy_name: "re_key_sounds_in_game",
+    kind: CommandValueKind::Bool,
+    help: "Play key sounds during gameplay",
+};
+pub const CMD_KEY_SOUNDS_IN_MENU: ExtCommandSpec = ExtCommandSpec {
+    name: "re_key_sounds_in_menu",
+    legacy_name: "re_key_sounds_in_menu",
+    kind: CommandValueKind::Bool,
+    help: "Play key sounds while in menus",
+};
+pub const CMD_KEY_SOUNDS_IN_CHAT: ExtCommandSpec = ExtCommandSpec {
+    name: "re_key_sounds_in_chat",
+    legacy_name: "re_key_sounds_in_chat",
+    kind: CommandValueKind::Bool,
+    help: "Play key sounds while typing in chat",
+};
+pub const CMD_KEY_SOUNDS_IN_CONSOLE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_key_sounds_in_console",
+    legacy_name: "re_key_sounds_in_console",
+    kind: CommandValueKind::Bool,
+    help: "Play key sounds while typing in console",
+};
+pub const CMD_KEY_SOUNDS_IN_SPEC: ExtCommandSpec = ExtCommandSpec {
+    name: "re_key_sounds_in_spec",
+    legacy_name: "re_key_sounds_in_spec",
+    kind: CommandValueKind::Bool,
+    help: "Play key sounds while spectating",
+};
+pub const CMD_KEY_SOUNDS_IN_DEMO: ExtCommandSpec = ExtCommandSpec {
+    name: "re_key_sounds_in_demo",
+    legacy_name: "re_key_sounds_in_demo",
+    kind: CommandValueKind::Bool,
+    help: "Play key sounds during demo playback",
+};
 pub const CMD_FROZEN_HAMMER_ICON: ExtCommandSpec = ExtCommandSpec {
     name: "re_frozen_hammer_icon",
     legacy_name: "re_frozen_hammer_icon",
@@ -4834,6 +4970,24 @@ pub const EXTENTED_COMMANDS: &[ExtCommandSpec] = &[
     CMD_MENU_UI_SOUND_CLOSE,
     CMD_MENU_UI_SOUND_FOCUS,
     CMD_MENU_UI_SOUND_TAB,
+    CMD_KEYSTROKES_KEYBOARD,
+    CMD_KEYSTROKES_KEYBOARD_PRESET,
+    CMD_KEYSTROKES_MOUSE,
+    CMD_KEYSTROKES_MOUSE_PRESET,
+    CMD_KEYSTROKES_SCALE,
+    CMD_KEYSTROKES_X,
+    CMD_KEYSTROKES_Y,
+    CMD_KEYSTROKES_MOUSE_FOLLOW,
+    CMD_KEYSTROKES_MOUSE_X,
+    CMD_KEYSTROKES_MOUSE_Y,
+    CMD_KEY_SOUNDS,
+    CMD_KEY_SOUNDS_VOLUME,
+    CMD_KEY_SOUNDS_IN_GAME,
+    CMD_KEY_SOUNDS_IN_MENU,
+    CMD_KEY_SOUNDS_IN_CHAT,
+    CMD_KEY_SOUNDS_IN_CONSOLE,
+    CMD_KEY_SOUNDS_IN_SPEC,
+    CMD_KEY_SOUNDS_IN_DEMO,
     CMD_UNPAUSE_ON_MOVE,
     CMD_CLOSE_CHAT_ON_MOVE,
     CMD_CAMERA_DRIFT,

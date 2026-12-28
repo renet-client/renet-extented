@@ -469,6 +469,12 @@ def buildTarget(triple, osName, version, env, cargoArgs, includeServer):
         skinsSrc = rootDir / "data/skins"
         if skinsSrc.is_dir():
             shutil.copytree(skinsSrc, stageDir / "data/skins", dirs_exist_ok=True)
+        audioSrc = rootDir / "data/audio"
+        if audioSrc.is_dir():
+            shutil.copytree(audioSrc, stageDir / "data/audio", dirs_exist_ok=True)
+        assetsSrc = rootDir / "data/assets"
+        if assetsSrc.is_dir():
+            shutil.copytree(assetsSrc, stageDir / "data/assets", dirs_exist_ok=True)
 
         for cfgFile, dstName in [
             (resDir / "storage.cfg", "storage.cfg"),

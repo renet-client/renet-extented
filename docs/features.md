@@ -112,6 +112,21 @@ Displays incoming chat mentions and whispers as compact stacked on-screen bubble
 - **Weapon bar switch animation**: animates the HUD weapon bar with smooth spring scaling, bounce on switching active weapons, fade transitions, and horizontal sliding on pickup or drop (**Off**, **Reduced**, or **Full**).
 - **Notify when last alive**: displays a rounded HUD bubble when only one unfrozen player remains in your team (defaulting to centered below the race timer, or in the timer's place when the timer is hidden). Configure **If another player is unfrozen** (enabled by default), **Only in team**, **Ignore dummy** (excludes your connected dummy from team counts so playing alone with your dummy never triggers it), custom **Text**, **Font size**, **Text color**, **Background color** and **Background opacity**, plus **Horizontal offset** and **Vertical offset**.
 
+### Keystrokes
+
+Displays real-time keyboard and mouse input overlays on the HUD (including tracked spectator and demo players):
+
+- **Keyboard**: choose between **Minimal** (`Q W E / Shift A S D / Ctrl Space`), **Full** (adds `Tab`, `R`, `F`), and **Micro** (`A S D / Space`) presets.
+- **Mouse**: display mouse buttons, scroll wheel activity, and aim direction indicator using **Arrow**, **Dot**, or **Plain** styles.
+- Customize **Scale** (`25–300%`) and screen **Position X** / **Position Y** (with an option to automatically keep the mouse overlay **Next to keyboard**).
+
+### Key sounds
+
+Plays overlapping mechanical switch sounds (NK Cream) on physical keyboard presses without repeat spam:
+
+- Adjust **Volume** (`10–200%`).
+- Choose independently where key sounds are active: **In game**, **In menu**, **In chat**, **In console**, **In spectator**, and **In demo**.
+
 ### Emote wheel
 
 - Adjust the opening and closing animation speed (`0–1000 ms`, or turn animation off).

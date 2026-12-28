@@ -115,9 +115,12 @@ In addition to `ddnet-resources`, Cargo builds static C/C++ dependencies directl
 - **Dual delivery:** `crates/gameclient/build.rs` generates `$OUT_DIR/languages_embed.rs` (embedding every YAML file via `include_bytes!`) AND copies `data/languages/` into `target/<profile>/data/languages/`. `scripts/release.py` also copies `data/languages/` into release archives.
 - **Runtime application:** Selecting a language in the menu or setting `cl_languagefile` in the console applies it without restarting. Deferred game-client handling reloads translations, updates the font language variant, and invalidates component text caches. Empty `cl_languagefile` selects English, and legacy `.txt` paths resolve to `.yaml`; external edits to language files are not watched or automatically reloaded.
 
-### 3.2 Custom Fonts & Skins (`data/fonts/`, `data/skins/`)
-- 9 `.ttf` fonts tracked in `data/fonts/` (`Cabin-Regular.ttf`, `FreeSansBold.ttf`, `GoogleSans-Regular.ttf`, `Inter_24pt-Regular.ttf`, `Inter_24pt-SemiBold.ttf`, `minecraft_font.ttf`, `Montserrat-Regular.ttf`, `Nunito-Black.ttf`, `Rubik-Regular.ttf`), plus bundled skin `10Mermyfox.png` in `data/skins/`.
-- **Merge staging:** `crates/gameclient/build.rs`, `scripts/release.py`, and `scripts/androidBuild.py` merge `data/fonts/` and `data/skins/` on top of `build/ddnet-resources/data/fonts/` and `build/ddnet-resources/data/skins/` (keeping `index.json` and the default DDNet assets) into `target/<profile>/data/`, release archives, and Android APK `asset_integrity_files/data/`.
+### 3.2 Custom Fonts, Skins, Audio & Assets (`data/fonts/`, `data/skins/`, `data/audio/`, `data/assets/`)
+- 9 `.ttf` fonts tracked in `data/fonts/` (`Cabin-Regular.ttf`, `FreeSansBold.ttf`, `GoogleSans-Regular.ttf`, `Inter_24pt-Regular.ttf`, `Inter_24pt-SemiBold.ttf`, `minecraft_font.ttf`, `Montserrat-Regular.ttf`, `Nunito-Black.ttf`, `Rubik-Regular.ttf`).
+- Bundled skin `10Mermyfox.png` in `data/skins/`.
+- Bundled UI and NK Cream mechanical key `.opus` sounds in `data/audio/extented/ui/` and `data/audio/extented/keys/`.
+- Bundled keystrokes sprite sheets (`wasd.png`, `mouse.png`) in `data/assets/extented/keystrokes/`.
+- **Merge staging:** `crates/gameclient/build.rs`, `scripts/release.py`, and `scripts/androidBuild.py` merge `data/fonts/`, `data/skins/`, `data/audio/`, and `data/assets/` on top of `build/ddnet-resources/data/` (keeping `index.json` and the default DDNet assets) into `target/<profile>/data/`, release archives, and Android APK `asset_integrity_files/data/`.
 
 ### 3.3 Vulkan Backend Shaders & C++ Fragment (`crates/backend-vulkan/`)
 - **`crates/backend-vulkan/shaders/`** (17 GLSL shader files):

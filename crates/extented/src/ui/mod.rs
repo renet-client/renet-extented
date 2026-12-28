@@ -10,6 +10,7 @@ mod freeze_hook;
 mod gores;
 mod info_panel;
 mod jump_height;
+mod keystrokes_keysounds;
 mod network_input;
 mod network_input_latency;
 mod notifications;
@@ -30,6 +31,7 @@ use desktop_notify::QolExtraUiState;
 use floating_chat::FloatingChatUiState;
 use freeze_hook::FreezeHookUiState;
 use info_panel::InfoPanelUiState;
+use keystrokes_keysounds::KeystrokesKeysoundsUiState;
 use network_input::NetworkInputUiState;
 use notifications::NotificationCenterUiState;
 use other::OtherUiState;
@@ -294,6 +296,7 @@ pub struct ExtentedUiState {
     pub(super) gores_notify_hammer_id: UiId,
     pub(super) gores_notify_hammer_ms: ExtSliderState,
     network_input: NetworkInputUiState,
+    keystrokes_keysounds: KeystrokesKeysoundsUiState,
     other: OtherUiState,
 }
 
@@ -398,6 +401,7 @@ impl Default for ExtentedUiState {
             gores_notify_hammer_id: UiId::new_unique(),
             gores_notify_hammer_ms: ExtSliderState::default(),
             network_input: NetworkInputUiState::default(),
+            keystrokes_keysounds: KeystrokesKeysoundsUiState::default(),
             other: OtherUiState::default(),
         }
     }

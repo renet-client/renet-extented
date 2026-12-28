@@ -35,6 +35,8 @@ pub mod info_panel;
 pub mod input_enhancements;
 pub mod input_prediction;
 pub mod jump_height;
+pub mod key_sounds;
+pub mod keystrokes;
 pub mod last_notify;
 pub mod mention_bubbles;
 pub mod nameplates;
@@ -187,6 +189,15 @@ pub use info_panel::{
 };
 pub use jump_height::{
     DEFAULT_JUMP_HEIGHT_COLOR, DEFAULT_JUMP_HEIGHT_RGBA, compute_jump_apex_y, jump_line_width,
+};
+pub use key_sounds::{
+    KEY_SOUND_SAMPLE_COUNT, KeySoundContext, KeySoundSample, KeySoundsTracker,
+    key_sound_sample_for_key, should_play_key_sound,
+};
+pub use keystrokes::{
+    KEYSTROKES_ATLAS_SCALE, KEYSTROKES_WHEEL_HIGHLIGHT_MS, KeystrokeInputSource, KeystrokeSprite,
+    KeystrokesState, build_keyboard_keystroke_sprites, build_mouse_keystroke_sprites,
+    keystrokes_keyboard_rect, keystrokes_mouse_rect,
 };
 pub use last_notify::{
     DEFAULT_LAST_NOTIFY_BG_COLOR, DEFAULT_LAST_NOTIFY_TEXT, DEFAULT_LAST_NOTIFY_TEXT_COLOR,

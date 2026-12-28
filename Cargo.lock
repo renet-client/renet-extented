@@ -676,6 +676,7 @@ dependencies = [
 name = "renet-extented"
 version = "20.4.0"
 dependencies = [
+ "renet-console",
  "renet-engine",
  "renet-game",
  "renet-graphics",

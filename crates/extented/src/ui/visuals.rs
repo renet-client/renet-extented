@@ -142,6 +142,22 @@ pub(super) fn render_visuals_tab(
     );
     changed |= render_mention_bubbles_box(ui, scroll, &mut right, state, cfg, host);
     changed |= render_hud_box(ui, scroll, &mut right, state, cfg, host);
+    changed |= super::keystrokes_keysounds::render_keystrokes_box(
+        ui,
+        scroll,
+        &mut right,
+        &mut state.keystrokes_keysounds,
+        cfg,
+        host,
+    );
+    changed |= super::keystrokes_keysounds::render_key_sounds_box(
+        ui,
+        scroll,
+        &mut right,
+        &mut state.keystrokes_keysounds,
+        cfg,
+        host,
+    );
     changed |= render_emote_wheel_box(ui, scroll, &mut right, state, cfg, host);
     changed |= super::freeze_hook::render_hook_wheel_box(
         ui,

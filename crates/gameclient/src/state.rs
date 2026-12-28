@@ -948,6 +948,8 @@ pub struct GameState {
     pub freeze_kill_tracker: renet_extented::FreezeKillTracker,
     pub local_death_seq: [u64; NUM_DUMMIES],
     pub ui_sounds: crate::ui_sounds::UiSounds,
+    pub key_sounds: crate::key_sounds::KeySounds,
+    pub keystrokes_state: renet_extented::KeystrokesState,
 }
 
 impl GameState {
@@ -1085,6 +1087,8 @@ impl GameState {
             freeze_kill_tracker: renet_extented::FreezeKillTracker::default(),
             local_death_seq: [0; NUM_DUMMIES],
             ui_sounds: crate::ui_sounds::UiSounds::new(),
+            key_sounds: crate::key_sounds::KeySounds::new(),
+            keystrokes_state: renet_extented::KeystrokesState::default(),
         }
     }
 }

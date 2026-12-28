@@ -215,6 +215,8 @@ pub struct Hud {
     ext_weapon_bar_anim: renet_extented::HudWeaponBarAnim,
     ext_gores_hammer_toast: renet_extented::features::gores::GoresHammerToastState,
     ext_last_notify_anim: renet_extented::LastNotifyAnimator,
+    ext_keystrokes_kb_tex: renet_graphics::TextureHandle,
+    ext_keystrokes_mouse_tex: renet_graphics::TextureHandle,
     widths: StaticWidths,
 }
 
@@ -311,6 +313,8 @@ impl Hud {
             ext_weapon_bar_anim: renet_extented::HudWeaponBarAnim::default(),
             ext_gores_hammer_toast: renet_extented::features::gores::GoresHammerToastState::default(),
             ext_last_notify_anim: renet_extented::LastNotifyAnimator::default(),
+            ext_keystrokes_kb_tex: renet_graphics::TextureHandle::default(),
+            ext_keystrokes_mouse_tex: renet_graphics::TextureHandle::default(),
             widths: StaticWidths::default(),
         }
     }
@@ -3108,6 +3112,180 @@ impl Hud {
         }
         self.render_notification_center(ctx);
         self.render_mention_bubbles(ctx);
+        self.render_extented_keystrokes(ctx);
+    }
+
+    fn render_extented_keystrokes(&mut self, ctx: &mut Ctx<'_>) {
+        let ext = ctx.gs.extented.clone();
+        if ext.keystrokes_keyboard == 0 && ext.keystrokes_mouse == 0 {
+            return;
+        }
+        let st = ctx.client.state();
+        if st != ClientState::Online && st != ClientState::DemoPlayback {
+            return;
+        }
+        let tracked_id = if st == ClientState::DemoPlayback {
+            if !ctx.gs.snap.spec_info.active
+                && ctx.gs.snap.local_client_id >= 0
+                && (ctx.gs.snap.local_client_id as usize) < MAX_CLIENTS as usize
+                && ctx.gs.snap.characters[ctx.gs.snap.local_client_id as usize].active
+            {
+                Some(ctx.gs.snap.local_client_id as usize)
+            } else if ctx.gs.demo_spec_id >= 0 && (ctx.gs.demo_spec_id as usize) < MAX_CLIENTS as usize
+            {
+                Some(ctx.gs.demo_spec_id as usize)
+            } else {
+                None
+            }
+        } else if ctx.gs.snap.spec_info.active {
+            let sid = ctx.gs.snap.spec_info.spectator_id;
+            if sid >= 0 && (sid as usize) < MAX_CLIENTS as usize {
+                Some(sid as usize)
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+
+        let now_ms = renet_net::time::time_get() * 1000 / renet_net::time::time_freq().max(1);
+        let max_aim = crate::components::controls::Controls::get_max_mouse_distance(ctx.config());
+        let (kb_sprites, mouse_sprites) = if let Some(cid) = tracked_id {
+            let snap_char = &ctx.gs.snap.characters[cid];
+            let cur_char = snap_char.active.then_some(&snap_char.cur);
+            let prev_char = snap_char.active.then_some(&snap_char.prev);
+            if let (Some(prev), Some(cur)) = (prev_char, cur_char)
+                && prev.attack_tick != cur.attack_tick
+            {
+                ctx.gs.keystrokes_state.record_tracked_attack(now_ms);
+            }
+            let latest_input = ctx
+                .gs
+                .predicted_world
+                .character(cid as i32)
+                .map(|c| &c.latest_input);
+            let (aim_x, aim_y) = if let Some(inp) = latest_input {
+                (inp.target_x as f32, inp.target_y as f32)
+            } else if snap_char.active && snap_char.has_extended_data {
+                if let Some(prev_ext) = snap_char.prev_extended_data {
+                    let intra = ctx.client.intra_game_tick(ctx.dummy());
+                    let tx = prev_ext.target_x as f32
+                        + (snap_char.extended_data.target_x - prev_ext.target_x) as f32 * intra;
+                    let ty = prev_ext.target_y as f32
+                        + (snap_char.extended_data.target_y - prev_ext.target_y) as f32 * intra;
+                    (tx, ty)
+                } else {
+                    (
+                        snap_char.extended_data.target_x as f32,
+                        snap_char.extended_data.target_y as f32,
+                    )
+                }
+            } else if let Some(cur) = cur_char {
+                let angle = cur.character_core.angle as f32 / 256.0;
+                (angle.cos() * 256.0, angle.sin() * 256.0)
+            } else {
+                (0.0, 0.0)
+            };
+            let source = renet_extented::KeystrokeInputSource::Tracked {
+                latest_input,
+                prev_char,
+                cur_char,
+                aim_x,
+                aim_y,
+                max_aim_distance: max_aim,
+            };
+            let kb = if ext.keystrokes_keyboard != 0 {
+                renet_extented::build_keyboard_keystroke_sprites(
+                    &ext,
+                    self.width,
+                    self.height,
+                    &source,
+                    &ctx.gs.keystrokes_state,
+                    now_ms,
+                )
+            } else {
+                Vec::new()
+            };
+            let ms = if ext.keystrokes_mouse != 0 {
+                renet_extented::build_mouse_keystroke_sprites(
+                    &ext,
+                    self.width,
+                    self.height,
+                    &source,
+                    &ctx.gs.keystrokes_state,
+                    now_ms,
+                )
+            } else {
+                Vec::new()
+            };
+            (kb, ms)
+        } else {
+            let dummy = ctx.dummy();
+            let aim = ctx.comps.controls().mouse_pos[dummy];
+            let input_ref = &ctx.client.input;
+            let is_pressed = |k: i32| input_ref.key_is_pressed(k);
+            let source = renet_extented::KeystrokeInputSource::Local {
+                is_key_pressed: &is_pressed,
+                aim_x: aim.x,
+                aim_y: aim.y,
+                max_aim_distance: max_aim,
+            };
+            let kb = if ext.keystrokes_keyboard != 0 {
+                renet_extented::build_keyboard_keystroke_sprites(
+                    &ext,
+                    self.width,
+                    self.height,
+                    &source,
+                    &ctx.gs.keystrokes_state,
+                    now_ms,
+                )
+            } else {
+                Vec::new()
+            };
+            let ms = if ext.keystrokes_mouse != 0 {
+                renet_extented::build_mouse_keystroke_sprites(
+                    &ext,
+                    self.width,
+                    self.height,
+                    &source,
+                    &ctx.gs.keystrokes_state,
+                    now_ms,
+                )
+            } else {
+                Vec::new()
+            };
+            (kb, ms)
+        };
+
+        let gfx_rc = ctx.media.graphics.clone();
+        let mut gfx = gfx_rc.borrow_mut();
+        gfx.map_screen_to_size(self.width, self.height);
+
+        let draw_list = |gfx: &mut Graphics,
+                         tex: renet_graphics::TextureHandle,
+                         sprites: &[renet_extented::KeystrokeSprite]| {
+            if !tex.is_valid() || sprites.is_empty() {
+                return;
+            }
+            gfx.texture_set(tex);
+            gfx.quads_begin();
+            gfx.set_color_rgba(1.0, 1.0, 1.0, 1.0);
+            for s in sprites {
+                gfx.quads_set_subset(s.u0, s.v0, s.u1, s.v1);
+                gfx.quads_set_rotation(s.rotation);
+                gfx.quads_draw(&mut [QuadItem::new(
+                    s.x + s.w * 0.5,
+                    s.y + s.h * 0.5,
+                    s.w,
+                    s.h,
+                )]);
+            }
+            gfx.quads_set_rotation(0.0);
+            gfx.quads_end();
+        };
+
+        draw_list(&mut gfx, self.ext_keystrokes_kb_tex, &kb_sprites);
+        draw_list(&mut gfx, self.ext_keystrokes_mouse_tex, &mouse_sprites);
     }
 
     fn render_last_notify_bubble(&mut self, ctx: &Ctx<'_>, gfx: &mut Graphics, text: &mut TextRender) {
@@ -3668,6 +3846,21 @@ impl Component for Hud {
             gfx.quad_container_add_sprite_rect(self.hud_quad_container_index, 0.0, 0.0, 8.0, 16.0);
 
         self.prepare_player_state_quads(&mut gfx);
+
+        if !self.ext_keystrokes_kb_tex.is_valid() {
+            self.ext_keystrokes_kb_tex = gfx.load_texture(
+                "assets/extented/keystrokes/wasd.png",
+                renet_engine::storage::TYPE_ALL,
+                0,
+            );
+        }
+        if !self.ext_keystrokes_mouse_tex.is_valid() {
+            self.ext_keystrokes_mouse_tex = gfx.load_texture(
+                "assets/extented/keystrokes/mouse.png",
+                renet_engine::storage::TYPE_ALL,
+                0,
+            );
+        }
 
         gfx.quad_container_upload(self.hud_quad_container_index);
     }

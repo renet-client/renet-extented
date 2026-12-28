@@ -44,12 +44,14 @@ fn main() {
     let fonts_dir = root.join("data/fonts");
     let audio_dir = root.join("data/audio");
     let skins_dir = root.join("data/skins");
+    let assets_dir = root.join("data/assets");
 
     println!("cargo::rerun-if-env-changed=RENET_PREFER_BUNDLED_LIBS");
     println!("cargo::rerun-if-changed={}", lang_dir.display());
     println!("cargo::rerun-if-changed={}", fonts_dir.display());
     println!("cargo::rerun-if-changed={}", audio_dir.display());
     println!("cargo::rerun-if-changed={}", skins_dir.display());
+    println!("cargo::rerun-if-changed={}", assets_dir.display());
 
     let mut entries: Vec<(String, PathBuf)> = Vec::new();
     if let Ok(rd) = fs::read_dir(&lang_dir) {
@@ -153,6 +155,7 @@ fn main() {
         copy_dir_filtered(&fonts_dir, &target_data.join("fonts"), None);
         copy_dir_filtered(&audio_dir, &target_data.join("audio"), None);
         copy_dir_filtered(&skins_dir, &target_data.join("skins"), None);
+        copy_dir_filtered(&assets_dir, &target_data.join("assets"), None);
         let target_arch = env::var("CARGO_CFG_TARGET_ARCH").unwrap_or_default();
         let prefer_bundled = env::var("RENET_PREFER_BUNDLED_LIBS").is_ok_and(|v| v == "1");
         if target_os == "linux" && prefer_bundled {

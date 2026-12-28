@@ -811,6 +811,8 @@ pub fn send_ready_change7(client: &mut Client) {
 
 /// `OnReset()`.
 pub fn on_reset(ctx: &mut Ctx<'_>) {
+    ctx.gs.key_sounds.release_all();
+    ctx.gs.keystrokes_state.reset();
     crate::snapshot::invalidate_snapshot(ctx);
     let gs = &mut *ctx.gs;
 
@@ -1559,6 +1561,39 @@ pub fn on_render(ctx: &mut Ctx<'_>) {
 /// `OnInput(Event)`: the input chain.
 pub fn on_input(ctx: &mut Ctx<'_>, event: &InputEvent) {
     use crate::component::ComponentId;
+    if (event.flags & renet_client::input::FLAG_PRESS) != 0 {
+        let now_ms = renet_net::time::time_get() * 1000 / renet_net::time::time_freq().max(1);
+        if event.key == renet_console::keys::KEY_MOUSE_WHEEL_UP {
+            ctx.gs.keystrokes_state.record_wheel_up(now_ms);
+        } else if event.key == renet_console::keys::KEY_MOUSE_WHEEL_DOWN {
+            ctx.gs.keystrokes_state.record_wheel_down(now_ms);
+        }
+    }
+    {
+        let st = ctx.client.state();
+        let key_ctx = renet_extented::KeySoundContext {
+            in_game: st == ClientState::Online
+                && ctx.gs.snap.game_info_obj.is_some()
+                && !ctx.gs.snap.spec_info.active,
+            in_menu: ctx.comps.menus().is_active(),
+            in_chat: ctx.comps.chat().is_active(),
+            in_console: ctx.comps.game_console().is_active(),
+            in_spec: ctx.gs.snap.spec_info.active,
+            in_demo: st == ClientState::DemoPlayback,
+        };
+        let cfg = ctx.client.config().clone();
+        let ext = ctx.gs.extented.clone();
+        let sound = ctx.media.sound.borrow();
+        ctx.gs.key_sounds.on_input(
+            &sound,
+            &ctx.client.storage,
+            &cfg,
+            &ext,
+            key_ctx,
+            event,
+        );
+    }
+
     let mut overlay_consumed = false;
     for id in crate::component::INPUT_ORDER {
         // Events with flag `FLAG_RELEASE` must always be forwarded to all
@@ -1657,6 +1692,10 @@ pub fn on_update(ctx: &mut Ctx<'_>) {
     }
 
     ctx.comps.controls().mouse_on_action = [false; NUM_DUMMIES];
+
+    if !ctx.client.graphics.window_active() {
+        ctx.gs.key_sounds.release_all();
+    }
 
     // handle key presses
     let mut events = Vec::new();

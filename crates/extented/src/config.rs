@@ -473,6 +473,24 @@ pub struct ExtentedConfig {
     pub desktop_notify_alert: i32,
     pub desktop_notify_hooked: i32,
     pub desktop_notify_moved: i32,
+    pub keystrokes_keyboard: i32,
+    pub keystrokes_keyboard_preset: i32,
+    pub keystrokes_mouse: i32,
+    pub keystrokes_mouse_preset: i32,
+    pub keystrokes_scale: i32,
+    pub keystrokes_x: i32,
+    pub keystrokes_y: i32,
+    pub keystrokes_mouse_follow: i32,
+    pub keystrokes_mouse_x: i32,
+    pub keystrokes_mouse_y: i32,
+    pub key_sounds: i32,
+    pub key_sounds_volume: i32,
+    pub key_sounds_in_game: i32,
+    pub key_sounds_in_menu: i32,
+    pub key_sounds_in_chat: i32,
+    pub key_sounds_in_console: i32,
+    pub key_sounds_in_spec: i32,
+    pub key_sounds_in_demo: i32,
     pub desktop_notify_finish: i32,
     pub desktop_notify_friend_join: i32,
     pub desktop_notify_freeze_alone: i32,
@@ -1055,6 +1073,24 @@ impl Default for ExtentedConfig {
             desktop_notify_alert: 1,
             desktop_notify_hooked: 0,
             desktop_notify_moved: 0,
+            keystrokes_keyboard: 0,
+            keystrokes_keyboard_preset: 0,
+            keystrokes_mouse: 0,
+            keystrokes_mouse_preset: 0,
+            keystrokes_scale: 100,
+            keystrokes_x: 0,
+            keystrokes_y: 51,
+            keystrokes_mouse_follow: 1,
+            keystrokes_mouse_x: 15,
+            keystrokes_mouse_y: 51,
+            key_sounds: 0,
+            key_sounds_volume: 100,
+            key_sounds_in_game: 1,
+            key_sounds_in_menu: 1,
+            key_sounds_in_chat: 1,
+            key_sounds_in_console: 1,
+            key_sounds_in_spec: 1,
+            key_sounds_in_demo: 1,
             desktop_notify_finish: 0,
             desktop_notify_friend_join: 0,
             desktop_notify_freeze_alone: 0,
@@ -1902,6 +1938,26 @@ impl ExtentedConfig {
             "re_desktop_notify_alert" => self.desktop_notify_alert = i32::from(val != 0),
             "re_desktop_notify_hooked" => self.desktop_notify_hooked = i32::from(val != 0),
             "re_desktop_notify_moved" => self.desktop_notify_moved = i32::from(val != 0),
+            "re_keystrokes_keyboard" => self.keystrokes_keyboard = i32::from(val != 0),
+            "re_keystrokes_keyboard_preset" => {
+                self.keystrokes_keyboard_preset = val.clamp(0, 2);
+            }
+            "re_keystrokes_mouse" => self.keystrokes_mouse = i32::from(val != 0),
+            "re_keystrokes_mouse_preset" => self.keystrokes_mouse_preset = val.clamp(0, 2),
+            "re_keystrokes_scale" => self.keystrokes_scale = val.clamp(25, 300),
+            "re_keystrokes_x" => self.keystrokes_x = val.clamp(0, 100),
+            "re_keystrokes_y" => self.keystrokes_y = val.clamp(0, 100),
+            "re_keystrokes_mouse_follow" => self.keystrokes_mouse_follow = i32::from(val != 0),
+            "re_keystrokes_mouse_x" => self.keystrokes_mouse_x = val.clamp(0, 100),
+            "re_keystrokes_mouse_y" => self.keystrokes_mouse_y = val.clamp(0, 100),
+            "re_key_sounds" => self.key_sounds = i32::from(val != 0),
+            "re_key_sounds_volume" => self.key_sounds_volume = val.clamp(10, 200),
+            "re_key_sounds_in_game" => self.key_sounds_in_game = i32::from(val != 0),
+            "re_key_sounds_in_menu" => self.key_sounds_in_menu = i32::from(val != 0),
+            "re_key_sounds_in_chat" => self.key_sounds_in_chat = i32::from(val != 0),
+            "re_key_sounds_in_console" => self.key_sounds_in_console = i32::from(val != 0),
+            "re_key_sounds_in_spec" => self.key_sounds_in_spec = i32::from(val != 0),
+            "re_key_sounds_in_demo" => self.key_sounds_in_demo = i32::from(val != 0),
             "re_desktop_notify_finish" => self.desktop_notify_finish = i32::from(val != 0),
             "re_desktop_notify_friend_join" => {
                 self.desktop_notify_friend_join = i32::from(val != 0);
@@ -2518,6 +2574,24 @@ impl ExtentedConfig {
             "re_desktop_notify_alert" => self.desktop_notify_alert,
             "re_desktop_notify_hooked" => self.desktop_notify_hooked,
             "re_desktop_notify_moved" => self.desktop_notify_moved,
+            "re_keystrokes_keyboard" => self.keystrokes_keyboard,
+            "re_keystrokes_keyboard_preset" => self.keystrokes_keyboard_preset,
+            "re_keystrokes_mouse" => self.keystrokes_mouse,
+            "re_keystrokes_mouse_preset" => self.keystrokes_mouse_preset,
+            "re_keystrokes_scale" => self.keystrokes_scale,
+            "re_keystrokes_x" => self.keystrokes_x,
+            "re_keystrokes_y" => self.keystrokes_y,
+            "re_keystrokes_mouse_follow" => self.keystrokes_mouse_follow,
+            "re_keystrokes_mouse_x" => self.keystrokes_mouse_x,
+            "re_keystrokes_mouse_y" => self.keystrokes_mouse_y,
+            "re_key_sounds" => self.key_sounds,
+            "re_key_sounds_volume" => self.key_sounds_volume,
+            "re_key_sounds_in_game" => self.key_sounds_in_game,
+            "re_key_sounds_in_menu" => self.key_sounds_in_menu,
+            "re_key_sounds_in_chat" => self.key_sounds_in_chat,
+            "re_key_sounds_in_console" => self.key_sounds_in_console,
+            "re_key_sounds_in_spec" => self.key_sounds_in_spec,
+            "re_key_sounds_in_demo" => self.key_sounds_in_demo,
             "re_desktop_notify_finish" => self.desktop_notify_finish,
             "re_desktop_notify_friend_join" => self.desktop_notify_friend_join,
             "re_desktop_notify_freeze_alone" => self.desktop_notify_freeze_alone,
@@ -3120,6 +3194,24 @@ re_desktop_notify_vote {}\n\
 re_desktop_notify_alert {}\n\
 re_desktop_notify_hooked {}\n\
 re_desktop_notify_moved {}\n\
+re_keystrokes_keyboard {}\n\
+re_keystrokes_keyboard_preset {}\n\
+re_keystrokes_mouse {}\n\
+re_keystrokes_mouse_preset {}\n\
+re_keystrokes_scale {}\n\
+re_keystrokes_x {}\n\
+re_keystrokes_y {}\n\
+re_keystrokes_mouse_follow {}\n\
+re_keystrokes_mouse_x {}\n\
+re_keystrokes_mouse_y {}\n\
+re_key_sounds {}\n\
+re_key_sounds_volume {}\n\
+re_key_sounds_in_game {}\n\
+re_key_sounds_in_menu {}\n\
+re_key_sounds_in_chat {}\n\
+re_key_sounds_in_console {}\n\
+re_key_sounds_in_spec {}\n\
+re_key_sounds_in_demo {}\n\
 re_desktop_notify_finish {}\n\
 re_desktop_notify_friend_join {}\n\
 re_desktop_notify_freeze_alone {}\n\
@@ -3702,6 +3794,24 @@ re_screen_stretch_menus {}\n",
             i32::from(self.desktop_notify_alert != 0),
             i32::from(self.desktop_notify_hooked != 0),
             i32::from(self.desktop_notify_moved != 0),
+            i32::from(self.keystrokes_keyboard != 0),
+            self.keystrokes_keyboard_preset.clamp(0, 2),
+            i32::from(self.keystrokes_mouse != 0),
+            self.keystrokes_mouse_preset.clamp(0, 2),
+            self.keystrokes_scale.clamp(25, 300),
+            self.keystrokes_x.clamp(0, 100),
+            self.keystrokes_y.clamp(0, 100),
+            i32::from(self.keystrokes_mouse_follow != 0),
+            self.keystrokes_mouse_x.clamp(0, 100),
+            self.keystrokes_mouse_y.clamp(0, 100),
+            i32::from(self.key_sounds != 0),
+            self.key_sounds_volume.clamp(10, 200),
+            i32::from(self.key_sounds_in_game != 0),
+            i32::from(self.key_sounds_in_menu != 0),
+            i32::from(self.key_sounds_in_chat != 0),
+            i32::from(self.key_sounds_in_console != 0),
+            i32::from(self.key_sounds_in_spec != 0),
+            i32::from(self.key_sounds_in_demo != 0),
             i32::from(self.desktop_notify_finish != 0),
             i32::from(self.desktop_notify_friend_join != 0),
             i32::from(self.desktop_notify_freeze_alone != 0),
@@ -4836,6 +4946,24 @@ mod tests {
             desktop_notify_alert: 0,
             desktop_notify_hooked: 1,
             desktop_notify_moved: 1,
+            keystrokes_keyboard: 1,
+            keystrokes_keyboard_preset: 1,
+            keystrokes_mouse: 1,
+            keystrokes_mouse_preset: 2,
+            keystrokes_scale: 135,
+            keystrokes_x: 12,
+            keystrokes_y: 65,
+            keystrokes_mouse_follow: 0,
+            keystrokes_mouse_x: 28,
+            keystrokes_mouse_y: 70,
+            key_sounds: 1,
+            key_sounds_volume: 140,
+            key_sounds_in_game: 0,
+            key_sounds_in_menu: 0,
+            key_sounds_in_chat: 1,
+            key_sounds_in_console: 0,
+            key_sounds_in_spec: 1,
+            key_sounds_in_demo: 0,
             desktop_notify_finish: 1,
             desktop_notify_friend_join: 1,
             desktop_notify_freeze_alone: 1,

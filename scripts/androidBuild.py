@@ -49,6 +49,14 @@ def stageAssets(rootDir, resDir, assetsRoot):
     if skinsSrc.is_dir():
         shutil.copytree(skinsSrc, dataDst / "skins", dirs_exist_ok=True)
 
+    audioSrc = rootDir / "data/audio"
+    if audioSrc.is_dir():
+        shutil.copytree(audioSrc, dataDst / "audio", dirs_exist_ok=True)
+
+    assetsSrc = rootDir / "data/assets"
+    if assetsSrc.is_dir():
+        shutil.copytree(assetsSrc, dataDst / "assets", dirs_exist_ok=True)
+
     relPaths = []
     for walkRoot, _, files in os.walk(dataDst):
         for fileName in files:
