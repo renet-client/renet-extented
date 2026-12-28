@@ -166,6 +166,8 @@ pub struct Hud {
 
     last_spectator_count_tick: i32,
     last_local_client_id: i32,
+    last_score_hud_width: f32,
+    last_score_team_play: bool,
 
     time_cp_diff: f32,
     player_record: [f32; 2],
@@ -264,6 +266,8 @@ impl Hud {
             player_prev_position: [f32::NEG_INFINITY; 2],
             last_spectator_count_tick: 0,
             last_local_client_id: -1,
+            last_score_hud_width: 0.0,
+            last_score_team_play: false,
             time_cp_diff: 0.0,
             player_record: [-1.0; 2],
             finish_time_diff: 0.0,
@@ -329,6 +333,7 @@ impl Hud {
             gfx.delete_quad_container(&mut score_info.round_rect_quad_container_index);
             *score_info = ScoreInfo::new();
         }
+        self.last_score_hud_width = 0.0;
 
         if let Some(text) = text.as_mut() {
             text.delete_text_container(&mut gfx, &mut self.fps_text_container_index);
@@ -457,21 +462,28 @@ impl Hud {
         let tick_speed = ctx.client.game_tick_speed();
         let width = self.width;
 
-        let force_score_info_init =
-            !self.score_info[0].initialized || !self.score_info[1].initialized;
+        let team_play = is_team_play(ctx.gs) && ctx.gs.snap.game_data_obj.is_some();
+        let width_changed = (width - self.last_score_hud_width).abs() > 0.01;
+        let mode_changed = team_play != self.last_score_team_play;
+        let force_score_info_init = !self.score_info[0].initialized
+            || !self.score_info[1].initialized
+            || width_changed
+            || mode_changed;
+        self.last_score_hud_width = width;
+        self.last_score_team_play = team_play;
         self.score_info[0].initialized = true;
         self.score_info[1].initialized = true;
 
         let rc = ctx.media.render_tools.borrow();
         let render_config = crate::components::map_layers::render_config(ctx);
 
-        if is_team_play(ctx.gs) && ctx.gs.snap.game_data_obj.is_some() {
+        if team_play {
             let gd = ctx.gs.snap.game_data_obj.expect("game data");
             let score_team = [gd.teamscore_red.to_string(), gd.teamscore_blue.to_string()];
 
             let recreate_team_score = [
-                score_team[0] != self.score_info[0].score_text,
-                score_team[1] != self.score_info[1].score_text,
+                score_team[0] != self.score_info[0].score_text || force_score_info_init,
+                score_team[1] != self.score_info[1].score_text || force_score_info_init,
             ];
 
             let flag_carrier = [gd.flag_carrier_red, gd.flag_carrier_blue];
@@ -527,7 +539,7 @@ impl Hud {
                 }
 
                 // draw score
-                if recreate_team_score[t] {
+                if recreate_team_score[t] || recreate_rect {
                     let mut cursor = TextCursor::default();
                     cursor.set_position(GVec2::new(
                         width - score_width_max + (score_width_max - si.score_text_width) / 2.0
@@ -726,7 +738,8 @@ impl Hud {
 
             let recreate_scores = score[0] != self.score_info[0].score_text
                 || score[1] != self.score_info[1].score_text
-                || self.last_local_client_id != local_client_id;
+                || self.last_local_client_id != local_client_id
+                || force_score_info_init;
             self.last_local_client_id = local_client_id;
 
             let mut recreate_rect = force_score_info_init;
@@ -795,7 +808,7 @@ impl Hud {
                     gfx.render_quad_container(si.round_rect_quad_container_index, 0, -1, true);
                 }
 
-                if recreate_scores {
+                if recreate_scores || recreate_rect {
                     let mut cursor = TextCursor::default();
                     cursor.set_position(GVec2::new(
                         width - score_width_max + (score_width_max - si.score_text_width) - split,
@@ -1070,10 +1083,12 @@ impl Hud {
 
         let cur_weapon;
         let target_pos;
+        let is_local_cursor;
         if ctx.client.state() != ClientState::DemoPlayback
             && ctx.gs.snap.local_character_id.is_some()
         {
             // Render local cursor
+            is_local_cursor = true;
             cur_weapon = 0.max(
                 ctx.gs.clients[ctx.gs.snap.local_client_id as usize]
                     .predicted
@@ -1082,6 +1097,7 @@ impl Hud {
             target_pos = target_pos_local;
         } else {
             // Render spec cursor
+            is_local_cursor = false;
             if ctx.config().cl_spec_cursor == 0 || !ctx.gs.cursor_info.is_available() {
                 return;
             }
@@ -1106,6 +1122,50 @@ impl Hud {
             if clamp_factor != 1.0 {
                 alpha /= 2.0;
             }
+        }
+
+        if is_local_cursor && !ctx.comps.menus().is_active() {
+            let dt_s = ctx.client.render_frame_time().max(0.0);
+            let ext = ctx.gs.extented.clone();
+            let tee_color = ctx
+                .gs
+                .clients
+                .get(ctx.gs.snap.local_client_id as usize)
+                .map(|c| {
+                    if c.render_info.custom_colored_skin {
+                        c.render_info.color_body
+                    } else {
+                        c.render_info.blood_color
+                    }
+                })
+                .unwrap_or_else(|| ColorRgba::new(0.4, 0.8, 1.0, 1.0));
+            let g_center = Vec2::new(center.x, center.y);
+            let s = Graphics::sprite_scale_of(DATA.weapons.id[cur_weapon as usize].sprite_cursor);
+            let cal_offset =
+                renet_extented::game_cursor_center_offset(&ext, 64.0 * s.x, 64.0 * s.y);
+            let g_offset = Vec2::new(
+                target_pos.x - center.x + cal_offset.x,
+                target_pos.y - center.y + cal_offset.y,
+            );
+            let mut cursor_trail = std::mem::take(&mut ctx.gs.cursor_trail);
+            cursor_trail.step_and_render(
+                &mut gfx,
+                &ext,
+                g_center,
+                g_offset,
+                tee_color,
+                alpha,
+                dt_s,
+            );
+            ctx.gs.cursor_trail = cursor_trail;
+
+            let mut cursor_click = std::mem::take(&mut ctx.gs.cursor_click_fx);
+            let click_cfg = renet_extented::CursorClickRenderConfig::for_game_cursor(&ext, tee_color);
+            cursor_click.step_and_render(&mut gfx, &click_cfg, g_center, dt_s);
+            ctx.gs.cursor_click_fx = cursor_click;
+        } else {
+            ctx.gs.cursor_trail.reset();
+            ctx.gs.cursor_click_fx.reset();
         }
 
         gfx.set_color_rgba(1.0, 1.0, 1.0, alpha);

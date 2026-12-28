@@ -862,6 +862,8 @@ pub fn on_reset(ctx: &mut Ctx<'_>) {
 
     gs.outline_grid.clear();
     gs.tee_tail.reset();
+    gs.cursor_trail.reset();
+    gs.cursor_click_fx.reset();
     gs.particles_3d.world.reset();
     gs.cursor_draw.reset();
     gs.hammer_hit_fx.reset();
@@ -1044,7 +1046,8 @@ fn update_notification_center(ctx: &mut Ctx<'_>) {
 
     ctx.gs.notifications.clear_occupied_rects();
     let dt_s = ctx.client.render_frame_time().max(0.0);
-    ctx.gs.notifications.update(dt_s);
+    let ext = ctx.gs.extented.clone();
+    ctx.gs.notifications.update_with_config(&ext, dt_s);
 
     update_last_alive_notification(ctx);
     update_pause_move_notification(ctx, dt_s);
@@ -1555,6 +1558,8 @@ pub fn on_render(ctx: &mut Ctx<'_>) {
 
 /// `OnInput(Event)`: the input chain.
 pub fn on_input(ctx: &mut Ctx<'_>, event: &InputEvent) {
+    use crate::component::ComponentId;
+    let mut overlay_consumed = false;
     for id in crate::component::INPUT_ORDER {
         // Events with flag `FLAG_RELEASE` must always be forwarded to all
         // components so keys being released can be handled in all
@@ -1562,8 +1567,56 @@ pub fn on_input(ctx: &mut Ctx<'_>, event: &InputEvent) {
         let handled = ctx.with_component(id, |c, ctx| c.on_input(ctx, event));
         ctx.run_pending();
         if handled && (event.flags & !FLAG_RELEASE) != 0 {
+            if !matches!(
+                id,
+                ComponentId::Controls | ComponentId::TouchControls | ComponentId::Binds
+            ) {
+                overlay_consumed = true;
+            }
             break;
         }
+    }
+
+    if !overlay_consumed
+        && (event.flags & renet_client::input::FLAG_PRESS) != 0
+        && matches!(
+            event.key,
+            renet_console::keys::KEY_MOUSE_1
+                | renet_console::keys::KEY_MOUSE_2
+                | renet_console::keys::KEY_MOUSE_3
+        )
+        && ctx.gs.extented.cursor_click_fx != 0
+        && matches!(
+            ctx.client.state(),
+            ClientState::Online | ClientState::DemoPlayback
+        )
+        && ctx.gs.snap.game_info_obj.is_some()
+        && ctx.gs.snap.local_character_id.is_some()
+        && !ctx.comps.menus().is_active()
+    {
+        let dummy = ctx.dummy();
+        let center = ctx.comps.camera().center;
+        let target = ctx.comps.controls().target_pos[dummy];
+        let cur_weapon = (0.max(
+            ctx.gs.clients[ctx.gs.snap.local_client_id as usize]
+                .predicted
+                .active_weapon,
+        ) % renet_protocol::game::NUM_WEAPONS) as usize;
+        let s = renet_graphics::Graphics::sprite_scale_of(
+            renet_protocol::data::DATA.weapons.id[cur_weapon].sprite_cursor,
+        );
+        let cal_offset = renet_extented::game_cursor_center_offset(
+            &ctx.gs.extented,
+            64.0 * s.x,
+            64.0 * s.y,
+        );
+        let offset = renet_game::vmath::Vec2::new(
+            target.x - center.x + cal_offset.x,
+            target.y - center.y + cal_offset.y,
+        );
+        let style = ctx.gs.extented.cursor_click_style;
+        let duration_ms = ctx.gs.extented.cursor_click_duration_ms;
+        ctx.gs.cursor_click_fx.spawn(offset, style, duration_ms);
     }
 }
 

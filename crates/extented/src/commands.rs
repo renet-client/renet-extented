@@ -1811,6 +1811,12 @@ pub const CMD_NOTIFY_KILL: ExtCommandSpec = ExtCommandSpec {
     kind: CommandValueKind::Bool,
     help: "Show death and kill notifications instead of default kill messages",
 };
+pub const CMD_NOTIFY_KILL_LOADED_ONLY: ExtCommandSpec = ExtCommandSpec {
+    name: "re_notify_kill_loaded_only",
+    legacy_name: "re_notify_kill_loaded_only",
+    kind: CommandValueKind::Bool,
+    help: "Show death and kill notifications in the notification center only when in the loaded area",
+};
 pub const CMD_NOTIFY_FRIEND_JOIN: ExtCommandSpec = ExtCommandSpec {
     name: "re_notify_friend_join",
     legacy_name: "re_notify_friend_join",
@@ -1828,6 +1834,22 @@ pub const CMD_NOTIFY_FRIEND_DEATH: ExtCommandSpec = ExtCommandSpec {
     legacy_name: "re_notify_friend_death",
     kind: CommandValueKind::Bool,
     help: "Notify separately when a friend dies and hide their deaths from the default kill feed",
+};
+pub const CMD_NOTIFY_FRIEND_DEATH_LOADED_ONLY: ExtCommandSpec = ExtCommandSpec {
+    name: "re_notify_friend_death_loaded_only",
+    legacy_name: "re_notify_friend_death_loaded_only",
+    kind: CommandValueKind::Bool,
+    help: "Show friend death notifications in the notification center only when in the loaded area",
+};
+pub const CMD_NOTIFY_FRIEND_DEATH_DELAY_MS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_notify_friend_death_delay_ms",
+    legacy_name: "re_notify_friend_death_delay_ms",
+    kind: CommandValueKind::Int {
+        min: 0,
+        max: 2000,
+        unit: "ms",
+    },
+    help: "Delay before showing friend death notifications to avoid duplicates when a friend leaves the server",
 };
 pub const CMD_NOTIFY_PAUSE_MOVE: ExtCommandSpec = ExtCommandSpec {
     name: "re_notify_pause_move",
@@ -2248,6 +2270,304 @@ pub const CMD_MENU_TEE_CURSOR: ExtCommandSpec = ExtCommandSpec {
     legacy_name: "re_menu_tee_cursor",
     kind: CommandValueKind::Bool,
     help: "Replace the menu cursor with your main tee skin",
+};
+pub const CMD_MENU_CURSOR_CLICK_FX: ExtCommandSpec = ExtCommandSpec {
+    name: "re_menu_cursor_click_fx",
+    legacy_name: "re_menu_cursor_click_fx",
+    kind: CommandValueKind::Bool,
+    help: "Show animated click effects around the menu cursor",
+};
+pub const CMD_MENU_CURSOR_CLICK_STYLE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_menu_cursor_click_style",
+    legacy_name: "re_menu_cursor_click_style",
+    kind: CommandValueKind::Choice {
+        choices: &[
+            "Ripple ring",
+            "Shockwave Nova",
+            "Sparkle burst",
+            "Magic circle",
+            "Star burst",
+            "New Year",
+        ],
+    },
+    help: "Menu cursor click effect style",
+};
+pub const CMD_MENU_CURSOR_CLICK_COLOR_MODE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_menu_cursor_click_color_mode",
+    legacy_name: "re_menu_cursor_click_color_mode",
+    kind: CommandValueKind::Choice {
+        choices: &["Solid", "Tee color", "RGB"],
+    },
+    help: "Menu cursor click effect color mode",
+};
+pub const CMD_MENU_CURSOR_CLICK_COLOR: ExtCommandSpec = ExtCommandSpec {
+    name: "re_menu_cursor_click_color",
+    legacy_name: "re_menu_cursor_click_color",
+    kind: CommandValueKind::Color,
+    help: "Custom menu cursor click effect color (packed HSLA)",
+};
+pub const CMD_MENU_CURSOR_CLICK_SIZE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_menu_cursor_click_size",
+    legacy_name: "re_menu_cursor_click_size",
+    kind: CommandValueKind::Int {
+        min: 40,
+        max: 220,
+        unit: "%",
+    },
+    help: "Menu cursor click effect size percentage",
+};
+pub const CMD_MENU_CURSOR_CLICK_ALPHA: ExtCommandSpec = ExtCommandSpec {
+    name: "re_menu_cursor_click_alpha",
+    legacy_name: "re_menu_cursor_click_alpha",
+    kind: CommandValueKind::Int {
+        min: 10,
+        max: 100,
+        unit: "%",
+    },
+    help: "Menu cursor click effect opacity percentage",
+};
+pub const CMD_MENU_CURSOR_CLICK_DURATION_MS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_menu_cursor_click_duration_ms",
+    legacy_name: "re_menu_cursor_click_duration_ms",
+    kind: CommandValueKind::Int {
+        min: 120,
+        max: 1500,
+        unit: "ms",
+    },
+    help: "Menu cursor click effect duration in milliseconds",
+};
+pub const CMD_MENU_CURSOR_CENTER_X: ExtCommandSpec = ExtCommandSpec {
+    name: "re_menu_cursor_center_x",
+    legacy_name: "re_menu_cursor_center_x",
+    kind: CommandValueKind::Int {
+        min: -100,
+        max: 100,
+        unit: "%",
+    },
+    help: "Horizontal center calibration offset for menu cursor effects (-100% left edge to 100% right edge)",
+};
+pub const CMD_MENU_CURSOR_CENTER_Y: ExtCommandSpec = ExtCommandSpec {
+    name: "re_menu_cursor_center_y",
+    legacy_name: "re_menu_cursor_center_y",
+    kind: CommandValueKind::Int {
+        min: -100,
+        max: 100,
+        unit: "%",
+    },
+    help: "Vertical center calibration offset for menu cursor effects (-100% top edge to 100% bottom edge)",
+};
+pub const CMD_CURSOR_TRAIL: ExtCommandSpec = ExtCommandSpec {
+    name: "re_cursor_trail",
+    legacy_name: "re_cursor_trail",
+    kind: CommandValueKind::Bool,
+    help: "Render a stylized motion trail behind the in-game cursor",
+};
+pub const CMD_CURSOR_TRAIL_STYLE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_cursor_trail_style",
+    legacy_name: "re_cursor_trail_style",
+    kind: CommandValueKind::Choice {
+        choices: &[
+            "Simple",
+            "Sparkle pixels",
+            "Neon glow",
+            "Helix",
+            "Plasma orbs",
+            "New Year",
+            "Constellation",
+        ],
+    },
+    help: "Visual rendering style of the in-game cursor trail",
+};
+pub const CMD_CURSOR_TRAIL_COLOR_MODE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_cursor_trail_color_mode",
+    legacy_name: "re_cursor_trail_color_mode",
+    kind: CommandValueKind::Choice {
+        choices: &["Solid", "Tee color", "RGB", "Speed"],
+    },
+    help: "In-game cursor trail coloring mode",
+};
+pub const CMD_CURSOR_TRAIL_COLOR: ExtCommandSpec = ExtCommandSpec {
+    name: "re_cursor_trail_color",
+    legacy_name: "re_cursor_trail_color",
+    kind: CommandValueKind::Color,
+    help: "Solid in-game cursor trail color (packed HSLA)",
+};
+pub const CMD_CURSOR_TRAIL_WIDTH: ExtCommandSpec = ExtCommandSpec {
+    name: "re_cursor_trail_width",
+    legacy_name: "re_cursor_trail_width",
+    kind: CommandValueKind::Int {
+        min: 0,
+        max: 20,
+        unit: "",
+    },
+    help: "In-game cursor trail width (0 draws a thin line in Simple style)",
+};
+pub const CMD_CURSOR_TRAIL_LENGTH: ExtCommandSpec = ExtCommandSpec {
+    name: "re_cursor_trail_length",
+    legacy_name: "re_cursor_trail_length",
+    kind: CommandValueKind::Int {
+        min: 5,
+        max: 100,
+        unit: "",
+    },
+    help: "In-game cursor trail lifetime in 10 ms steps",
+};
+pub const CMD_CURSOR_TRAIL_ALPHA: ExtCommandSpec = ExtCommandSpec {
+    name: "re_cursor_trail_alpha",
+    legacy_name: "re_cursor_trail_alpha",
+    kind: CommandValueKind::Int {
+        min: 1,
+        max: 100,
+        unit: "%",
+    },
+    help: "In-game cursor trail opacity percentage",
+};
+pub const CMD_CURSOR_TRAIL_FADE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_cursor_trail_fade",
+    legacy_name: "re_cursor_trail_fade",
+    kind: CommandValueKind::Bool,
+    help: "Fade in-game cursor trail opacity along its length",
+};
+pub const CMD_CURSOR_TRAIL_TAPER: ExtCommandSpec = ExtCommandSpec {
+    name: "re_cursor_trail_taper",
+    legacy_name: "re_cursor_trail_taper",
+    kind: CommandValueKind::Bool,
+    help: "Taper in-game cursor trail width along its length",
+};
+pub const CMD_CURSOR_TRAIL_SPARKLE_DENSITY: ExtCommandSpec = ExtCommandSpec {
+    name: "re_cursor_trail_sparkle_density",
+    legacy_name: "re_cursor_trail_sparkle_density",
+    kind: CommandValueKind::Int {
+        min: 1,
+        max: 8,
+        unit: "",
+    },
+    help: "Particle density for Sparkle, New Year, and Constellation cursor trails",
+};
+pub const CMD_CURSOR_TRAIL_SPARKLE_SIZE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_cursor_trail_sparkle_size",
+    legacy_name: "re_cursor_trail_sparkle_size",
+    kind: CommandValueKind::Int {
+        min: 50,
+        max: 250,
+        unit: "%",
+    },
+    help: "Particle size percentage for cursor trail styles",
+};
+pub const CMD_CURSOR_TRAIL_SPARKLE_SPREAD: ExtCommandSpec = ExtCommandSpec {
+    name: "re_cursor_trail_sparkle_spread",
+    legacy_name: "re_cursor_trail_sparkle_spread",
+    kind: CommandValueKind::Int {
+        min: 20,
+        max: 250,
+        unit: "%",
+    },
+    help: "Particle scatter radius percentage for cursor trail styles",
+};
+pub const CMD_CURSOR_TRAIL_SPARKLE_SPEED: ExtCommandSpec = ExtCommandSpec {
+    name: "re_cursor_trail_sparkle_speed",
+    legacy_name: "re_cursor_trail_sparkle_speed",
+    kind: CommandValueKind::Int {
+        min: 0,
+        max: 300,
+        unit: "%",
+    },
+    help: "Animation speed percentage for cursor trail styles",
+};
+pub const CMD_CURSOR_TRAIL_HELIX_COUNT: ExtCommandSpec = ExtCommandSpec {
+    name: "re_cursor_trail_helix_count",
+    legacy_name: "re_cursor_trail_helix_count",
+    kind: CommandValueKind::Int {
+        min: 2,
+        max: 4,
+        unit: "",
+    },
+    help: "Number of strands in Helix cursor trail style (2, 3, or 4)",
+};
+pub const CMD_CURSOR_CLICK_FX: ExtCommandSpec = ExtCommandSpec {
+    name: "re_cursor_click_fx",
+    legacy_name: "re_cursor_click_fx",
+    kind: CommandValueKind::Bool,
+    help: "Show animated click effects around the in-game cursor on mouse press",
+};
+pub const CMD_CURSOR_CLICK_STYLE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_cursor_click_style",
+    legacy_name: "re_cursor_click_style",
+    kind: CommandValueKind::Choice {
+        choices: &[
+            "Ripple ring",
+            "Shockwave Nova",
+            "Sparkle burst",
+            "Magic circle",
+            "Star burst",
+            "New Year",
+        ],
+    },
+    help: "In-game cursor click effect style",
+};
+pub const CMD_CURSOR_CLICK_COLOR_MODE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_cursor_click_color_mode",
+    legacy_name: "re_cursor_click_color_mode",
+    kind: CommandValueKind::Choice {
+        choices: &["Solid", "Tee color", "RGB"],
+    },
+    help: "In-game cursor click effect color mode",
+};
+pub const CMD_CURSOR_CLICK_COLOR: ExtCommandSpec = ExtCommandSpec {
+    name: "re_cursor_click_color",
+    legacy_name: "re_cursor_click_color",
+    kind: CommandValueKind::Color,
+    help: "Custom in-game cursor click effect color (packed HSLA)",
+};
+pub const CMD_CURSOR_CLICK_SIZE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_cursor_click_size",
+    legacy_name: "re_cursor_click_size",
+    kind: CommandValueKind::Int {
+        min: 40,
+        max: 220,
+        unit: "%",
+    },
+    help: "In-game cursor click effect size percentage",
+};
+pub const CMD_CURSOR_CLICK_ALPHA: ExtCommandSpec = ExtCommandSpec {
+    name: "re_cursor_click_alpha",
+    legacy_name: "re_cursor_click_alpha",
+    kind: CommandValueKind::Int {
+        min: 10,
+        max: 100,
+        unit: "%",
+    },
+    help: "In-game cursor click effect opacity percentage",
+};
+pub const CMD_CURSOR_CLICK_DURATION_MS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_cursor_click_duration_ms",
+    legacy_name: "re_cursor_click_duration_ms",
+    kind: CommandValueKind::Int {
+        min: 120,
+        max: 1500,
+        unit: "ms",
+    },
+    help: "In-game cursor click effect duration in milliseconds",
+};
+pub const CMD_CURSOR_CENTER_X: ExtCommandSpec = ExtCommandSpec {
+    name: "re_cursor_center_x",
+    legacy_name: "re_cursor_center_x",
+    kind: CommandValueKind::Int {
+        min: -100,
+        max: 100,
+        unit: "%",
+    },
+    help: "Horizontal center calibration offset for in-game cursor effects (-100% left edge to 100% right edge)",
+};
+pub const CMD_CURSOR_CENTER_Y: ExtCommandSpec = ExtCommandSpec {
+    name: "re_cursor_center_y",
+    legacy_name: "re_cursor_center_y",
+    kind: CommandValueKind::Int {
+        min: -100,
+        max: 100,
+        unit: "%",
+    },
+    help: "Vertical center calibration offset for in-game cursor effects (-100% top edge to 100% bottom edge)",
 };
 pub const CMD_MENU_ANIM_HOVER: ExtCommandSpec = ExtCommandSpec {
     name: "re_menu_anim_hover",
@@ -3288,6 +3608,12 @@ pub const CMD_FREEZE_KILL_ON_GROUND: ExtCommandSpec = ExtCommandSpec {
     legacy_name: "re_freeze_kill_on_ground",
     kind: CommandValueKind::Bool,
     help: "Only trigger freeze auto-kill when frozen on ground",
+};
+pub const CMD_AUTO_REFRESH_BROWSER: ExtCommandSpec = ExtCommandSpec {
+    name: "re_auto_refresh_browser",
+    legacy_name: "re_auto_refresh_browser",
+    kind: CommandValueKind::Bool,
+    help: "Automatically refresh the server browser when opening it",
 };
 pub const CMD_NAMEPLATE_FINISH_FLAG: ExtCommandSpec = ExtCommandSpec {
     name: "re_nameplate_finish_flag",
@@ -4366,9 +4692,12 @@ pub const EXTENTED_COMMANDS: &[ExtCommandSpec] = &[
     CMD_NOTIFY_CENTER,
     CMD_NOTIFY_FINISH,
     CMD_NOTIFY_KILL,
+    CMD_NOTIFY_KILL_LOADED_ONLY,
     CMD_NOTIFY_FRIEND_JOIN,
     CMD_NOTIFY_FRIEND_LEAVE,
     CMD_NOTIFY_FRIEND_DEATH,
+    CMD_NOTIFY_FRIEND_DEATH_LOADED_ONLY,
+    CMD_NOTIFY_FRIEND_DEATH_DELAY_MS,
     CMD_NOTIFY_PAUSE_MOVE,
     CMD_NOTIFY_PAUSE_PUSHED,
     CMD_NOTIFY_PAUSE_DELAY_MS,
@@ -4426,6 +4755,38 @@ pub const EXTENTED_COMMANDS: &[ExtCommandSpec] = &[
     CMD_HIDE_CHAT_STATUS,
     CMD_HIDE_CHAT_STATUS_COMMANDS_ONLY,
     CMD_MENU_TEE_CURSOR,
+    CMD_MENU_CURSOR_CLICK_FX,
+    CMD_MENU_CURSOR_CLICK_STYLE,
+    CMD_MENU_CURSOR_CLICK_COLOR_MODE,
+    CMD_MENU_CURSOR_CLICK_COLOR,
+    CMD_MENU_CURSOR_CLICK_SIZE,
+    CMD_MENU_CURSOR_CLICK_ALPHA,
+    CMD_MENU_CURSOR_CLICK_DURATION_MS,
+    CMD_MENU_CURSOR_CENTER_X,
+    CMD_MENU_CURSOR_CENTER_Y,
+    CMD_CURSOR_TRAIL,
+    CMD_CURSOR_TRAIL_STYLE,
+    CMD_CURSOR_TRAIL_COLOR_MODE,
+    CMD_CURSOR_TRAIL_COLOR,
+    CMD_CURSOR_TRAIL_WIDTH,
+    CMD_CURSOR_TRAIL_LENGTH,
+    CMD_CURSOR_TRAIL_ALPHA,
+    CMD_CURSOR_TRAIL_FADE,
+    CMD_CURSOR_TRAIL_TAPER,
+    CMD_CURSOR_TRAIL_SPARKLE_DENSITY,
+    CMD_CURSOR_TRAIL_SPARKLE_SIZE,
+    CMD_CURSOR_TRAIL_SPARKLE_SPREAD,
+    CMD_CURSOR_TRAIL_SPARKLE_SPEED,
+    CMD_CURSOR_TRAIL_HELIX_COUNT,
+    CMD_CURSOR_CLICK_FX,
+    CMD_CURSOR_CLICK_STYLE,
+    CMD_CURSOR_CLICK_COLOR_MODE,
+    CMD_CURSOR_CLICK_COLOR,
+    CMD_CURSOR_CLICK_SIZE,
+    CMD_CURSOR_CLICK_ALPHA,
+    CMD_CURSOR_CLICK_DURATION_MS,
+    CMD_CURSOR_CENTER_X,
+    CMD_CURSOR_CENTER_Y,
     CMD_MENU_ANIM_HOVER,
     CMD_MENU_ANIM_SETTINGS,
     CMD_MENU_ANIM_OTHER,
@@ -4570,6 +4931,7 @@ pub const EXTENTED_COMMANDS: &[ExtCommandSpec] = &[
     CMD_PET_ALPHA,
     CMD_FREEZE_KILL,
     CMD_FREEZE_KILL_ON_GROUND,
+    CMD_AUTO_REFRESH_BROWSER,
     CMD_NAMEPLATE_FINISH_FLAG,
     CMD_NAMEPLATE_SPEC_DIM,
     CMD_IDENTITY_HIDE,

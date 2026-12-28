@@ -78,7 +78,8 @@ impl Menus {
             ctx.gs.particles_3d.menu.reset();
         }
 
-        if self.render_frame == 0 {
+        let is_first_frame = self.render_frame == 0;
+        if is_first_frame {
             self.refresh_browser_tab(ctx, true);
             self.render_frame += 1;
         } else if self.render_frame == 1 {
@@ -86,6 +87,26 @@ impl Menus {
             self.render_frame += 1;
         } else {
             self.community_icons.update(ctx, ui.gfx);
+        }
+
+        let browser_visible = Self::is_serverbrowser_visible(
+            client_state,
+            self.show_start,
+            self.menu_active,
+            self.menu_page,
+            self.game_page,
+        );
+        let (should_refresh, was_visible, refreshed_since_hidden) = Self::next_browser_open_refresh(
+            self.browser_was_visible,
+            browser_visible,
+            self.browser_refreshed_since_hidden,
+            is_first_frame,
+            ctx.gs.extented.auto_refresh_browser != 0,
+        );
+        self.browser_was_visible = was_visible;
+        self.browser_refreshed_since_hidden = refreshed_since_hidden;
+        if should_refresh {
+            self.refresh_browser_tab(ctx, true);
         }
 
         // Initially add DDNet as favorite community and select its tab.

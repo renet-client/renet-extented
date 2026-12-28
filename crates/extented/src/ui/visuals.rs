@@ -72,6 +72,14 @@ pub(super) fn render_visuals_tab(
     changed |= super::visuals_extra::render_pet_box(ui, scroll, &mut left, state, cfg, host);
     changed |= super::visuals_extra::render_identity_hide_box(ui, scroll, &mut left, state, cfg, host);
     changed |= super::visuals_extra::render_tee_tail_box(ui, scroll, &mut left, state, cfg, host);
+    changed |= super::cursor_fx::render_game_cursor_fx_box(
+        ui,
+        scroll,
+        &mut left,
+        &mut state.cursor_fx,
+        cfg,
+        host,
+    );
     changed |=
         super::visuals_fx::render_hook_glow_box(ui, scroll, &mut right, &mut state.visuals_fx, cfg, host);
     changed |= super::visuals_fx::render_screen_stretch_box(
@@ -114,6 +122,14 @@ pub(super) fn render_visuals_tab(
     changed |=
         super::visuals_bc::render_gradient_box(ui, scroll, &mut right, &mut state.visuals_bc, cfg, host);
     changed |= render_menu_box(ui, scroll, &mut right, state, cfg, host);
+    changed |= super::cursor_fx::render_menu_cursor_fx_box(
+        ui,
+        scroll,
+        &mut right,
+        &mut state.cursor_fx,
+        cfg,
+        host,
+    );
     changed |=
         super::visuals_bc::render_particles_3d_box(ui, scroll, &mut right, &mut state.visuals_bc, cfg, host);
     changed |= super::floating_chat::render_floating_chat_box(

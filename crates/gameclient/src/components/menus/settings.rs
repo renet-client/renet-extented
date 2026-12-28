@@ -1815,6 +1815,62 @@ Based on DDRace by the DDRace developers,";
                 self.ctx.gs.extented = prev;
             }
 
+            fn render_cursor_calibration_preview(
+                &mut self,
+                ui: &mut UiCtx<'_>,
+                rect: &UiRect,
+                cfg: &renet_extented::ExtentedConfig,
+                is_menu: bool,
+            ) {
+                if is_menu {
+                    let rt_rc = self.ctx.media.render_tools.borrow();
+                    let Some(rt) = rt_rc.as_ref() else {
+                        return;
+                    };
+                    if cfg.menu_tee_cursor != 0 {
+                        let mut tee_info = super::comp::main_tee_cursor_info(self.ctx);
+                        let rc = crate::components::map_layers::render_config(self.ctx);
+                        let side = rect.w.min(rect.h);
+                        tee_info.size = side * 0.85;
+                        let center = rect.center();
+                        rt.render_idle_tee_at_center(
+                            ui.gfx,
+                            &rc,
+                            &tee_info,
+                            renet_graphics::Vec2::new(center.x, center.y),
+                            renet_protocol::game::EMOTE_NORMAL,
+                            renet_graphics::Vec2::new(1.0, 0.0),
+                            1.0,
+                        );
+                    } else {
+                        let tex =
+                            self.ctx.gs.image_textures[renet_protocol::data::IMAGE_CURSOR as usize];
+                        let side = rect.w.min(rect.h);
+                        let x = rect.x + (rect.w - side) * 0.5;
+                        let y = rect.y + (rect.h - side) * 0.5;
+                        rt.render_cursor(ui.gfx, tex, renet_graphics::Vec2::new(x, y), side);
+                    }
+                    return;
+                }
+
+                let weapon_idx = renet_protocol::game::WEAPON_GUN as usize;
+                let tex = self.ctx.gs.game_skin.sprite_weapon_cursors[weapon_idx];
+                let s = renet_graphics::Graphics::sprite_scale_of(
+                    renet_protocol::data::DATA.weapons.id[weapon_idx].sprite_cursor,
+                );
+                let max_dim = s.x.max(s.y).max(0.01);
+                let draw_w = rect.w * (s.x / max_dim);
+                let draw_h = rect.h * (s.y / max_dim);
+                let x = rect.x + (rect.w - draw_w) * 0.5;
+                let y = rect.y + (rect.h - draw_h) * 0.5;
+                ui.gfx.texture_set(tex);
+                ui.gfx.quads_begin();
+                ui.gfx.set_color_rgba(1.0, 1.0, 1.0, 1.0);
+                ui.gfx
+                    .quads_draw_tl(&[renet_graphics::QuadItem::new(x, y, draw_w, draw_h)]);
+                ui.gfx.quads_end();
+            }
+
             fn translation_languages(&self) -> Vec<renet_extented::ChatLanguageOption> {
                 crate::localization::with_localization(|db| {
                     db.languages()

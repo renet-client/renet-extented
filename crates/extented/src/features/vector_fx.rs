@@ -161,3 +161,32 @@ pub(crate) fn draw_vector_star(
     gfx.set_color(mix_white(core_col, 0.85, 1.0));
     gfx.draw_circle(center.x, center.y, (radius * 0.24).max(1.0), 8);
 }
+
+/// Emits a closed polygon ring between `inner_r` and `outer_r`.
+pub(crate) fn emit_polygon_ring(
+    gfx: &mut Graphics,
+    center: Vec2,
+    inner_r: f32,
+    outer_r: f32,
+    segments: usize,
+    rot: f32,
+    col: ColorRgba,
+) {
+    if segments == 0 || outer_r <= inner_r {
+        return;
+    }
+    gfx.set_color(col);
+    for i in 0..segments {
+        let a0 = rot + (i as f32 / segments as f32) * TAU;
+        let a1 = rot + ((i + 1) as f32 / segments as f32) * TAU;
+        let (s0, c0) = a0.sin_cos();
+        let (s1, c1) = a1.sin_cos();
+        let i0 = Vec2::new(center.x + c0 * inner_r, center.y + s0 * inner_r);
+        let i1 = Vec2::new(center.x + c1 * inner_r, center.y + s1 * inner_r);
+        let o0 = Vec2::new(center.x + c0 * outer_r, center.y + s0 * outer_r);
+        let o1 = Vec2::new(center.x + c1 * outer_r, center.y + s1 * outer_r);
+        gfx.quads_draw_freeform(&[FreeformItem::new(
+            o0.x, o0.y, o1.x, o1.y, i0.x, i0.y, i1.x, i1.y,
+        )]);
+    }
+}

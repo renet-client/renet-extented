@@ -1622,6 +1622,11 @@ fn update_friend_presence_notifications(ctx: &mut Ctx<'_>) {
         .update(dt_s, true, local_ready, &tracked);
 
     let ext = ctx.gs.extented.clone();
+    let active_clients: Vec<bool> = tracked.iter().map(|t| t.active).collect();
+    ctx.gs
+        .notifications
+        .prune_disconnected_pending_friend_deaths(&active_clients);
+
     for ev in events {
         if ev.joined && ext.desktop_notify != 0 && ext.desktop_notify_friend_join != 0 {
             ctx.client
@@ -1629,6 +1634,9 @@ fn update_friend_presence_notifications(ctx: &mut Ctx<'_>) {
         }
         if ext.notify_center == 0 {
             continue;
+        }
+        if !ev.joined {
+            ctx.gs.notifications.on_friend_left(&ext, &ev.name);
         }
         if ev.joined && ext.notify_friend_join != 0 {
             ctx.gs.notifications.push(

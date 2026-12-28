@@ -543,4 +543,48 @@ mod tests {
             tracker.render_for_client(&mut gfx, &cfg, &input);
         }
     }
+
+    #[test]
+    fn custom_cursor_fx_styles_render_without_panicking() {
+        let mut gfx = Graphics::new(GfxConfig::default(), Box::new(NullBackend), None);
+        assert_eq!(gfx.init(), 0);
+        gfx.map_screen_to_size(1280.0, 720.0);
+
+        let tee_col = renet_graphics::ColorRgba::new(0.4, 0.85, 1.0, 1.0);
+        for style in 0..=6 {
+            let mut trail = renet_extented::GameCursorTrailTracker::default();
+            let cfg = ExtentedConfig {
+                cursor_trail: 1,
+                cursor_trail_style: style,
+                cursor_trail_length: 30,
+                ..ExtentedConfig::default()
+            };
+            for step in 0..6 {
+                trail.step_and_render(
+                    &mut gfx,
+                    &cfg,
+                    Vec2::new(640.0, 360.0),
+                    Vec2::new(step as f32 * 24.0, (step as f32 * 0.7).sin() * 12.0),
+                    tee_col,
+                    1.0,
+                    0.016,
+                );
+            }
+            assert!(trail.sample_count() >= 3);
+        }
+
+        for style in 0..=5 {
+            let mut clicks = renet_extented::CursorClickFxTracker::default();
+            let cfg = ExtentedConfig {
+                cursor_click_fx: 1,
+                cursor_click_style: style,
+                cursor_click_duration_ms: 400,
+                ..ExtentedConfig::default()
+            };
+            let rc = renet_extented::CursorClickRenderConfig::for_game_cursor(&cfg, tee_col);
+            clicks.spawn(Vec2::new(40.0, -20.0), style, cfg.cursor_click_duration_ms);
+            clicks.step_and_render(&mut gfx, &rc, Vec2::new(640.0, 360.0), 0.12);
+            assert_eq!(clicks.active_count(), 1);
+        }
+    }
 }

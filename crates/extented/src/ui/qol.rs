@@ -10,7 +10,8 @@ use super::widgets::{
 };
 use super::{ExtentedUiHost, ExtentedUiState};
 use crate::commands::{
-    CMD_AUTO_SELECT_HAMMER, CMD_BLOCK_CHAT_ALLOW_FROZEN, CMD_BLOCK_CHAT_ALLOW_SOLID_BELOW,
+    CMD_AUTO_REFRESH_BROWSER, CMD_AUTO_SELECT_HAMMER, CMD_BLOCK_CHAT_ALLOW_FROZEN,
+    CMD_BLOCK_CHAT_ALLOW_SOLID_BELOW,
     CMD_BLOCK_CHAT_ALLOW_WALL_HOOK, CMD_BLOCK_CHAT_DISALLOW_ON_PLAYERS, CMD_BLOCK_CHAT_IN_AIR,
     CMD_BLOCK_CHAT_NOTIFY, CMD_BLOCK_PAUSE_ALLOW_FROZEN, CMD_BLOCK_PAUSE_ALLOW_SOLID_BELOW,
     CMD_BLOCK_PAUSE_ALLOW_WALL_HOOK, CMD_BLOCK_PAUSE_DISALLOW_ON_PLAYERS, CMD_BLOCK_PAUSE_IN_AIR,
@@ -253,7 +254,7 @@ fn render_misc_box(
     cfg: &mut ExtentedConfig,
     host: &mut dyn ExtentedUiHost,
 ) -> bool {
-    let rows = 10
+    let rows = 11
         + usize::from(cfg.hide_chat_status != 0)
         + usize::from(cfg.unpause_on_move != 0)
         + usize::from(cfg.close_chat_on_move != 0)
@@ -464,6 +465,18 @@ fn render_misc_box(
             &CMD_FREEZE_KILL_ON_GROUND,
         );
     }
+
+    let auto_refresh_row = next_row(&mut box_area);
+    changed |= ext_checkbox(
+        ui,
+        host,
+        state.auto_refresh_browser_id,
+        &host.localize("Auto-refresh servers on open"),
+        &mut cfg.auto_refresh_browser,
+        &auto_refresh_row,
+        ROW_HEIGHT,
+        &CMD_AUTO_REFRESH_BROWSER,
+    );
 
     changed
 }

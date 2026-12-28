@@ -262,6 +262,21 @@ impl InfoMessages {
         text.set_text_color(DEFAULT_TEXT_COLOR);
     }
 
+    fn is_client_in_loaded_area(ctx: &Ctx<'_>, client_id: i32) -> bool {
+        let Ok(idx) = usize::try_from(client_id) else {
+            return false;
+        };
+        ctx.gs.snap.characters.get(idx).is_some_and(|c| c.active)
+            || ctx
+                .client
+                .snap_find_item(renet_client::SNAP_CURRENT, NETOBJTYPE_CHARACTER, client_id)
+                .is_some()
+            || ctx
+                .client
+                .snap_find_item(renet_client::SNAP_PREV, NETOBJTYPE_CHARACTER, client_id)
+                .is_some()
+    }
+
     /// `OnTeamKillMessage`.
     fn on_team_kill_message(&mut self, ctx: &mut Ctx<'_>, msg: &NetMsgSvKillMsgTeam) {
         let mut strong_weak_sorted: Vec<(i32, i32)> = Vec::with_capacity(MAX_CLIENTS as usize);
@@ -289,8 +304,19 @@ impl InfoMessages {
         let any_friend = strong_weak_sorted
             .iter()
             .any(|&(cid, _)| ctx.gs.clients[cid as usize].friend);
+        let in_loaded_area = if any_friend && ctx.gs.extented.notify_friend_death != 0 {
+            strong_weak_sorted
+                .iter()
+                .any(|&(cid, _)| {
+                    ctx.gs.clients[cid as usize].friend && Self::is_client_in_loaded_area(ctx, cid)
+                })
+        } else {
+            strong_weak_sorted
+                .iter()
+                .any(|&(cid, _)| Self::is_client_in_loaded_area(ctx, cid))
+        };
         let route = if ctx.client.state() == ClientState::Online {
-            renet_extented::route_kill_notification(&ctx.gs.extented, any_friend)
+            renet_extented::route_kill_notification(&ctx.gs.extented, any_friend, in_loaded_area)
         } else {
             renet_extented::KillNotificationRoute::DefaultFeed
         };
@@ -320,26 +346,39 @@ impl InfoMessages {
                     renet_extented::NotificationIcon::Font(renet_ui::font_icon::XMARK),
                 ));
             let ext = ctx.gs.extented.clone();
-            ctx.gs.notifications.push(
-                &ext,
-                renet_extented::NotificationRequest {
-                    category: if is_friend_route {
-                        renet_extented::NotificationCategory::FriendDeath
-                    } else {
-                        renet_extented::NotificationCategory::KillDeath
-                    },
-                    title: if is_friend_route {
-                        localize("Friend's team died")
-                    } else {
-                        localize("Team died")
-                    },
-                    body: team_name,
-                    visual,
-                    accent_override: None,
-                    dedup_key: None,
-                    duration_ms_override: None,
+            let req = renet_extented::NotificationRequest {
+                category: if is_friend_route {
+                    renet_extented::NotificationCategory::FriendDeath
+                } else {
+                    renet_extented::NotificationCategory::KillDeath
                 },
-            );
+                title: if is_friend_route {
+                    localize("Friend's team died")
+                } else {
+                    localize("Team died")
+                },
+                body: team_name,
+                visual,
+                accent_override: None,
+                dedup_key: None,
+                duration_ms_override: None,
+            };
+            if is_friend_route {
+                let friend_names: Vec<String> = strong_weak_sorted
+                    .iter()
+                    .filter(|&&(cid, _)| ctx.gs.clients[cid as usize].friend)
+                    .map(|&(cid, _)| ctx.gs.clients[cid as usize].name.clone())
+                    .collect();
+                ctx.gs.notifications.queue_friend_death(
+                    &ext,
+                    picked_cid.map(|&(cid, _)| cid),
+                    friend_names,
+                    false,
+                    req,
+                );
+            } else {
+                ctx.gs.notifications.push(&ext, req);
+            }
             return;
         }
 
@@ -360,16 +399,27 @@ impl InfoMessages {
     /// `OnKillMessage`.
     fn on_kill_message(&mut self, ctx: &mut Ctx<'_>, msg: &NetMsgSvKillMsg) {
         let victim_active = ctx.gs.clients.get(msg.victim as usize).is_some_and(|c| c.active);
+        let killer_active = ctx.gs.clients.get(msg.killer as usize).is_some_and(|c| c.active);
         let victim_is_friend = victim_active && ctx.gs.clients[msg.victim as usize].friend;
+        let in_loaded_area = if victim_active {
+            Self::is_client_in_loaded_area(ctx, msg.victim)
+        } else if killer_active {
+            Self::is_client_in_loaded_area(ctx, msg.killer)
+        } else {
+            false
+        };
         let route = if ctx.client.state() == ClientState::Online {
-            renet_extented::route_kill_notification(&ctx.gs.extented, victim_is_friend)
+            renet_extented::route_kill_notification(
+                &ctx.gs.extented,
+                victim_is_friend,
+                in_loaded_area,
+            )
         } else {
             renet_extented::KillNotificationRoute::DefaultFeed
         };
         if route != renet_extented::KillNotificationRoute::DefaultFeed {
             let is_friend_route =
                 route == renet_extented::KillNotificationRoute::FriendNotification;
-            let killer_active = ctx.gs.clients.get(msg.killer as usize).is_some_and(|c| c.active);
             if !victim_active && !killer_active && msg.weapon < 0 {
                 return;
             }
@@ -455,22 +505,35 @@ impl InfoMessages {
                 (localize("Player killed"), killer_name, visual)
             };
             let ext = ctx.gs.extented.clone();
-            ctx.gs.notifications.push(
-                &ext,
-                renet_extented::NotificationRequest {
-                    category: if is_friend_route {
-                        renet_extented::NotificationCategory::FriendDeath
-                    } else {
-                        renet_extented::NotificationCategory::KillDeath
-                    },
-                    title,
-                    body,
-                    visual,
-                    accent_override: None,
-                    dedup_key: None,
-                    duration_ms_override: None,
+            let req = renet_extented::NotificationRequest {
+                category: if is_friend_route {
+                    renet_extented::NotificationCategory::FriendDeath
+                } else {
+                    renet_extented::NotificationCategory::KillDeath
                 },
-            );
+                title,
+                body,
+                visual,
+                accent_override: None,
+                dedup_key: None,
+                duration_ms_override: None,
+            };
+            if is_friend_route {
+                let friend_names = if victim_active {
+                    vec![ctx.gs.clients[msg.victim as usize].name.clone()]
+                } else {
+                    Vec::new()
+                };
+                ctx.gs.notifications.queue_friend_death(
+                    &ext,
+                    victim_active.then_some(msg.victim),
+                    friend_names,
+                    msg.weapon == WEAPON_GAME,
+                    req,
+                );
+            } else {
+                ctx.gs.notifications.push(&ext, req);
+            }
             return;
         }
 
@@ -993,10 +1056,12 @@ impl Component for InfoMessages {
                             .get(vid as usize)
                             .is_some_and(|c| c.friend)
                     });
-            if (m.ty == Type::Kill
-                && cfg.cl_showkillmessages != 0
-                && !override_kill
-                && !(override_friend_death && is_friend_kill))
+            let hide_kill = override_kill
+                && !(is_friend_kill
+                    && ctx.gs.extented.notify_friend_death != 0
+                    && ctx.gs.extented.notify_friend_death_loaded_only != 0);
+            let hide_friend = override_friend_death && is_friend_kill;
+            if (m.ty == Type::Kill && cfg.cl_showkillmessages != 0 && !hide_kill && !hide_friend)
                 || (m.ty == Type::Finish && cfg.cl_show_finish_messages != 0 && !override_finish)
             {
                 visible_msgs.push(m);

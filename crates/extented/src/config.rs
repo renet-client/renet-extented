@@ -7,7 +7,8 @@ use renet_engine::storage::{IOFLAG_WRITE, Storage, TYPE_ALL, TYPE_SAVE};
 use crate::commands::EXTENTED_COMMANDS;
 use crate::features::{
     DEFAULT_AUTO_REPLY_MUTED_TEXT, DEFAULT_AUTO_REPLY_TABBED_TEXT, DEFAULT_AUTO_VOTE_FAR_TEXT,
-    DEFAULT_GRADIENT_COLOR1, DEFAULT_GRADIENT_COLOR2, DEFAULT_GRADIENT_COLOR3,
+    DEFAULT_CURSOR_FX_COLOR, DEFAULT_GRADIENT_COLOR1, DEFAULT_GRADIENT_COLOR2,
+    DEFAULT_GRADIENT_COLOR3,
     DEFAULT_GRADIENT_COLOR4, DEFAULT_IDENTITY_HIDE_ALIAS, DEFAULT_INFO_PANEL_ACCENT_COLOR,
     DEFAULT_INFO_PANEL_BG_COLOR, DEFAULT_INFO_PANEL_LABEL_COLOR, DEFAULT_INFO_PANEL_ORDER,
     DEFAULT_INFO_PANEL_TEXT_COLOR, DEFAULT_JUMP_HEIGHT_COLOR, DEFAULT_LASER_GLOW_COLOR,
@@ -298,9 +299,12 @@ pub struct ExtentedConfig {
     pub notify_center: i32,
     pub notify_finish: i32,
     pub notify_kill: i32,
+    pub notify_kill_loaded_only: i32,
     pub notify_friend_join: i32,
     pub notify_friend_leave: i32,
     pub notify_friend_death: i32,
+    pub notify_friend_death_loaded_only: i32,
+    pub notify_friend_death_delay_ms: i32,
     pub notify_pause_move: i32,
     pub notify_pause_pushed: i32,
     pub notify_pause_delay_ms: i32,
@@ -358,6 +362,38 @@ pub struct ExtentedConfig {
     pub hide_chat_status: i32,
     pub hide_chat_status_commands_only: i32,
     pub menu_tee_cursor: i32,
+    pub menu_cursor_click_fx: i32,
+    pub menu_cursor_click_style: i32,
+    pub menu_cursor_click_color_mode: i32,
+    pub menu_cursor_click_color: u32,
+    pub menu_cursor_click_size: i32,
+    pub menu_cursor_click_alpha: i32,
+    pub menu_cursor_click_duration_ms: i32,
+    pub menu_cursor_center_x: i32,
+    pub menu_cursor_center_y: i32,
+    pub cursor_trail: i32,
+    pub cursor_trail_style: i32,
+    pub cursor_trail_color_mode: i32,
+    pub cursor_trail_color: u32,
+    pub cursor_trail_width: i32,
+    pub cursor_trail_length: i32,
+    pub cursor_trail_alpha: i32,
+    pub cursor_trail_fade: i32,
+    pub cursor_trail_taper: i32,
+    pub cursor_trail_sparkle_density: i32,
+    pub cursor_trail_sparkle_size: i32,
+    pub cursor_trail_sparkle_spread: i32,
+    pub cursor_trail_sparkle_speed: i32,
+    pub cursor_trail_helix_count: i32,
+    pub cursor_click_fx: i32,
+    pub cursor_click_style: i32,
+    pub cursor_click_color_mode: i32,
+    pub cursor_click_color: u32,
+    pub cursor_click_size: i32,
+    pub cursor_click_alpha: i32,
+    pub cursor_click_duration_ms: i32,
+    pub cursor_center_x: i32,
+    pub cursor_center_y: i32,
     pub menu_anim_hover: i32,
     pub menu_anim_settings: i32,
     pub menu_anim_other: i32,
@@ -501,6 +537,7 @@ pub struct ExtentedConfig {
     pub pet_alpha: i32,
     pub freeze_kill: i32,
     pub freeze_kill_on_ground: i32,
+    pub auto_refresh_browser: i32,
     pub nameplate_finish_flag: i32,
     pub nameplate_spec_dim: i32,
     pub identity_hide: i32,
@@ -839,9 +876,12 @@ impl Default for ExtentedConfig {
             notify_center: 0,
             notify_finish: 1,
             notify_kill: 1,
+            notify_kill_loaded_only: 0,
             notify_friend_join: 0,
             notify_friend_leave: 0,
             notify_friend_death: 0,
+            notify_friend_death_loaded_only: 0,
+            notify_friend_death_delay_ms: 150,
             notify_pause_move: 0,
             notify_pause_pushed: 0,
             notify_pause_delay_ms: 500,
@@ -899,6 +939,38 @@ impl Default for ExtentedConfig {
             hide_chat_status: 0,
             hide_chat_status_commands_only: 0,
             menu_tee_cursor: 0,
+            menu_cursor_click_fx: 0,
+            menu_cursor_click_style: 0,
+            menu_cursor_click_color_mode: 0,
+            menu_cursor_click_color: DEFAULT_CURSOR_FX_COLOR,
+            menu_cursor_click_size: 100,
+            menu_cursor_click_alpha: 90,
+            menu_cursor_click_duration_ms: 360,
+            menu_cursor_center_x: 0,
+            menu_cursor_center_y: 0,
+            cursor_trail: 0,
+            cursor_trail_style: 2,
+            cursor_trail_color_mode: 0,
+            cursor_trail_color: DEFAULT_CURSOR_FX_COLOR,
+            cursor_trail_width: 5,
+            cursor_trail_length: 28,
+            cursor_trail_alpha: 80,
+            cursor_trail_fade: 1,
+            cursor_trail_taper: 1,
+            cursor_trail_sparkle_density: 3,
+            cursor_trail_sparkle_size: 100,
+            cursor_trail_sparkle_spread: 100,
+            cursor_trail_sparkle_speed: 100,
+            cursor_trail_helix_count: 2,
+            cursor_click_fx: 0,
+            cursor_click_style: 0,
+            cursor_click_color_mode: 0,
+            cursor_click_color: DEFAULT_CURSOR_FX_COLOR,
+            cursor_click_size: 100,
+            cursor_click_alpha: 90,
+            cursor_click_duration_ms: 380,
+            cursor_center_x: 0,
+            cursor_center_y: 0,
             menu_anim_hover: 0,
             menu_anim_settings: 0,
             menu_anim_other: 0,
@@ -1042,6 +1114,7 @@ impl Default for ExtentedConfig {
             pet_alpha: 90,
             freeze_kill: 0,
             freeze_kill_on_ground: 0,
+            auto_refresh_browser: 0,
             nameplate_finish_flag: 0,
             nameplate_spec_dim: 0,
             identity_hide: 0,
@@ -1591,9 +1664,16 @@ impl ExtentedConfig {
             "re_notify_center" => self.notify_center = i32::from(val != 0),
             "re_notify_finish" => self.notify_finish = i32::from(val != 0),
             "re_notify_kill" => self.notify_kill = i32::from(val != 0),
+            "re_notify_kill_loaded_only" => self.notify_kill_loaded_only = i32::from(val != 0),
             "re_notify_friend_join" => self.notify_friend_join = i32::from(val != 0),
             "re_notify_friend_leave" => self.notify_friend_leave = i32::from(val != 0),
             "re_notify_friend_death" => self.notify_friend_death = i32::from(val != 0),
+            "re_notify_friend_death_loaded_only" => {
+                self.notify_friend_death_loaded_only = i32::from(val != 0);
+            }
+            "re_notify_friend_death_delay_ms" => {
+                self.notify_friend_death_delay_ms = val.clamp(0, 2000);
+            }
             "re_notify_pause_move" => self.notify_pause_move = i32::from(val != 0),
             "re_notify_pause_pushed" => self.notify_pause_pushed = i32::from(val != 0),
             "re_notify_pause_delay_ms" => self.notify_pause_delay_ms = val.clamp(0, 2000),
@@ -1659,6 +1739,51 @@ impl ExtentedConfig {
                 self.hide_chat_status_commands_only = i32::from(val != 0);
             }
             "re_menu_tee_cursor" => self.menu_tee_cursor = i32::from(val != 0),
+            "re_menu_cursor_click_fx" => self.menu_cursor_click_fx = i32::from(val != 0),
+            "re_menu_cursor_click_style" => self.menu_cursor_click_style = val.clamp(0, 5),
+            "re_menu_cursor_click_color_mode" => {
+                self.menu_cursor_click_color_mode = val.clamp(0, 2);
+            }
+            "re_menu_cursor_click_size" => self.menu_cursor_click_size = val.clamp(40, 220),
+            "re_menu_cursor_click_alpha" => self.menu_cursor_click_alpha = val.clamp(10, 100),
+            "re_menu_cursor_click_duration_ms" => {
+                self.menu_cursor_click_duration_ms = val.clamp(120, 1500);
+            }
+            "re_menu_cursor_center_x" => self.menu_cursor_center_x = val.clamp(-100, 100),
+            "re_menu_cursor_center_y" => self.menu_cursor_center_y = val.clamp(-100, 100),
+            "re_cursor_trail" => self.cursor_trail = i32::from(val != 0),
+            "re_cursor_trail_style" => self.cursor_trail_style = val.clamp(0, 6),
+            "re_cursor_trail_color_mode" => self.cursor_trail_color_mode = val.clamp(0, 3),
+            "re_cursor_trail_width" => self.cursor_trail_width = val.clamp(0, 20),
+            "re_cursor_trail_length" => self.cursor_trail_length = val.clamp(5, 100),
+            "re_cursor_trail_alpha" => self.cursor_trail_alpha = val.clamp(1, 100),
+            "re_cursor_trail_fade" => self.cursor_trail_fade = i32::from(val != 0),
+            "re_cursor_trail_taper" => self.cursor_trail_taper = i32::from(val != 0),
+            "re_cursor_trail_sparkle_density" => {
+                self.cursor_trail_sparkle_density = val.clamp(1, 8);
+            }
+            "re_cursor_trail_sparkle_size" => {
+                self.cursor_trail_sparkle_size = val.clamp(50, 250);
+            }
+            "re_cursor_trail_sparkle_spread" => {
+                self.cursor_trail_sparkle_spread = val.clamp(20, 250);
+            }
+            "re_cursor_trail_sparkle_speed" => {
+                self.cursor_trail_sparkle_speed = val.clamp(0, 300);
+            }
+            "re_cursor_trail_helix_count" => {
+                self.cursor_trail_helix_count = val.clamp(2, 4);
+            }
+            "re_cursor_click_fx" => self.cursor_click_fx = i32::from(val != 0),
+            "re_cursor_click_style" => self.cursor_click_style = val.clamp(0, 5),
+            "re_cursor_click_color_mode" => self.cursor_click_color_mode = val.clamp(0, 2),
+            "re_cursor_click_size" => self.cursor_click_size = val.clamp(40, 220),
+            "re_cursor_click_alpha" => self.cursor_click_alpha = val.clamp(10, 100),
+            "re_cursor_click_duration_ms" => {
+                self.cursor_click_duration_ms = val.clamp(120, 1500);
+            }
+            "re_cursor_center_x" => self.cursor_center_x = val.clamp(-100, 100),
+            "re_cursor_center_y" => self.cursor_center_y = val.clamp(-100, 100),
             "re_menu_anim_hover" => self.menu_anim_hover = i32::from(val != 0),
             "re_menu_anim_settings" => self.menu_anim_settings = i32::from(val != 0),
             "re_menu_anim_other" => self.menu_anim_other = i32::from(val != 0),
@@ -1841,6 +1966,7 @@ impl ExtentedConfig {
             "re_pet_alpha" => self.pet_alpha = val.clamp(10, 100),
             "re_freeze_kill" => self.freeze_kill = i32::from(val != 0),
             "re_freeze_kill_on_ground" => self.freeze_kill_on_ground = i32::from(val != 0),
+            "re_auto_refresh_browser" => self.auto_refresh_browser = i32::from(val != 0),
             "re_nameplate_finish_flag" => self.nameplate_finish_flag = i32::from(val != 0),
             "re_nameplate_spec_dim" => self.nameplate_spec_dim = i32::from(val != 0),
             "re_identity_hide" => self.identity_hide = i32::from(val != 0),
@@ -2190,9 +2316,12 @@ impl ExtentedConfig {
             "re_notify_center" => self.notify_center,
             "re_notify_finish" => self.notify_finish,
             "re_notify_kill" => self.notify_kill,
+            "re_notify_kill_loaded_only" => self.notify_kill_loaded_only,
             "re_notify_friend_join" => self.notify_friend_join,
             "re_notify_friend_leave" => self.notify_friend_leave,
             "re_notify_friend_death" => self.notify_friend_death,
+            "re_notify_friend_death_loaded_only" => self.notify_friend_death_loaded_only,
+            "re_notify_friend_death_delay_ms" => self.notify_friend_death_delay_ms,
             "re_notify_pause_move" => self.notify_pause_move,
             "re_notify_pause_pushed" => self.notify_pause_pushed,
             "re_notify_pause_delay_ms" => self.notify_pause_delay_ms,
@@ -2254,6 +2383,40 @@ impl ExtentedConfig {
             "re_hide_chat_status" => self.hide_chat_status,
             "re_hide_chat_status_commands_only" => self.hide_chat_status_commands_only,
             "re_menu_tee_cursor" => self.menu_tee_cursor,
+            "re_menu_cursor_click_fx" => self.menu_cursor_click_fx,
+            "re_menu_cursor_click_style" => self.menu_cursor_click_style,
+            "re_menu_cursor_click_color_mode" => self.menu_cursor_click_color_mode,
+            "re_menu_cursor_click_color" => {
+                return Some(self.menu_cursor_click_color.to_string());
+            }
+            "re_menu_cursor_click_size" => self.menu_cursor_click_size,
+            "re_menu_cursor_click_alpha" => self.menu_cursor_click_alpha,
+            "re_menu_cursor_click_duration_ms" => self.menu_cursor_click_duration_ms,
+            "re_menu_cursor_center_x" => self.menu_cursor_center_x,
+            "re_menu_cursor_center_y" => self.menu_cursor_center_y,
+            "re_cursor_trail" => self.cursor_trail,
+            "re_cursor_trail_style" => self.cursor_trail_style,
+            "re_cursor_trail_color_mode" => self.cursor_trail_color_mode,
+            "re_cursor_trail_color" => return Some(self.cursor_trail_color.to_string()),
+            "re_cursor_trail_width" => self.cursor_trail_width,
+            "re_cursor_trail_length" => self.cursor_trail_length,
+            "re_cursor_trail_alpha" => self.cursor_trail_alpha,
+            "re_cursor_trail_fade" => self.cursor_trail_fade,
+            "re_cursor_trail_taper" => self.cursor_trail_taper,
+            "re_cursor_trail_sparkle_density" => self.cursor_trail_sparkle_density,
+            "re_cursor_trail_sparkle_size" => self.cursor_trail_sparkle_size,
+            "re_cursor_trail_sparkle_spread" => self.cursor_trail_sparkle_spread,
+            "re_cursor_trail_sparkle_speed" => self.cursor_trail_sparkle_speed,
+            "re_cursor_trail_helix_count" => self.cursor_trail_helix_count,
+            "re_cursor_click_fx" => self.cursor_click_fx,
+            "re_cursor_click_style" => self.cursor_click_style,
+            "re_cursor_click_color_mode" => self.cursor_click_color_mode,
+            "re_cursor_click_color" => return Some(self.cursor_click_color.to_string()),
+            "re_cursor_click_size" => self.cursor_click_size,
+            "re_cursor_click_alpha" => self.cursor_click_alpha,
+            "re_cursor_click_duration_ms" => self.cursor_click_duration_ms,
+            "re_cursor_center_x" => self.cursor_center_x,
+            "re_cursor_center_y" => self.cursor_center_y,
             "re_menu_anim_hover" => self.menu_anim_hover,
             "re_menu_anim_settings" => self.menu_anim_settings,
             "re_menu_anim_other" => self.menu_anim_other,
@@ -2408,6 +2571,7 @@ impl ExtentedConfig {
             "re_pet_alpha" => self.pet_alpha,
             "re_freeze_kill" => self.freeze_kill,
             "re_freeze_kill_on_ground" => self.freeze_kill_on_ground,
+            "re_auto_refresh_browser" => self.auto_refresh_browser,
             "re_nameplate_finish_flag" => self.nameplate_finish_flag,
             "re_nameplate_spec_dim" => self.nameplate_spec_dim,
             "re_identity_hide" => self.identity_hide,
@@ -2755,9 +2919,12 @@ re_detailed_votes_bar {}\n\
 re_notify_center {}\n\
 re_notify_finish {}\n\
 re_notify_kill {}\n\
+re_notify_kill_loaded_only {}\n\
 re_notify_friend_join {}\n\
 re_notify_friend_leave {}\n\
 re_notify_friend_death {}\n\
+re_notify_friend_death_loaded_only {}\n\
+re_notify_friend_death_delay_ms {}\n\
 re_notify_pause_move {}\n\
 re_notify_pause_pushed {}\n\
 re_notify_pause_delay_ms {}\n\
@@ -2815,6 +2982,38 @@ re_hide_menu_status {}\n\
 re_hide_chat_status {}\n\
 re_hide_chat_status_commands_only {}\n\
 re_menu_tee_cursor {}\n\
+re_menu_cursor_click_fx {}\n\
+re_menu_cursor_click_style {}\n\
+re_menu_cursor_click_color_mode {}\n\
+re_menu_cursor_click_color {}\n\
+re_menu_cursor_click_size {}\n\
+re_menu_cursor_click_alpha {}\n\
+re_menu_cursor_click_duration_ms {}\n\
+re_menu_cursor_center_x {}\n\
+re_menu_cursor_center_y {}\n\
+re_cursor_trail {}\n\
+re_cursor_trail_style {}\n\
+re_cursor_trail_color_mode {}\n\
+re_cursor_trail_color {}\n\
+re_cursor_trail_width {}\n\
+re_cursor_trail_length {}\n\
+re_cursor_trail_alpha {}\n\
+re_cursor_trail_fade {}\n\
+re_cursor_trail_taper {}\n\
+re_cursor_trail_sparkle_density {}\n\
+re_cursor_trail_sparkle_size {}\n\
+re_cursor_trail_sparkle_spread {}\n\
+re_cursor_trail_sparkle_speed {}\n\
+re_cursor_trail_helix_count {}\n\
+re_cursor_click_fx {}\n\
+re_cursor_click_style {}\n\
+re_cursor_click_color_mode {}\n\
+re_cursor_click_color {}\n\
+re_cursor_click_size {}\n\
+re_cursor_click_alpha {}\n\
+re_cursor_click_duration_ms {}\n\
+re_cursor_center_x {}\n\
+re_cursor_center_y {}\n\
 re_menu_anim_hover {}\n\
 re_menu_anim_settings {}\n\
 re_menu_anim_other {}\n\
@@ -2956,6 +3155,7 @@ re_pet_size {}\n\
 re_pet_alpha {}\n\
 re_freeze_kill {}\n\
 re_freeze_kill_on_ground {}\n\
+re_auto_refresh_browser {}\n\
 re_nameplate_finish_flag {}\n\
 re_nameplate_spec_dim {}\n\
 re_identity_hide {}\n\
@@ -3292,9 +3492,12 @@ re_screen_stretch_menus {}\n",
             i32::from(self.notify_center != 0),
             i32::from(self.notify_finish != 0),
             i32::from(self.notify_kill != 0),
+            i32::from(self.notify_kill_loaded_only != 0),
             i32::from(self.notify_friend_join != 0),
             i32::from(self.notify_friend_leave != 0),
             i32::from(self.notify_friend_death != 0),
+            i32::from(self.notify_friend_death_loaded_only != 0),
+            self.notify_friend_death_delay_ms.clamp(0, 2000),
             i32::from(self.notify_pause_move != 0),
             i32::from(self.notify_pause_pushed != 0),
             self.notify_pause_delay_ms.clamp(0, 2000),
@@ -3356,6 +3559,38 @@ re_screen_stretch_menus {}\n",
             i32::from(self.hide_chat_status != 0),
             i32::from(self.hide_chat_status_commands_only != 0),
             i32::from(self.menu_tee_cursor != 0),
+            i32::from(self.menu_cursor_click_fx != 0),
+            self.menu_cursor_click_style.clamp(0, 5),
+            self.menu_cursor_click_color_mode.clamp(0, 2),
+            self.menu_cursor_click_color & 0x00FF_FFFF,
+            self.menu_cursor_click_size.clamp(40, 220),
+            self.menu_cursor_click_alpha.clamp(10, 100),
+            self.menu_cursor_click_duration_ms.clamp(120, 1500),
+            self.menu_cursor_center_x.clamp(-100, 100),
+            self.menu_cursor_center_y.clamp(-100, 100),
+            i32::from(self.cursor_trail != 0),
+            self.cursor_trail_style.clamp(0, 6),
+            self.cursor_trail_color_mode.clamp(0, 3),
+            self.cursor_trail_color & 0x00FF_FFFF,
+            self.cursor_trail_width.clamp(0, 20),
+            self.cursor_trail_length.clamp(5, 100),
+            self.cursor_trail_alpha.clamp(1, 100),
+            i32::from(self.cursor_trail_fade != 0),
+            i32::from(self.cursor_trail_taper != 0),
+            self.cursor_trail_sparkle_density.clamp(1, 8),
+            self.cursor_trail_sparkle_size.clamp(50, 250),
+            self.cursor_trail_sparkle_spread.clamp(20, 250),
+            self.cursor_trail_sparkle_speed.clamp(0, 300),
+            self.cursor_trail_helix_count.clamp(2, 4),
+            i32::from(self.cursor_click_fx != 0),
+            self.cursor_click_style.clamp(0, 5),
+            self.cursor_click_color_mode.clamp(0, 2),
+            self.cursor_click_color & 0x00FF_FFFF,
+            self.cursor_click_size.clamp(40, 220),
+            self.cursor_click_alpha.clamp(10, 100),
+            self.cursor_click_duration_ms.clamp(120, 1500),
+            self.cursor_center_x.clamp(-100, 100),
+            self.cursor_center_y.clamp(-100, 100),
             i32::from(self.menu_anim_hover != 0),
             i32::from(self.menu_anim_settings != 0),
             i32::from(self.menu_anim_other != 0),
@@ -3505,6 +3740,7 @@ re_screen_stretch_menus {}\n",
             self.pet_alpha.clamp(10, 100),
             i32::from(self.freeze_kill != 0),
             i32::from(self.freeze_kill_on_ground != 0),
+            i32::from(self.auto_refresh_browser != 0),
             i32::from(self.nameplate_finish_flag != 0),
             i32::from(self.nameplate_spec_dim != 0),
             i32::from(self.identity_hide != 0),
@@ -3708,6 +3944,9 @@ re_screen_stretch_menus {}\n",
             "re_laser_glow_color" => Some((&mut self.laser_glow_color, false)),
             "re_shotgun_glow_color" => Some((&mut self.shotgun_glow_color, false)),
             "re_hook_glow_color" => Some((&mut self.hook_glow_color, false)),
+            "re_menu_cursor_click_color" => Some((&mut self.menu_cursor_click_color, false)),
+            "re_cursor_trail_color" => Some((&mut self.cursor_trail_color, false)),
+            "re_cursor_click_color" => Some((&mut self.cursor_click_color, false)),
             _ => None,
         }
     }
@@ -4356,9 +4595,12 @@ mod tests {
         assert_eq!(def.notify_center, 0);
         assert_eq!(def.notify_finish, 1);
         assert_eq!(def.notify_kill, 1);
+        assert_eq!(def.notify_kill_loaded_only, 0);
         assert_eq!(def.notify_friend_join, 0);
         assert_eq!(def.notify_friend_leave, 0);
         assert_eq!(def.notify_friend_death, 0);
+        assert_eq!(def.notify_friend_death_loaded_only, 0);
+        assert_eq!(def.notify_friend_death_delay_ms, 150);
         assert_eq!(def.notify_pause_move, 0);
         assert_eq!(def.notify_pause_pushed, 0);
         assert_eq!(def.notify_pause_delay_ms, 500);
@@ -4367,9 +4609,12 @@ mod tests {
             notify_center: 1,
             notify_finish: 0,
             notify_kill: 0,
+            notify_kill_loaded_only: 1,
             notify_friend_join: 1,
             notify_friend_leave: 1,
             notify_friend_death: 1,
+            notify_friend_death_loaded_only: 1,
+            notify_friend_death_delay_ms: 350,
             notify_pause_move: 1,
             notify_pause_pushed: 1,
             notify_pause_delay_ms: 750,
@@ -4448,6 +4693,38 @@ mod tests {
             hide_chat_status: 1,
             hide_chat_status_commands_only: 1,
             menu_tee_cursor: 1,
+            menu_cursor_click_fx: 1,
+            menu_cursor_click_style: 3,
+            menu_cursor_click_color_mode: 2,
+            menu_cursor_click_color: 123_456,
+            menu_cursor_click_size: 140,
+            menu_cursor_click_alpha: 75,
+            menu_cursor_click_duration_ms: 480,
+            menu_cursor_center_x: -45,
+            menu_cursor_center_y: 30,
+            cursor_trail: 1,
+            cursor_trail_style: 6,
+            cursor_trail_color_mode: 1,
+            cursor_trail_color: 654_321,
+            cursor_trail_width: 8,
+            cursor_trail_length: 42,
+            cursor_trail_alpha: 90,
+            cursor_trail_fade: 0,
+            cursor_trail_taper: 0,
+            cursor_trail_sparkle_density: 6,
+            cursor_trail_sparkle_size: 130,
+            cursor_trail_sparkle_spread: 150,
+            cursor_trail_sparkle_speed: 140,
+            cursor_trail_helix_count: 3,
+            cursor_click_fx: 1,
+            cursor_click_style: 5,
+            cursor_click_color_mode: 1,
+            cursor_click_color: 777_888,
+            cursor_click_size: 150,
+            cursor_click_alpha: 85,
+            cursor_click_duration_ms: 520,
+            cursor_center_x: 20,
+            cursor_center_y: -35,
             menu_anim_hover: 1,
             menu_anim_settings: 1,
             menu_anim_other: 1,
@@ -4623,6 +4900,7 @@ mod tests {
             pet_alpha: 75,
             freeze_kill: 1,
             freeze_kill_on_ground: 1,
+            auto_refresh_browser: 1,
             nameplate_finish_flag: 1,
             nameplate_spec_dim: 1,
             identity_hide: 1,

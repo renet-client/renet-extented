@@ -11,10 +11,10 @@ use super::widgets::{
 use crate::commands::{
     CMD_NOTIFY_ACCENT, CMD_NOTIFY_ACCENT_SIDE, CMD_NOTIFY_ANIM, CMD_NOTIFY_BG_ALPHA,
     CMD_NOTIFY_BG_COLOR, CMD_NOTIFY_CENTER, CMD_NOTIFY_DURATION_MS, CMD_NOTIFY_FINISH,
-    CMD_NOTIFY_FONT_SIZE, CMD_NOTIFY_FRIEND_DEATH, CMD_NOTIFY_FRIEND_JOIN,
-    CMD_NOTIFY_FRIEND_LEAVE, CMD_NOTIFY_GAP,
-    CMD_NOTIFY_ICONS, CMD_NOTIFY_KILL, CMD_NOTIFY_LAST_ALIVE,
-    CMD_NOTIFY_LAST_ALIVE_IGNORE_DUMMY, CMD_NOTIFY_LAST_ALIVE_OTHERS,
+    CMD_NOTIFY_FONT_SIZE, CMD_NOTIFY_FRIEND_DEATH, CMD_NOTIFY_FRIEND_DEATH_DELAY_MS,
+    CMD_NOTIFY_FRIEND_DEATH_LOADED_ONLY, CMD_NOTIFY_FRIEND_JOIN, CMD_NOTIFY_FRIEND_LEAVE,
+    CMD_NOTIFY_GAP, CMD_NOTIFY_ICONS, CMD_NOTIFY_KILL, CMD_NOTIFY_KILL_LOADED_ONLY,
+    CMD_NOTIFY_LAST_ALIVE, CMD_NOTIFY_LAST_ALIVE_IGNORE_DUMMY, CMD_NOTIFY_LAST_ALIVE_OTHERS,
     CMD_NOTIFY_LAST_ALIVE_TEAM_ONLY, CMD_NOTIFY_MAX_VISIBLE, CMD_NOTIFY_OFFSET_Y,
     CMD_NOTIFY_PAUSE_DELAY_MS, CMD_NOTIFY_PAUSE_MOVE, CMD_NOTIFY_PAUSE_PUSHED,
     CMD_NOTIFY_PROGRESS, CMD_NOTIFY_PROGRESS_POS, CMD_NOTIFY_ROUNDING, CMD_NOTIFY_TEXT_ALPHA,
@@ -29,9 +29,12 @@ pub(super) struct NotificationCenterUiState {
     pub enable_id: UiId,
     pub finish_id: UiId,
     pub kill_id: UiId,
+    pub kill_loaded_only_id: UiId,
     pub friend_join_id: UiId,
     pub friend_leave_id: UiId,
     pub friend_death_id: UiId,
+    pub friend_death_loaded_only_id: UiId,
+    pub friend_death_delay_ms: ExtSliderState,
     pub pause_move_id: UiId,
     pub pause_pushed_id: UiId,
     pub pause_delay_ms: ExtSliderState,
@@ -65,9 +68,12 @@ impl Default for NotificationCenterUiState {
             enable_id: UiId::new_unique(),
             finish_id: UiId::new_unique(),
             kill_id: UiId::new_unique(),
+            kill_loaded_only_id: UiId::new_unique(),
             friend_join_id: UiId::new_unique(),
             friend_leave_id: UiId::new_unique(),
             friend_death_id: UiId::new_unique(),
+            friend_death_loaded_only_id: UiId::new_unique(),
+            friend_death_delay_ms: ExtSliderState::default(),
             pause_move_id: UiId::new_unique(),
             pause_pushed_id: UiId::new_unique(),
             pause_delay_ms: ExtSliderState::default(),
@@ -123,7 +129,10 @@ fn render_events_box(
     let rows = if !enabled {
         1
     } else {
-        9 + usize::from(cfg.notify_pause_move != 0) + 3 * usize::from(cfg.notify_last_alive != 0)
+        9 + usize::from(cfg.notify_kill != 0)
+            + 2 * usize::from(cfg.notify_friend_death != 0)
+            + usize::from(cfg.notify_pause_move != 0)
+            + 3 * usize::from(cfg.notify_last_alive != 0)
     };
     let help = host.localize("Shows animated top-right notifications while connected to a server. Finish and death notifications replace the corresponding default Info Messages in Appearance settings while enabled.");
     let (mut area, clipped) = begin_section_box(
@@ -161,57 +170,118 @@ fn render_events_box(
         return changed;
     }
 
-    let event_checks = [
-        (
-            state.finish_id,
-            "Finish messages",
-            &mut cfg.notify_finish,
-            &CMD_NOTIFY_FINISH,
-        ),
-        (
-            state.kill_id,
-            "Death & kill messages",
-            &mut cfg.notify_kill,
-            &CMD_NOTIFY_KILL,
-        ),
-        (
-            state.friend_join_id,
-            "Friend joined server",
-            &mut cfg.notify_friend_join,
-            &CMD_NOTIFY_FRIEND_JOIN,
-        ),
-        (
-            state.friend_leave_id,
-            "Friend left server",
-            &mut cfg.notify_friend_leave,
-            &CMD_NOTIFY_FRIEND_LEAVE,
-        ),
-        (
-            state.friend_death_id,
-            "Friend died",
-            &mut cfg.notify_friend_death,
-            &CMD_NOTIFY_FRIEND_DEATH,
-        ),
-        (
-            state.pause_move_id,
-            "Tee movement while paused",
-            &mut cfg.notify_pause_move,
-            &CMD_NOTIFY_PAUSE_MOVE,
-        ),
-    ];
-    for (id, label, value, cmd) in event_checks {
-        let row = next_row(&mut area);
+    let finish_row = next_row(&mut area);
+    changed |= ext_checkbox(
+        ui,
+        host,
+        state.finish_id,
+        &host.localize("Finish messages"),
+        &mut cfg.notify_finish,
+        &finish_row,
+        ROW_HEIGHT,
+        &CMD_NOTIFY_FINISH,
+    );
+
+    let kill_row = next_row(&mut area);
+    changed |= ext_checkbox(
+        ui,
+        host,
+        state.kill_id,
+        &host.localize("Death & kill messages"),
+        &mut cfg.notify_kill,
+        &kill_row,
+        ROW_HEIGHT,
+        &CMD_NOTIFY_KILL,
+    );
+    if cfg.notify_kill != 0 {
+        let sub_row = next_row(&mut area).v_split_left(14.0).1;
         changed |= ext_checkbox(
             ui,
             host,
-            id,
-            &host.localize(label),
-            value,
-            &row,
+            state.kill_loaded_only_id,
+            &host.localize("Only if in loaded area"),
+            &mut cfg.notify_kill_loaded_only,
+            &sub_row,
             ROW_HEIGHT,
-            cmd,
+            &CMD_NOTIFY_KILL_LOADED_ONLY,
         );
     }
+
+    let join_row = next_row(&mut area);
+    changed |= ext_checkbox(
+        ui,
+        host,
+        state.friend_join_id,
+        &host.localize("Friend joined server"),
+        &mut cfg.notify_friend_join,
+        &join_row,
+        ROW_HEIGHT,
+        &CMD_NOTIFY_FRIEND_JOIN,
+    );
+
+    let leave_row = next_row(&mut area);
+    changed |= ext_checkbox(
+        ui,
+        host,
+        state.friend_leave_id,
+        &host.localize("Friend left server"),
+        &mut cfg.notify_friend_leave,
+        &leave_row,
+        ROW_HEIGHT,
+        &CMD_NOTIFY_FRIEND_LEAVE,
+    );
+
+    let friend_death_row = next_row(&mut area);
+    changed |= ext_checkbox(
+        ui,
+        host,
+        state.friend_death_id,
+        &host.localize("Friend died"),
+        &mut cfg.notify_friend_death,
+        &friend_death_row,
+        ROW_HEIGHT,
+        &CMD_NOTIFY_FRIEND_DEATH,
+    );
+    if cfg.notify_friend_death != 0 {
+        let loaded_row = next_row(&mut area).v_split_left(14.0).1;
+        changed |= ext_checkbox(
+            ui,
+            host,
+            state.friend_death_loaded_only_id,
+            &host.localize("Only if in loaded area"),
+            &mut cfg.notify_friend_death_loaded_only,
+            &loaded_row,
+            ROW_HEIGHT,
+            &CMD_NOTIFY_FRIEND_DEATH_LOADED_ONLY,
+        );
+
+        let delay_row = next_row(&mut area).v_split_left(14.0).1;
+        changed |= ext_slider(
+            ui,
+            host,
+            &state.friend_death_delay_ms,
+            &mut cfg.notify_friend_death_delay_ms,
+            &delay_row,
+            &host.localize("Friend death delay"),
+            0,
+            2000,
+            0,
+            " ms",
+            &CMD_NOTIFY_FRIEND_DEATH_DELAY_MS,
+        );
+    }
+
+    let pause_move_row = next_row(&mut area);
+    changed |= ext_checkbox(
+        ui,
+        host,
+        state.pause_move_id,
+        &host.localize("Tee movement while paused"),
+        &mut cfg.notify_pause_move,
+        &pause_move_row,
+        ROW_HEIGHT,
+        &CMD_NOTIFY_PAUSE_MOVE,
+    );
 
     if cfg.notify_pause_move != 0 {
         let row = next_row(&mut area);

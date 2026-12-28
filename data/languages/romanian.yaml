@@ -1,4 +1,5 @@
 translations:
+  "Auto-refresh servers on open": ""
   "Revert %s": ""
   "Revert err": ""
   "Close pause menu on position change": ""
@@ -1502,6 +1503,16 @@ translations:
   "Stretches the image without lowering render resolution, keeping picture sharpness and detail intact (unlike stretching via a lower screen resolution).": ""
   "Pistol FX": ""
   "Glow intensity": ""
+  "Only if in loaded area": ""
+  "Friend death delay": ""
+  "Game cursor FX": ""
+  "Cursor trail": ""
+  "Click effects": ""
+  "Menu cursor FX": ""
+  "Ripple ring": ""
+  "Sparkle burst": ""
+  "Star burst": ""
+  "Center calibration": ""
 contexts:
   "Graphics error":
     "Failed during initialization. Try to change gfx_backend to OpenGL or Vulkan in settings_ddnet.cfg in the config directory and try again.": "Eșuat în timpul inițializării. Încercați să schimbați gfx_backend la OpenGL sau Vulkan în settings_ddnet.cfg din dosarul de configurare și încercați din nou."

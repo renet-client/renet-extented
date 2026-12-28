@@ -1,4 +1,5 @@
 translations:
+  "Auto-refresh servers on open": "Автообновление серверов при открытии"
   "Profiles": "Профили"
   "Your profile": "Ваш профиль"
   "After Load": "После загрузки"
@@ -1551,6 +1552,16 @@ translations:
   "Stretches the image without lowering render resolution, keeping picture sharpness and detail intact (unlike stretching via a lower screen resolution).": "Отличается от обычного растягивания через низкое разрешение тем, что картинка рендерится в нативном разрешении и не теряет чёткость."
   "Pistol FX": "Эффекты пистолета"
   "Glow intensity": "Яркость свечения"
+  "Only if in loaded area": "Только если в зоне прогрузки"
+  "Friend death delay": "Задержка смерти друга"
+  "Game cursor FX": "Эффекты игрового курсора"
+  "Cursor trail": "Шлейф курсора"
+  "Click effects": "Эффекты нажатия"
+  "Menu cursor FX": "Эффекты курсора меню"
+  "Ripple ring": "Волновое кольцо"
+  "Sparkle burst": "Всплеск искр"
+  "Star burst": "Вспышка звёзд"
+  "Center calibration": "Калибровка центра"
 contexts:
   "Start menu":
     "Play": "Играть"

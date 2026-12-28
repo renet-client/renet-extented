@@ -55,6 +55,14 @@ Shows a vertical indicator from your tee up to its maximum jump apex so you can 
 - **Other animations**: animates main menu opening, dropdown selector open/close transitions, dialogs and popups, checkbox toggles and reset buttons, text input focus/caret movement/typing, and slider movement.
 - **UI sounds**: enables interface sound feedback (`hover`, `activate`, `adjust`, `open`, `close`, `enable`, `disable`, `focus`, `tab`), revealing individual selectors for **Hover**, **Button**, **Checkbox**, **Slider**, **Menu open**, **Menu close**, **Text input**, and **Tab** (each selectable as **No sound** or any bundled English clip name with instant preview).
 
+### Menu cursor FX
+
+Displays animated click burst effects around the menu cursor whenever you click in menus:
+
+- Choose from 6 visual styles: **Ripple ring**, **Shockwave Nova**, **Sparkle burst**, **Magic circle**, **Star burst**, and **New Year**.
+- Pick **Color mode** (**Solid** custom color, **Tee color**, or **RGB**) and customize **Size** (`40–220%`), **Opacity** (`10–100%`), and **Duration** (`120–1500 ms`).
+- **Center calibration**: preview your current menu cursor texture and drag the red center marker to adjust where click effects originate (or **Reset** back to `0%, 0%`).
+
 ### Pet
 
 Renders a local companion pet tee that follows your movement smoothly in-game:
@@ -164,6 +172,14 @@ Draws smooth motion trails behind your tee (and optionally **Other players**):
 - Choose from 7 trail styles: **Simple**, **Sparkle pixels**, **Neon glow**, **Helix** (`2–4` strands), **Plasma orbs**, **New Year** (leaving spinning vector snowflakes along your path), and **Constellation** (animating twinkling stars connected by glowing constellation lines), with density, particle size, spread, and animation speed controls on particle styles.
 - Color the trail using a **Solid** custom color, **Tee color**, **RGB**, or **Speed**-based coloring.
 - Customize trail width, length, opacity, **Fade**, and **Taper**.
+
+### Game cursor FX
+
+Adds stylized motion trails behind your in-game cursor and animated burst effects around it on mouse clicks:
+
+- **Cursor trail**: draws a smooth screen-relative trail behind your in-game cursor using the 7 **Tee tail** styles (**Simple**, **Sparkle pixels**, **Neon glow**, **Helix**, **Plasma orbs**, **New Year**, and **Constellation**), **Solid** / **Tee color** / **RGB** / **Speed** coloring, and configurable width, lifetime length, opacity, **Fade**, **Taper**, and style particle options.
+- **Click effects**: triggers an expanding procedural effect around the in-game cursor on mouse clicks (**Ripple ring**, **Shockwave Nova**, **Sparkle burst**, **Magic circle**, **Star burst**, or **New Year**) with customizable **Color mode**, **Size**, **Opacity**, and **Duration**.
+- **Center calibration**: preview the game cursor texture and drag the red center marker to choose the exact anchor point on the cursor sprite for both the trail and click effects (with a **Reset** button).
 
 ### Cursor draw
 
@@ -275,6 +291,7 @@ Stretches the viewport aspect ratio while keeping your native display resolution
 - **Show muted icon in TAB**: displays a red muted icon next to the nicknames of players you have muted in the scoreboard.
 - **Log muted player messages in console**: logs messages sent by muted players to the client console while keeping them hidden from the in-game chat.
 - **Death on touching freeze**: automatically kills/resets your tee when frozen, with an **If tee has fallen** sub-option to trigger only when frozen while on solid ground.
+- **Auto-refresh servers on open**: automatically refreshes the active server browser tab whenever you open the server browser from the start menu, another menu page, or the in-game pause menu.
 
 ### Accidental press protection
 
@@ -316,9 +333,9 @@ Displays animated toast notifications in the top-right corner while connected to
 
 - **Event toggles** (available once enabled):
   - **Finish messages** (enabled by default): displays race finishes and personal records in the notification center and disables the default **Show finish messages** option in **Appearance** until turned back off.
-  - **Death & kill messages** (enabled by default): displays kills, deaths, and team deaths in the notification center and disables the default **Show kill messages** option in **Appearance** until turned back off. When either finish or death/kill notifications are turned off, any remaining default top-right messages automatically shift left while overlapped by active notifications.
+  - **Death & kill messages** (enabled by default): displays kills, deaths, and team deaths in the notification center and disables the default **Show kill messages** option in **Appearance** until turned back off (or until **Only if in loaded area** is enabled, in which case deaths outside your loaded area continue using the default HUD kill feed). When either finish or death/kill notifications are turned off, any remaining default top-right messages automatically shift left while overlapped by active notifications.
   - **Friend joined server** and **Friend left server**: notifies you when a friend connects to or disconnects from the server, showing their nickname and tee skin.
-  - **Friend died**: sends separate friend-death notifications and hides friends' deaths from the default top-right kill feed (and from **Death & kill messages** so you never get duplicate notifications when both are enabled). When turned off, friends' deaths behave like normal players.
+  - **Friend died**: sends separate friend-death notifications and hides friends' deaths from the default top-right kill feed (and from **Death & kill messages** so you never get duplicate notifications when both are enabled). Includes an **Only if in loaded area** toggle to keep deaths outside your loaded area in the default HUD kill feed, and a **Friend death delay** slider (`0–2000 ms`, default `150 ms`) so disconnecting friends do not trigger duplicate death notifications alongside leave notifications. When turned off, friends' deaths behave like normal players.
   - **Tee movement while paused**: notifies you when you press **Left**, **Right**, or **Jump** while locally paused or spectating (with a configurable hold threshold defaulting to `500 ms`, repeating every 2 seconds during continuous movement).
   - **Tee moved while paused/spec**: records your tee's position when entering pause or spectate and notifies you whenever external forces (such as another player pushing or hooking your tee) move it to new coordinates, updating the saved position after each move so repeated pushes continue notifying.
   - **Last alive in team**: notifies you once whenever only one unfrozen player remains in your team, with **If another player is unfrozen** (enabled by default), **Only in team**, and **Ignore dummy** (excludes your connected dummy so solo play with your dummy never notifies) filters.

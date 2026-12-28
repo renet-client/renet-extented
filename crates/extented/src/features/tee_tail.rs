@@ -66,6 +66,40 @@ pub struct TeeTailInput<'a> {
     pub alpha_mul: f32,
 }
 
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct TrailRenderParams {
+    pub style: i32,
+    pub width: i32,
+    pub taper: bool,
+    pub sparkle_density: i32,
+    pub sparkle_size: i32,
+    pub sparkle_spread: i32,
+    pub sparkle_speed: i32,
+    pub helix_count: i32,
+    pub min_width_scale: f32,
+    pub constellation_min_spacing: f32,
+    pub constellation_max_link_dist: f32,
+}
+
+impl TrailRenderParams {
+    pub(crate) fn from_tee_tail(cfg: &ExtentedConfig) -> Self {
+        let spread_mul = cfg.tee_tail_sparkle_spread.clamp(20, 250) as f32 / 100.0;
+        Self {
+            style: cfg.tee_tail_style,
+            width: cfg.tee_tail_width,
+            taper: cfg.tee_tail_taper != 0,
+            sparkle_density: cfg.tee_tail_sparkle_density,
+            sparkle_size: cfg.tee_tail_sparkle_size,
+            sparkle_spread: cfg.tee_tail_sparkle_spread,
+            sparkle_speed: cfg.tee_tail_sparkle_speed,
+            helix_count: cfg.tee_tail_helix_count,
+            min_width_scale: 1.0,
+            constellation_min_spacing: 16.0,
+            constellation_max_link_dist: (125.0 * spread_mul).clamp(55.0, 260.0),
+        }
+    }
+}
+
 /// Ring-buffer position history for tee tails across all clients.
 #[derive(Clone, Debug)]
 pub struct TeeTailTracker {
@@ -134,7 +168,8 @@ impl TeeTailTracker {
         }
 
         let time_ticks = start_tick as f32 + intra;
-        render_nodes_with_style(gfx, cfg, input.client_id, time_ticks, &mut nodes);
+        let params = TrailRenderParams::from_tee_tail(cfg);
+        render_trail_nodes_with_style(gfx, &params, input.client_id, time_ticks, &mut nodes);
     }
 
     fn build_nodes(
@@ -273,35 +308,35 @@ fn speed_node_color(nodes: &[TrailNode], idx: usize) -> ColorRgba {
     hsl_to_rgb(ColorHsla::new(h, s, l, 1.0))
 }
 
-fn render_nodes_with_style(
+pub(crate) fn render_trail_nodes_with_style(
     gfx: &mut Graphics,
-    cfg: &ExtentedConfig,
+    params: &TrailRenderParams,
     client_id: usize,
     time_ticks: f32,
     nodes: &mut [TrailNode],
 ) {
-    match cfg.tee_tail_style.clamp(0, 6) {
+    match params.style.clamp(0, 6) {
         TEE_TAIL_STYLE_SPARKLE_PIXELS => {
-            draw_sparkle_pixels_trail(gfx, cfg, client_id, time_ticks, nodes);
+            draw_sparkle_pixels_trail(gfx, params, client_id, time_ticks, nodes);
         }
         TEE_TAIL_STYLE_NEON_GLOW => {
-            draw_neon_glow_trail(gfx, cfg, client_id, time_ticks, nodes);
+            draw_neon_glow_trail(gfx, params, client_id, time_ticks, nodes);
         }
         TEE_TAIL_STYLE_HELIX => {
-            draw_helix_trail(gfx, cfg, time_ticks, nodes);
+            draw_helix_trail(gfx, params, time_ticks, nodes);
         }
         TEE_TAIL_STYLE_PLASMA_ORBS => {
-            draw_plasma_orbs_trail(gfx, cfg, time_ticks, nodes);
+            draw_plasma_orbs_trail(gfx, params, time_ticks, nodes);
         }
         TEE_TAIL_STYLE_NEW_YEAR => {
-            draw_new_year_trail(gfx, cfg, client_id, time_ticks, nodes);
+            draw_new_year_trail(gfx, params, client_id, time_ticks, nodes);
         }
         TEE_TAIL_STYLE_CONSTELLATION => {
-            draw_constellation_trail(gfx, cfg, client_id, time_ticks, nodes);
+            draw_constellation_trail(gfx, params, client_id, time_ticks, nodes);
         }
         _ => {
             compute_simple_ribbon_edges(nodes);
-            draw_simple_trail(gfx, cfg.tee_tail_width == 0, nodes);
+            draw_simple_trail(gfx, params.width == 0, nodes);
         }
     }
 }
@@ -482,20 +517,21 @@ fn draw_seamless_ribbon_layer(
 
 fn draw_sparkle_pixels_trail(
     gfx: &mut Graphics,
-    cfg: &ExtentedConfig,
+    params: &TrailRenderParams,
     client_id: usize,
     time_ticks: f32,
     nodes: &mut [TrailNode],
 ) {
+    let mw = params.min_width_scale;
     gfx.texture_clear();
     gfx.blend_additive();
-    draw_seamless_ribbon_layer(gfx, nodes, 0.52, 4.5, 0.9, 0.24, 0.1);
+    draw_seamless_ribbon_layer(gfx, nodes, 0.52, 4.5 * mw, 0.9, 0.24, 0.1);
 
-    let density = cfg.tee_tail_sparkle_density.clamp(1, 8) as u32;
-    let size_mul = cfg.tee_tail_sparkle_size.clamp(50, 250) as f32 / 100.0;
-    let spread_mul = cfg.tee_tail_sparkle_spread.clamp(20, 250) as f32 / 100.0;
-    let speed_mul = cfg.tee_tail_sparkle_speed.clamp(0, 300) as f32 / 100.0;
-    let base_spread = (cfg.tee_tail_width.clamp(0, 20) as f32).max(5.0) * spread_mul;
+    let density = params.sparkle_density.clamp(1, 8) as u32;
+    let size_mul = params.sparkle_size.clamp(50, 250) as f32 / 100.0;
+    let spread_mul = params.sparkle_spread.clamp(20, 250) as f32 / 100.0;
+    let speed_mul = params.sparkle_speed.clamp(0, 300) as f32 / 100.0;
+    let base_spread = (params.width.clamp(0, 20) as f32).max(5.0 * mw) * spread_mul;
     let len_f = nodes.len().max(2) as f32;
 
     gfx.quads_begin();
@@ -506,7 +542,7 @@ fn draw_sparkle_pixels_trail(
         let node = &nodes[i];
         let life = (1.0 - i as f32 / len_f).clamp(0.0, 1.0);
         let age = (time_ticks - node.tick as f32).max(0.0) * speed_mul;
-        let taper = if cfg.tee_tail_taper != 0 { life } else { 1.0 };
+        let taper = if params.taper { life } else { 1.0 };
 
         for k in 0..density {
             let base_seed = (node.tick as u32)
@@ -554,20 +590,21 @@ fn draw_sparkle_pixels_trail(
 
 fn draw_neon_glow_trail(
     gfx: &mut Graphics,
-    cfg: &ExtentedConfig,
+    params: &TrailRenderParams,
     client_id: usize,
     time_ticks: f32,
     nodes: &mut [TrailNode],
 ) {
+    let mw = params.min_width_scale;
     gfx.texture_clear();
     gfx.blend_additive();
     // Use proportional taper exponent (0.72 on core) so the inner core fades cleanly to the tip
     // without shrinking prematurely or leaving additive joint seams.
-    draw_seamless_ribbon_layer(gfx, nodes, 2.35, 6.0, 1.0, 0.18, 0.05);
-    draw_seamless_ribbon_layer(gfx, nodes, 1.0, 5.0, 0.88, 0.62, 0.18);
-    draw_seamless_ribbon_layer(gfx, nodes, 0.40, 4.0, 0.72, 0.88, 0.82);
+    draw_seamless_ribbon_layer(gfx, nodes, 2.35, 6.0 * mw, 1.0, 0.18, 0.05);
+    draw_seamless_ribbon_layer(gfx, nodes, 1.0, 5.0 * mw, 0.88, 0.62, 0.18);
+    draw_seamless_ribbon_layer(gfx, nodes, 0.40, 4.0 * mw, 0.72, 0.88, 0.82);
 
-    let w_base = (cfg.tee_tail_width.clamp(0, 20) as f32).max(5.0);
+    let w_base = (params.width.clamp(0, 20) as f32).max(5.0 * mw);
     gfx.quads_begin();
     for i in 1..(nodes.len() - 1) {
         if should_skip_segment(nodes, i - 1) {
@@ -597,24 +634,25 @@ fn draw_neon_glow_trail(
 
 fn draw_helix_trail(
     gfx: &mut Graphics,
-    cfg: &ExtentedConfig,
+    params: &TrailRenderParams,
     time_ticks: f32,
     nodes: &mut [TrailNode],
 ) {
-    let strands = cfg.tee_tail_helix_count.clamp(2, 4) as usize;
-    let base_amp = (cfg.tee_tail_width.clamp(0, 20) as f32).max(5.0) * 0.95;
+    let mw = params.min_width_scale;
+    let strands = params.helix_count.clamp(2, 4) as usize;
+    let base_amp = (params.width.clamp(0, 20) as f32).max(5.0 * mw) * 0.95;
     let strand_w = if strands >= 4 {
-        1.55
+        1.55 * mw
     } else if strands == 3 {
-        1.75
+        1.75 * mw
     } else {
-        2.0
+        2.0 * mw
     };
     let count = nodes.len();
 
     gfx.texture_clear();
     gfx.blend_additive();
-    draw_seamless_ribbon_layer(gfx, nodes, 0.34, 3.0, 1.0, 0.13, 0.25);
+    draw_seamless_ribbon_layer(gfx, nodes, 0.34, 3.0 * mw, 1.0, 0.13, 0.25);
 
     let mut strand = Vec::with_capacity(count);
     for s in 0..strands {
@@ -628,7 +666,7 @@ fn draw_helix_trail(
             };
             let perp = Vec2::new(-dir.y, dir.x);
             let phase = nodes[i].tick as f32 * 0.48 - time_ticks * 0.08 + phase_offset;
-            let amp = (base_amp * nodes[i].taper_scale).max(1.5);
+            let amp = (base_amp * nodes[i].taper_scale).max(1.5 * mw);
             let depth = 0.68 + 0.32 * phase.cos();
             let mut n = nodes[i];
             n.pos = nodes[i].pos + perp * (phase.sin() * amp);
@@ -638,8 +676,8 @@ fn draw_helix_trail(
         }
 
         let white_mix = if s == 0 { 0.52 } else { 0.24 };
-        draw_seamless_ribbon_layer(gfx, &mut strand, 1.9, 2.2, 0.85, 0.24, 0.08);
-        draw_seamless_ribbon_layer(gfx, &mut strand, 0.9, 1.4, 0.85, 0.86, white_mix);
+        draw_seamless_ribbon_layer(gfx, &mut strand, 1.9, 2.2 * mw, 0.85, 0.24, 0.08);
+        draw_seamless_ribbon_layer(gfx, &mut strand, 0.9, 1.4 * mw, 0.85, 0.86, white_mix);
     }
 
     gfx.blend_normal();
@@ -648,16 +686,17 @@ fn draw_helix_trail(
 
 fn draw_plasma_orbs_trail(
     gfx: &mut Graphics,
-    cfg: &ExtentedConfig,
+    params: &TrailRenderParams,
     time_ticks: f32,
     nodes: &mut [TrailNode],
 ) {
+    let mw = params.min_width_scale;
     gfx.texture_clear();
     gfx.blend_additive();
-    draw_seamless_ribbon_layer(gfx, nodes, 0.42, 4.0, 0.9, 0.16, 0.15);
+    draw_seamless_ribbon_layer(gfx, nodes, 0.42, 4.0 * mw, 0.9, 0.16, 0.15);
 
     let step = if nodes.len() > 45 { 2 } else { 1 };
-    let min_w = (cfg.tee_tail_width.clamp(0, 20) as f32).max(5.0) * 0.4;
+    let min_w = (params.width.clamp(0, 20) as f32).max(5.0 * mw) * 0.4;
     gfx.quads_begin();
     let mut i = 1usize;
     while i < nodes.len() - 1 {
@@ -697,20 +736,21 @@ struct ConstellationStar {
 
 fn draw_new_year_trail(
     gfx: &mut Graphics,
-    cfg: &ExtentedConfig,
+    params: &TrailRenderParams,
     client_id: usize,
     time_ticks: f32,
     nodes: &mut [TrailNode],
 ) {
+    let mw = params.min_width_scale;
     gfx.texture_clear();
     gfx.blend_additive();
-    draw_seamless_ribbon_layer(gfx, nodes, 0.36, 3.0, 0.9, 0.10, 0.60);
+    draw_seamless_ribbon_layer(gfx, nodes, 0.36, 3.0 * mw, 0.9, 0.10, 0.60);
 
-    let density = cfg.tee_tail_sparkle_density.clamp(1, 8) as usize;
-    let size_mul = cfg.tee_tail_sparkle_size.clamp(50, 250) as f32 / 100.0;
-    let spread_mul = cfg.tee_tail_sparkle_spread.clamp(20, 250) as f32 / 100.0;
-    let speed_mul = cfg.tee_tail_sparkle_speed.clamp(0, 300) as f32 / 100.0;
-    let spread = (cfg.tee_tail_width.clamp(0, 20) as f32).max(6.0) * 1.15 * spread_mul;
+    let density = params.sparkle_density.clamp(1, 8) as usize;
+    let size_mul = params.sparkle_size.clamp(50, 250) as f32 / 100.0;
+    let spread_mul = params.sparkle_spread.clamp(20, 250) as f32 / 100.0;
+    let speed_mul = params.sparkle_speed.clamp(0, 300) as f32 / 100.0;
+    let spread = (params.width.clamp(0, 20) as f32).max(6.0 * mw) * 1.15 * spread_mul;
     let len_f = nodes.len().max(2) as f32;
     let flake_per_node = (density + 1) / 3;
     let stride = if density <= 2 { 2usize } else { 1usize };
@@ -725,7 +765,7 @@ fn draw_new_year_trail(
         let node = &nodes[i];
         let life = (1.0 - i as f32 / len_f).clamp(0.0, 1.0);
         let age = (time_ticks - node.tick as f32).max(0.0);
-        let taper = if cfg.tee_tail_taper != 0 { life } else { 1.0 };
+        let taper = if params.taper { life } else { 1.0 };
 
         for k in 0..flake_per_node {
             let seed = (node.tick as u32)
@@ -759,16 +799,17 @@ fn draw_new_year_trail(
 }
 
 fn collect_constellation_stars(
-    cfg: &ExtentedConfig,
+    params: &TrailRenderParams,
     client_id: usize,
     time_ticks: f32,
     nodes: &[TrailNode],
 ) -> Vec<ConstellationStar> {
-    let density = cfg.tee_tail_sparkle_density.clamp(1, 8);
-    let size_mul = cfg.tee_tail_sparkle_size.clamp(50, 250) as f32 / 100.0;
-    let spread_mul = cfg.tee_tail_sparkle_spread.clamp(20, 250) as f32 / 100.0;
-    let speed_mul = cfg.tee_tail_sparkle_speed.clamp(0, 300) as f32 / 100.0;
-    let spread = (cfg.tee_tail_width.clamp(0, 20) as f32).max(6.0) * 1.4 * spread_mul;
+    let mw = params.min_width_scale;
+    let density = params.sparkle_density.clamp(1, 8);
+    let size_mul = params.sparkle_size.clamp(50, 250) as f32 / 100.0;
+    let spread_mul = params.sparkle_spread.clamp(20, 250) as f32 / 100.0;
+    let speed_mul = params.sparkle_speed.clamp(0, 300) as f32 / 100.0;
+    let spread = (params.width.clamp(0, 20) as f32).max(6.0 * mw) * 1.4 * spread_mul;
     let tick_stride = (5 - (density / 2).min(3)).max(2);
     let len_f = nodes.len().max(2) as f32;
 
@@ -787,13 +828,13 @@ fn collect_constellation_stars(
         let offset = Vec2::new(ang.cos(), ang.sin()) * ((0.20 + h1 * 0.80) * spread);
         let pos = node.pos + offset;
         if let Some(prev) = stars.last()
-            && distance(prev.pos, pos) < 16.0
+            && distance(prev.pos, pos) < params.constellation_min_spacing
         {
             continue;
         }
 
         let life = (1.0 - i as f32 / len_f).clamp(0.0, 1.0);
-        let taper = if cfg.tee_tail_taper != 0 { life } else { 1.0 };
+        let taper = if params.taper { life } else { 1.0 };
         let age = (time_ticks - node.tick as f32).max(0.0);
         let appear = (age / 4.5).clamp(0.0, 1.0);
         let pop = if appear < 1.0 {
@@ -828,19 +869,18 @@ fn has_segment_break(nodes: &[TrailNode], from_idx: usize, to_idx: usize) -> boo
 
 fn draw_constellation_trail(
     gfx: &mut Graphics,
-    cfg: &ExtentedConfig,
+    params: &TrailRenderParams,
     client_id: usize,
     time_ticks: f32,
     nodes: &mut [TrailNode],
 ) {
-    let stars = collect_constellation_stars(cfg, client_id, time_ticks, nodes);
+    let stars = collect_constellation_stars(params, client_id, time_ticks, nodes);
     if stars.is_empty() {
         return;
     }
-    let spread_mul = cfg.tee_tail_sparkle_spread.clamp(20, 250) as f32 / 100.0;
-    let speed_mul = cfg.tee_tail_sparkle_speed.clamp(0, 300) as f32 / 100.0;
-    let max_link_dist = (125.0 * spread_mul).clamp(55.0, 260.0);
-    let line_w = (cfg.tee_tail_width.clamp(0, 20) as f32 * 0.14).clamp(1.0, 2.6);
+    let speed_mul = params.sparkle_speed.clamp(0, 300) as f32 / 100.0;
+    let max_link_dist = params.constellation_max_link_dist;
+    let line_w = (params.width.clamp(0, 20) as f32 * 0.14).clamp(1.0 * params.min_width_scale, 2.6);
 
     gfx.texture_clear();
     gfx.blend_additive();
@@ -1015,7 +1055,8 @@ mod tests {
             tee_tail_sparkle_density: 6,
             ..ExtentedConfig::default()
         };
-        let stars = collect_constellation_stars(&cfg, 0, 101.0, &nodes);
+        let params = TrailRenderParams::from_tee_tail(&cfg);
+        let stars = collect_constellation_stars(&params, 0, 101.0, &nodes);
         assert!(stars.len() >= 3);
         assert!(has_segment_break(&nodes, 0, 15));
         assert!(!has_segment_break(&nodes, 1, 8));

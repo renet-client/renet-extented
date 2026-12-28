@@ -3,7 +3,7 @@
 
 use renet_client::ClientState;
 use renet_client::input::{FLAG_PRESS, InputEvent};
-use renet_console::keys::KEY_ESCAPE;
+use renet_console::keys::{KEY_ESCAPE, KEY_MOUSE_1, KEY_MOUSE_2, KEY_MOUSE_3};
 use renet_ui::{CursorType, HOTKEY_ESCAPE};
 
 use super::*;
@@ -70,6 +70,8 @@ impl Menus {
                 .play_one(&sound, &storage, &cfg, &ctx.gs.extented, kind);
         }
         if !self.menu_active {
+            self.browser_was_visible = false;
+            self.browser_refreshed_since_hidden = false;
             if self.need_sendinfo {
                 crate::gameclient::send_info(ctx, false);
                 self.need_sendinfo = false;
@@ -530,9 +532,37 @@ impl Component for Menus {
                 if !cfg!(any(target_os = "android", target_os = "ios")) {
                     let pos = ui.ui.mouse_pos();
                     let use_tee_cursor = ctx.gs.extented.menu_tee_cursor != 0;
-                    let main_tee = use_tee_cursor.then(|| main_tee_cursor_info(ctx));
+                    let click_fx_on = ctx.gs.extented.menu_cursor_click_fx != 0;
+                    let main_tee = (use_tee_cursor
+                        || (click_fx_on
+                            && ctx.gs.extented.menu_cursor_click_color_mode
+                                == renet_extented::CURSOR_CLICK_COLOR_TEE))
+                        .then(|| main_tee_cursor_info(ctx));
+                    let tee_color = main_tee
+                        .map(|t| {
+                            if t.custom_colored_skin {
+                                t.color_body
+                            } else {
+                                t.blood_color
+                            }
+                        })
+                        .unwrap_or_else(|| renet_graphics::ColorRgba::new(0.4, 0.8, 1.0, 1.0));
+                    let dt_s = ctx.client.render_frame_time().max(0.0);
+                    let click_rc = renet_extented::CursorClickRenderConfig::for_menu_cursor(
+                        &ctx.gs.extented,
+                        tee_color,
+                    );
+                    let mut click_fx = std::mem::take(&mut ctx.gs.menu_cursor_click_fx);
+                    click_fx.step_and_render(
+                        ui.gfx,
+                        &click_rc,
+                        renet_game::vmath::Vec2::new(0.0, 0.0),
+                        dt_s,
+                    );
+                    ctx.gs.menu_cursor_click_fx = click_fx;
+
                     if let Some(rt) = ctx.media.render_tools.borrow().as_ref() {
-                        if let Some(mut tee_info) = main_tee {
+                        if let Some(mut tee_info) = use_tee_cursor.then_some(main_tee).flatten() {
                             let rc = crate::components::map_layers::render_config(ctx);
                             tee_info.size = 28.0;
                             rt.render_idle_tee_at_center(
@@ -601,6 +631,27 @@ impl Component for Menus {
     fn on_input(&mut self, ctx: &mut Ctx<'_>, event: &InputEvent) -> bool {
         // Escape key is always handled to activate/deactivate menu
         if (event.flags & FLAG_PRESS != 0 && event.key == KEY_ESCAPE) || self.menu_active {
+            if self.menu_active
+                && (event.flags & FLAG_PRESS != 0)
+                && matches!(event.key, KEY_MOUSE_1 | KEY_MOUSE_2 | KEY_MOUSE_3)
+                && ctx.gs.extented.menu_cursor_click_fx != 0
+            {
+                let pos = ctx.media.ui.borrow().mouse_pos();
+                let cursor_size = if ctx.gs.extented.menu_tee_cursor != 0 {
+                    28.0
+                } else {
+                    24.0
+                };
+                let cal_offset =
+                    renet_extented::menu_cursor_center_offset(&ctx.gs.extented, cursor_size);
+                let style = ctx.gs.extented.menu_cursor_click_style;
+                let duration_ms = ctx.gs.extented.menu_cursor_click_duration_ms;
+                ctx.gs.menu_cursor_click_fx.spawn(
+                    renet_game::vmath::Vec2::new(pos.x + cal_offset.x, pos.y + cal_offset.y),
+                    style,
+                    duration_ms,
+                );
+            }
             crate::ui_glue::with_ui(ctx, |ui, _ctx| {
                 let ui_event = renet_ui::InputEvent {
                     flags: event.flags,
@@ -692,7 +743,7 @@ impl MenusApi for Menus {
     }
 }
 
-fn main_tee_cursor_info(ctx: &mut Ctx<'_>) -> renet_render::render_tools::TeeRenderInfo {
+pub(super) fn main_tee_cursor_info(ctx: &mut Ctx<'_>) -> renet_render::render_tools::TeeRenderInfo {
     let local_id = ctx.gs.local_ids[0];
     if ctx.client.state() == ClientState::Online
         && local_id >= 0

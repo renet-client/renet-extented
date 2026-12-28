@@ -3,6 +3,7 @@
 mod bind_wheel;
 mod camera;
 mod chat_filter;
+mod cursor_fx;
 mod desktop_notify;
 mod floating_chat;
 mod freeze_hook;
@@ -23,6 +24,7 @@ mod widgets;
 use bind_wheel::BindWheelUiState;
 use camera::CameraUiState;
 use chat_filter::ChatFilterUiState;
+use cursor_fx::CursorFxUiState;
 use desktop_notify::QolExtraUiState;
 use floating_chat::FloatingChatUiState;
 use freeze_hook::FreezeHookUiState;
@@ -139,6 +141,14 @@ pub trait ExtentedUiHost {
         _is_shotgun: bool,
     ) {
     }
+    fn render_cursor_calibration_preview(
+        &mut self,
+        _ui: &mut UiCtx<'_>,
+        _rect: &UiRect,
+        _cfg: &ExtentedConfig,
+        _is_menu: bool,
+    ) {
+    }
     fn translation_languages(&self) -> Vec<ChatLanguageOption> {
         Vec::new()
     }
@@ -205,6 +215,7 @@ pub struct ExtentedUiState {
     visuals_bc: VisualsBcUiState,
     visuals_color: VisualsColorUiState,
     visuals_fx: VisualsFxUiState,
+    cursor_fx: CursorFxUiState,
     floating_chat: FloatingChatUiState,
     freeze_hook: FreezeHookUiState,
     pub(super) mention_bubbles_id: UiId,
@@ -228,6 +239,7 @@ pub struct ExtentedUiState {
     pub(super) close_menu_on_move_only_frozen_id: UiId,
     pub(super) freeze_kill_id: UiId,
     pub(super) freeze_kill_on_ground_id: UiId,
+    pub(super) auto_refresh_browser_id: UiId,
     accidental_press: AccidentalPressUiState,
     enhanced_chat: EnhancedChatUiState,
     chat_translation: ChatTranslationUiState,
@@ -306,6 +318,7 @@ impl Default for ExtentedUiState {
             visuals_bc: VisualsBcUiState::default(),
             visuals_color: VisualsColorUiState::default(),
             visuals_fx: VisualsFxUiState::default(),
+            cursor_fx: CursorFxUiState::default(),
             floating_chat: FloatingChatUiState::default(),
             freeze_hook: FreezeHookUiState::default(),
             mention_bubbles_id: UiId::new_unique(),
@@ -329,6 +342,7 @@ impl Default for ExtentedUiState {
             close_menu_on_move_only_frozen_id: UiId::new_unique(),
             freeze_kill_id: UiId::new_unique(),
             freeze_kill_on_ground_id: UiId::new_unique(),
+            auto_refresh_browser_id: UiId::new_unique(),
             accidental_press: AccidentalPressUiState::default(),
             enhanced_chat: EnhancedChatUiState::default(),
             chat_translation: ChatTranslationUiState::default(),

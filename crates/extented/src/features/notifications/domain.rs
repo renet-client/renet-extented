@@ -21,6 +21,8 @@ const PAUSE_REPEAT_INTERVAL_S: f32 = 2.0;
 const PAUSE_MOVED_DISTANCE_THRESHOLD: f32 = 1.5;
 const PAUSE_MOVED_COOLDOWN_S: f32 = 1.5;
 const FRIEND_SEED_DELAY_S: f32 = 0.6;
+const FRIEND_LEAVE_SUPPRESS_WINDOW_S: f32 = 1.5;
+const FRIEND_DEATH_CANCEL_MAX_AGE_S: f32 = 1.5;
 const MAX_STORED_NOTIFICATIONS: usize = 16;
 
 /// Logical category of a notification.
@@ -123,6 +125,8 @@ pub struct NotificationItem<T> {
     pub duration_s: f32,
     pub pulse_s: f32,
     pub dedup_key: Option<String>,
+    pub friend_death_name: Option<String>,
+    pub friend_death_disconnect_weapon: bool,
     pub anim_y: f32,
     pub anim_y_init: bool,
 }
@@ -162,14 +166,16 @@ pub fn notifications_override_finish(cfg: &ExtentedConfig) -> bool {
     cfg.notify_center != 0 && cfg.notify_finish != 0
 }
 
-/// Returns true when the notification center replaces default kill/death messages.
+/// Returns true when the notification center replaces all default kill/death messages.
 pub fn notifications_override_kill(cfg: &ExtentedConfig) -> bool {
-    cfg.notify_center != 0 && cfg.notify_kill != 0
+    cfg.notify_center != 0 && cfg.notify_kill != 0 && cfg.notify_kill_loaded_only == 0
 }
 
-/// Returns true when friend deaths should be hidden from the default kill feed.
+/// Returns true when all friend deaths should be hidden from the default kill feed.
 pub fn notifications_override_friend_death(cfg: &ExtentedConfig) -> bool {
-    cfg.notify_center != 0 && cfg.notify_friend_death != 0
+    cfg.notify_center != 0
+        && cfg.notify_friend_death != 0
+        && cfg.notify_friend_death_loaded_only == 0
 }
 
 /// Routing decision for an incoming kill/death event in `InfoMessages`.
@@ -180,18 +186,23 @@ pub enum KillNotificationRoute {
     FriendNotification,
 }
 
-/// Routes a kill/death event according to `re_notify_kill` and `re_notify_friend_death`.
+/// Routes a kill/death event according to `re_notify_kill`, `re_notify_friend_death`,
+/// and their loaded-area filters.
 pub fn route_kill_notification(
     cfg: &ExtentedConfig,
     victim_is_friend: bool,
+    in_loaded_area: bool,
 ) -> KillNotificationRoute {
     if cfg.notify_center == 0 {
         return KillNotificationRoute::DefaultFeed;
     }
     if victim_is_friend && cfg.notify_friend_death != 0 {
-        return KillNotificationRoute::FriendNotification;
+        if cfg.notify_friend_death_loaded_only == 0 || in_loaded_area {
+            return KillNotificationRoute::FriendNotification;
+        }
+        return KillNotificationRoute::DefaultFeed;
     }
-    if cfg.notify_kill != 0 {
+    if cfg.notify_kill != 0 && (cfg.notify_kill_loaded_only == 0 || in_loaded_area) {
         return KillNotificationRoute::StandardNotification;
     }
     KillNotificationRoute::DefaultFeed
@@ -464,11 +475,28 @@ impl LastAliveTracker {
     }
 }
 
+#[derive(Clone, Debug)]
+struct PendingFriendDeath<T> {
+    client_id: Option<i32>,
+    friend_names: Vec<String>,
+    is_disconnect_weapon: bool,
+    remaining_s: f32,
+    request: NotificationRequest<T>,
+}
+
+#[derive(Clone, Debug)]
+struct RecentLeftFriend {
+    name: String,
+    remaining_s: f32,
+}
+
 /// Manages active top-right notifications, pause-move tracking, and friend presence tracking.
 #[derive(Clone, Debug)]
 pub struct NotificationCenter<T = ()> {
     next_id: u64,
     items: Vec<NotificationItem<T>>,
+    pending_friend_deaths: Vec<PendingFriendDeath<T>>,
+    recent_left_friends: Vec<RecentLeftFriend>,
     occupied_rects: Vec<NotificationOccupiedRect>,
     pub pause_tracker: PauseMoveTracker,
     pub pause_pushed_tracker: PauseMovedTracker,
@@ -487,6 +515,8 @@ impl<T> NotificationCenter<T> {
         Self {
             next_id: 1,
             items: Vec::new(),
+            pending_friend_deaths: Vec::new(),
+            recent_left_friends: Vec::new(),
             occupied_rects: Vec::new(),
             pause_tracker: PauseMoveTracker::default(),
             pause_pushed_tracker: PauseMovedTracker::default(),
@@ -497,6 +527,8 @@ impl<T> NotificationCenter<T> {
 
     pub fn reset(&mut self) {
         self.items.clear();
+        self.pending_friend_deaths.clear();
+        self.recent_left_friends.clear();
         self.occupied_rects.clear();
         self.pause_tracker.reset();
         self.pause_pushed_tracker.reset();
@@ -540,13 +572,150 @@ impl<T> NotificationCenter<T> {
             item.pulse_s = (item.pulse_s - dt).max(0.0);
         }
         self.items.retain(|item| !item.is_expired());
+        for entry in &mut self.recent_left_friends {
+            entry.remaining_s -= dt;
+        }
+        self.recent_left_friends.retain(|entry| entry.remaining_s > 0.0);
         if self.items.is_empty() {
             self.occupied_rects.clear();
         }
     }
 
+    /// Advances active notifications and flushes delayed friend-death events whose grace window elapsed.
+    pub fn update_with_config(&mut self, cfg: &ExtentedConfig, dt_s: f32) {
+        let dt = dt_s.clamp(0.0, 0.25);
+        self.update(dt);
+        if cfg.notify_center == 0 {
+            self.pending_friend_deaths.clear();
+            return;
+        }
+        let mut ready = Vec::new();
+        let mut i = 0;
+        while i < self.pending_friend_deaths.len() {
+            self.pending_friend_deaths[i].remaining_s -= dt;
+            if self.pending_friend_deaths[i].remaining_s <= 0.0 {
+                ready.push(self.pending_friend_deaths.remove(i));
+            } else {
+                i += 1;
+            }
+        }
+        for pending in ready {
+            if pending
+                .friend_names
+                .iter()
+                .any(|name| self.was_friend_recently_left(name))
+            {
+                continue;
+            }
+            let primary_name = pending.friend_names.into_iter().next();
+            self.push_tagged(
+                cfg,
+                pending.request,
+                primary_name,
+                pending.is_disconnect_weapon,
+            );
+        }
+    }
+
+    /// Cancels pending or freshly shown friend-death cards when a friend leaves the server.
+    pub fn on_friend_left(&mut self, cfg: &ExtentedConfig, name: &str) {
+        if name.is_empty() {
+            return;
+        }
+        let ttl_s = (cfg.notify_friend_death_delay_ms.clamp(0, 2000) as f32 / 1000.0)
+            + FRIEND_LEAVE_SUPPRESS_WINDOW_S;
+        if let Some(existing) = self
+            .recent_left_friends
+            .iter_mut()
+            .find(|entry| entry.name == name)
+        {
+            existing.remaining_s = existing.remaining_s.max(ttl_s);
+        } else {
+            self.recent_left_friends.push(RecentLeftFriend {
+                name: name.to_owned(),
+                remaining_s: ttl_s,
+            });
+        }
+
+        self.pending_friend_deaths
+            .retain(|pending| !pending.friend_names.iter().any(|n| n == name));
+        self.items.retain(|item| {
+            !(item.category == NotificationCategory::FriendDeath
+                && item.friend_death_name.as_deref() == Some(name)
+                && item.age_s <= FRIEND_DEATH_CANCEL_MAX_AGE_S
+                && (item.friend_death_disconnect_weapon || item.age_s <= 0.6))
+        });
+        if self.items.is_empty() {
+            self.occupied_rects.clear();
+        }
+    }
+
+    /// Drops pending friend-death cards whose victim client slot is no longer present in snapshots.
+    pub fn prune_disconnected_pending_friend_deaths(&mut self, active_clients: &[bool]) {
+        self.pending_friend_deaths.retain(|pending| {
+            let Some(cid) = pending.client_id else {
+                return true;
+            };
+            usize::try_from(cid)
+                .ok()
+                .and_then(|idx| active_clients.get(idx).copied())
+                .unwrap_or(false)
+        });
+    }
+
+    /// Schedules or immediately pushes a friend-death notification using the configured delay.
+    pub fn queue_friend_death(
+        &mut self,
+        cfg: &ExtentedConfig,
+        client_id: Option<i32>,
+        friend_names: Vec<String>,
+        is_disconnect_weapon: bool,
+        req: NotificationRequest<T>,
+    ) {
+        if cfg.notify_center == 0 {
+            return;
+        }
+        if friend_names
+            .iter()
+            .any(|name| self.was_friend_recently_left(name))
+        {
+            return;
+        }
+        let delay_ms = cfg.notify_friend_death_delay_ms.clamp(0, 2000);
+        if delay_ms <= 0 {
+            let primary_name = friend_names.into_iter().next();
+            self.push_tagged(cfg, req, primary_name, is_disconnect_weapon);
+            return;
+        }
+        self.pending_friend_deaths.push(PendingFriendDeath {
+            client_id,
+            friend_names,
+            is_disconnect_weapon,
+            remaining_s: delay_ms as f32 / 1000.0,
+            request: req,
+        });
+    }
+
+    fn was_friend_recently_left(&self, name: &str) -> bool {
+        !name.is_empty()
+            && self
+                .recent_left_friends
+                .iter()
+                .any(|entry| entry.name == name)
+    }
+
     /// Adds a new notification or refreshes a matching deduplicated card.
     pub fn push(&mut self, cfg: &ExtentedConfig, req: NotificationRequest<T>) {
+        self.push_tagged(cfg, req, None, false);
+    }
+
+    fn push_tagged(
+        &mut self,
+        cfg: &ExtentedConfig,
+        req: NotificationRequest<T>,
+        friend_death_name: Option<String>,
+        friend_death_disconnect_weapon: bool,
+    ) {
         if cfg.notify_center == 0 {
             return;
         }
@@ -569,6 +738,8 @@ impl<T> NotificationCenter<T> {
             existing.duration_s = duration_s;
             existing.age_s = existing.age_s.min(ENTER_DURATION_S);
             existing.pulse_s = PULSE_DURATION_S;
+            existing.friend_death_name = friend_death_name;
+            existing.friend_death_disconnect_weapon = friend_death_disconnect_weapon;
             return;
         }
 
@@ -585,6 +756,8 @@ impl<T> NotificationCenter<T> {
             duration_s,
             pulse_s: PULSE_DURATION_S,
             dedup_key: req.dedup_key,
+            friend_death_name,
+            friend_death_disconnect_weapon,
             anim_y: 0.0,
             anim_y_init: false,
         });
@@ -765,6 +938,12 @@ mod tests {
         assert!(!notifications_override_friend_death(&cfg));
         cfg.notify_friend_death = 1;
         assert!(notifications_override_friend_death(&cfg));
+
+        cfg.notify_kill = 1;
+        cfg.notify_kill_loaded_only = 1;
+        cfg.notify_friend_death_loaded_only = 1;
+        assert!(!notifications_override_kill(&cfg));
+        assert!(!notifications_override_friend_death(&cfg));
     }
 
     #[test]
@@ -776,38 +955,114 @@ mod tests {
             ..ExtentedConfig::default()
         };
         // Both off -> everything in default feed.
-        assert_eq!(route_kill_notification(&cfg, true), KillNotificationRoute::DefaultFeed);
-        assert_eq!(route_kill_notification(&cfg, false), KillNotificationRoute::DefaultFeed);
+        assert_eq!(route_kill_notification(&cfg, true, true), KillNotificationRoute::DefaultFeed);
+        assert_eq!(route_kill_notification(&cfg, false, true), KillNotificationRoute::DefaultFeed);
 
         // Only FriendDeath on -> hides friend from default feed & sends FriendNotification; others stay default.
         cfg.notify_friend_death = 1;
         assert_eq!(
-            route_kill_notification(&cfg, true),
+            route_kill_notification(&cfg, true, false),
             KillNotificationRoute::FriendNotification
         );
-        assert_eq!(route_kill_notification(&cfg, false), KillNotificationRoute::DefaultFeed);
+        assert_eq!(route_kill_notification(&cfg, false, true), KillNotificationRoute::DefaultFeed);
 
         // Both on -> friends routed only to FriendNotification (never duplicate KillDeath); others to StandardNotification.
         cfg.notify_kill = 1;
         assert_eq!(
-            route_kill_notification(&cfg, true),
+            route_kill_notification(&cfg, true, false),
             KillNotificationRoute::FriendNotification
         );
         assert_eq!(
-            route_kill_notification(&cfg, false),
+            route_kill_notification(&cfg, false, false),
             KillNotificationRoute::StandardNotification
         );
 
         // FriendDeath off + KillDeath on -> friends shown like normal players in StandardNotification.
         cfg.notify_friend_death = 0;
         assert_eq!(
-            route_kill_notification(&cfg, true),
+            route_kill_notification(&cfg, true, true),
             KillNotificationRoute::StandardNotification
         );
         assert_eq!(
-            route_kill_notification(&cfg, false),
+            route_kill_notification(&cfg, false, true),
             KillNotificationRoute::StandardNotification
         );
+
+        // Loaded-area filters route out-of-range deaths to the default feed.
+        cfg.notify_kill_loaded_only = 1;
+        cfg.notify_friend_death = 1;
+        cfg.notify_friend_death_loaded_only = 1;
+        assert_eq!(
+            route_kill_notification(&cfg, false, false),
+            KillNotificationRoute::DefaultFeed
+        );
+        assert_eq!(
+            route_kill_notification(&cfg, false, true),
+            KillNotificationRoute::StandardNotification
+        );
+        assert_eq!(
+            route_kill_notification(&cfg, true, false),
+            KillNotificationRoute::DefaultFeed
+        );
+        assert_eq!(
+            route_kill_notification(&cfg, true, true),
+            KillNotificationRoute::FriendNotification
+        );
+
+        // Loaded-area filter on friend deaths still falls back to default feed even if notify_kill is global.
+        cfg.notify_kill_loaded_only = 0;
+        assert_eq!(
+            route_kill_notification(&cfg, true, false),
+            KillNotificationRoute::DefaultFeed
+        );
+    }
+
+    #[test]
+    fn friend_death_delay_cancels_on_leave_and_flushes_when_staying() {
+        let mut cfg = ExtentedConfig {
+            notify_center: 1,
+            notify_friend_death: 1,
+            notify_friend_death_delay_ms: 150,
+            ..ExtentedConfig::default()
+        };
+        let mut center = NotificationCenter::<()>::new();
+        let mk_req = || NotificationRequest {
+            category: NotificationCategory::FriendDeath,
+            title: "Friend died".to_owned(),
+            body: "Alice".to_owned(),
+            visual: NotificationVisual::None,
+            accent_override: None,
+            dedup_key: None,
+            duration_ms_override: None,
+        };
+
+        // Leave arrives after kill within delay -> pending death is dropped.
+        center.queue_friend_death(&cfg, Some(2), vec!["Alice".to_owned()], true, mk_req());
+        assert!(center.items().is_empty());
+        center.update_with_config(&cfg, 0.05);
+        assert!(center.items().is_empty());
+        center.on_friend_left(&cfg, "Alice");
+        center.update_with_config(&cfg, 0.25);
+        assert!(center.items().is_empty());
+
+        // Kill arrives shortly after leave -> suppressed by recent leave window.
+        center.queue_friend_death(&cfg, Some(2), vec!["Alice".to_owned()], true, mk_req());
+        center.update_with_config(&cfg, 0.25);
+        assert!(center.items().is_empty());
+
+        // Friend stays on server -> notification flushes after delay expires.
+        center.queue_friend_death(&cfg, Some(3), vec!["Bob".to_owned()], true, mk_req());
+        center.update_with_config(&cfg, 0.10);
+        assert!(center.items().is_empty());
+        center.update_with_config(&cfg, 0.06);
+        assert_eq!(center.items().len(), 1);
+
+        // With 0 ms delay, immediate death card is still removed if leave follows right after.
+        cfg.notify_friend_death_delay_ms = 0;
+        center.queue_friend_death(&cfg, Some(4), vec!["Charlie".to_owned()], true, mk_req());
+        assert_eq!(center.items().len(), 2);
+        center.on_friend_left(&cfg, "Charlie");
+        assert_eq!(center.items().len(), 1);
     }
 
     #[test]

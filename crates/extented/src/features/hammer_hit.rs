@@ -8,8 +8,8 @@ use renet_graphics::{ColorRgba, FreeformItem, Graphics};
 
 use super::info_panel::unpack_hsla_color;
 use super::vector_fx::{
-    draw_vector_snowflake, draw_vector_star, emit_diamond, emit_rotated_quad, emit_segment_quad,
-    hash01, mix_white,
+    draw_vector_snowflake, draw_vector_star, emit_diamond, emit_polygon_ring, emit_rotated_quad,
+    emit_segment_quad, hash01, mix_white,
 };
 use crate::config::ExtentedConfig;
 
@@ -651,31 +651,6 @@ fn render_new_year(gfx: &mut Graphics, hit: &ActiveHammerHit, t: f32, scale: f32
 
     gfx.quads_end();
     gfx.blend_normal();
-}
-
-fn emit_polygon_ring(
-    gfx: &mut Graphics,
-    center: Vec2,
-    inner_r: f32,
-    outer_r: f32,
-    segments: usize,
-    rot: f32,
-    col: ColorRgba,
-) {
-    gfx.set_color(col);
-    for i in 0..segments {
-        let a0 = rot + (i as f32 / segments as f32) * TAU;
-        let a1 = rot + ((i + 1) as f32 / segments as f32) * TAU;
-        let (s0, c0) = a0.sin_cos();
-        let (s1, c1) = a1.sin_cos();
-        let i0 = Vec2::new(center.x + c0 * inner_r, center.y + s0 * inner_r);
-        let i1 = Vec2::new(center.x + c1 * inner_r, center.y + s1 * inner_r);
-        let o0 = Vec2::new(center.x + c0 * outer_r, center.y + s0 * outer_r);
-        let o1 = Vec2::new(center.x + c1 * outer_r, center.y + s1 * outer_r);
-        gfx.quads_draw_freeform(&[FreeformItem::new(
-            o0.x, o0.y, o1.x, o1.y, i0.x, i0.y, i1.x, i1.y,
-        )]);
-    }
 }
 
 #[cfg(test)]

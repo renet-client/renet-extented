@@ -11,6 +11,7 @@ pub mod chat_filter;
 pub mod chat_session;
 pub mod chat_translate;
 pub mod cursor_draw;
+pub mod cursor_fx;
 pub mod desktop_notify;
 pub mod detailed_votes;
 pub mod emote_wheel;
@@ -95,6 +96,13 @@ pub use chat_translate::{
     parse_translate_input_command, resolve_translate_target, TranslateInputCommand,
 };
 pub use cursor_draw::{CursorDrawMode, CursorDrawState};
+pub use cursor_fx::{
+    CURSOR_CLICK_COLOR_RGB, CURSOR_CLICK_COLOR_SOLID, CURSOR_CLICK_COLOR_TEE,
+    CURSOR_CLICK_STYLE_MAGIC_CIRCLE, CURSOR_CLICK_STYLE_NEW_YEAR, CURSOR_CLICK_STYLE_NOVA,
+    CURSOR_CLICK_STYLE_RIPPLE, CURSOR_CLICK_STYLE_SPARKLES, CURSOR_CLICK_STYLE_STARS,
+    CursorClickFxTracker, CursorClickRenderConfig, DEFAULT_CURSOR_FX_COLOR,
+    GameCursorTrailTracker, game_cursor_center_offset, menu_cursor_center_offset,
+};
 pub use detailed_votes::{
     DetailedVoteBreakdown, VOTE_BAR_BASE_HEIGHT, VOTE_BAR_ENHANCED_HEIGHT,
     render_enhanced_vote_bar, render_vote_counts_panel, vote_counts_panel_rect,

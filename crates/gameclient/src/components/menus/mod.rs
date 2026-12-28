@@ -368,8 +368,6 @@ pub struct Menus {
     browser: browser::BrowserState,
     /// The static widget state of the settings page.
     settings: settings::SettingsState,
-    /// `s_aCols[COL_MAP].m_Width` (computed by the first frame).
-    browser_map_col_width: f32,
     /// `&Language.m_Name` ids of the language list items.
     language_item_ids: Vec<UiId>,
     /// `m_ControlPageOpening`.
@@ -383,6 +381,8 @@ pub struct Menus {
     popup_open_anim: f32,
     last_settings_page: i32,
     settings_page_anim: f32,
+    browser_was_visible: bool,
+    browser_refreshed_since_hidden: bool,
 
     /// Engine calls queued during the UI pass (they need the engine).
     pending: Vec<Pending>,
@@ -500,7 +500,6 @@ impl Menus {
             language_list_box: ListBox::new(),
             browser: browser::BrowserState::default(),
             settings: settings::SettingsState::default(),
-            browser_map_col_width: -1.0,
             language_item_ids: Vec::new(),
             control_page_opening: false,
             in_settings_page: false,
@@ -511,6 +510,8 @@ impl Menus {
             popup_open_anim: 1.0,
             last_settings_page: -1,
             settings_page_anim: 1.0,
+            browser_was_visible: false,
+            browser_refreshed_since_hidden: false,
             pending: Vec::new(),
         }
     }
@@ -1367,7 +1368,41 @@ impl Menus {
             }
             ctx.client.server_browser_refresh(browser_type, false);
             self.update_community_cache(ctx, true);
+            self.browser_refreshed_since_hidden = true;
         }
+    }
+
+    pub(super) fn is_serverbrowser_visible(
+        client_state: renet_client::ClientState,
+        show_start: bool,
+        menu_active: bool,
+        menu_page: i32,
+        game_page: i32,
+    ) -> bool {
+        match client_state {
+            renet_client::ClientState::Offline => {
+                !show_start && (PAGE_INTERNET..=PAGE_FAVORITE_COMMUNITY_5).contains(&menu_page)
+            }
+            renet_client::ClientState::Online => menu_active && game_page == PAGE_NETWORK,
+            _ => false,
+        }
+    }
+
+    pub(super) fn next_browser_open_refresh(
+        was_visible: bool,
+        is_visible: bool,
+        refreshed_since_hidden: bool,
+        is_first_frame: bool,
+        auto_refresh: bool,
+    ) -> (bool, bool, bool) {
+        let should_refresh =
+            !is_first_frame && is_visible && !was_visible && !refreshed_since_hidden && auto_refresh;
+        let new_refreshed = if !is_visible {
+            false
+        } else {
+            refreshed_since_hidden || should_refresh
+        };
+        (should_refresh, is_visible, new_refreshed)
     }
 
     /// `UpdateCommunityCache` (the browser page caches its community
