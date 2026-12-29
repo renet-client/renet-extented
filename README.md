@@ -48,6 +48,10 @@ Special thanks to the projects and communities that inspired and shaped ReNet Ex
 
 - **Discord:** [Join the ReNet Discord server](https://discord.gg/NcYVANTs8P)
 
+## Community
+
+- **Discord:** [Join the ReNet Discord server](https://discord.gg/NcYVANTs8P)
+
 ## License
 
 - **ReNet Extented:** [MIT License](LICENSE) (`Copyright (c) 2026 shareui`).
