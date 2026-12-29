@@ -28,6 +28,7 @@ pub(super) fn render_jump_height_box(
             button: &state.jump_height_help_button,
             text: &warning,
         }),
+        ..SectionBoxOptions::default()
     };
     let (mut box_area, clipped) = begin_section_box(
         ui,

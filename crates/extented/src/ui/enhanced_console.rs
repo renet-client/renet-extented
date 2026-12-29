@@ -67,6 +67,9 @@ fn draw_subheading(ui: &mut UiCtx<'_>, rect: UiRect, title: &str) {
     ui.do_label(&rect, title, 12.0, TEXTALIGN_ML, &LabelProperties::default());
 }
 
+const RESHELL_DOCS_URL: &str =
+    "https://github.com/renet-client/renet-extented/blob/main/docs/reshell.md";
+
 pub(super) fn render_enhanced_console_box(
     ui: &mut UiCtx<'_>,
     scroll: &mut ScrollRegion,
@@ -75,7 +78,14 @@ pub(super) fn render_enhanced_console_box(
     cfg: &mut ExtentedConfig,
     host: &mut dyn ExtentedUiHost,
 ) -> bool {
-    let help = host.localize("Enhanced console adds command and log syntax highlighting, a top-bar search button with match navigation, action buttons (Clear / Bottom / Dump), vertical clickable completion, inline ghost-text autocomplete, prefix-filtered persistent history, keyboard layout helpers, timestamps, RMB context menu, ReShell scripting toggle, and size/opacity customization.");
+    let help = format!(
+        "{}\n\n{}: {RESHELL_DOCS_URL}",
+        host.localize(
+            "ReShell is a built-in scripting and expression language for the local console (F1), binds, and dynamic labels. It supports variables, math, live game state queries, and .resh scripts while keeping standard DDNet commands untouched."
+        ),
+        host.localize("Documentation"),
+    );
+    let doc_btn_label = host.localize("Open documentation");
     // 5 subheadings + 13 checkboxes + 3 sliders = 21 rows
     let rows = 21;
     let (mut area, clipped) = begin_section_box(
@@ -89,6 +99,7 @@ pub(super) fn render_enhanced_console_box(
                 button: &st.help_button,
                 text: &help,
             }),
+            help_link: Some((&doc_btn_label, RESHELL_DOCS_URL)),
             ..SectionBoxOptions::default()
         },
         host,

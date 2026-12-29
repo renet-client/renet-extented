@@ -145,4 +145,27 @@ fn tab_completion() {
     assert!(!chained.contains(&"shift+ctrl+ctrl+".to_string()));
     assert!(possible_keys("ctrl+ctrl+").is_empty());
     assert!(possible_keys("foo+").is_empty());
+
+    // argument completion still works after `;` or `"` command delimiters
+    let mut comp = Completion::new(CFGFLAG_CLIENT);
+    comp.on_input_changed(&c, "echo 1; bind sp", 15, false, false);
+    assert!(comp.is_command);
+    assert_eq!(comp.command_name, "bind");
+    comp.update_suggestions(&c, "echo 1; bind sp", 15, false, &src);
+    assert!(comp.argument_suggestions.contains(&"space".to_string()));
+    let (line, _) = comp
+        .tab(&c, 1, "echo 1; bind sp", 15, true, false, &src)
+        .unwrap();
+    assert_eq!(line, "echo 1; bind space");
+
+    let mut comp = Completion::new(CFGFLAG_CLIENT);
+    comp.on_input_changed(&c, "echo 1; toggle cl_predict_d", 26, false, false);
+    assert!(comp.is_command);
+    assert_eq!(comp.command_name, "toggle");
+    comp.update_suggestions(&c, "echo 1; toggle cl_predict_d", 26, false, &src);
+    assert_eq!(comp.argument_suggestions, vec!["cl_predict_dummy".to_string()]);
+    let (line, _) = comp
+        .tab(&c, 1, "echo 1; toggle cl_predict_d", 26, true, false, &src)
+        .unwrap();
+    assert_eq!(line, "echo 1; toggle cl_predict_dummy");
 }

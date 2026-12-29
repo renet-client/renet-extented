@@ -418,6 +418,16 @@ Improves the local and remote consoles in **Settings → Extented → QoL** with
   - **Enable ReShell**: enables inline shell expressions, scripting, math/vector helpers, and live game-state queries directly in the local console and binds without affecting standard commands.
 - **Appearance**: adjust **Console font size** (`7–16 px`, default `10`), **Console height** (`30–90%`, default `60%`), and **Background opacity** (`20–100%`, default `90%`).
 
+### Config UI Editor
+
+Opens a full interactive configuration overlay from the local console (usable both in menus and in-game) to browse, filter, inspect, and edit client settings and key binds:
+
+- **Sources**: switch between **DDNet** settings, **Extented** settings, **Binds** (add, edit, copy, or remove key bindings), and **Extra / Raw** (manage custom lines and preview the full saved output).
+- **File Path & Disk Actions**: view the exact full configuration file path and file size/line count, copy the path, open the file or its parent folder, reload from disk, save manually, or toggle **Auto-save**.
+- **Section Filtering**: check or uncheck individual categories (**Player & Tee**, **Dummy**, **Camera & View**, **Prediction & Net**, **HUD & Chat**, **Graphics & UI**, **Sound**, **Input & Controls**, **Server Browser**, **Demo & Ghost**, **Map Editor**, **Server & RCON**, **Console & Debug**, plus extended tabs) to display only specific sections, or right-click / click **Only** to solo a single section.
+- **Search, Filters & Sorting**: search instantaneously across names, descriptions, values, and sections (`Ctrl+F`), filter by **Type** (**Bool**, **Integer**, **Choices**, **Color**, **String**), **State** (**Modified**, **Default only**, **Unsaved on disk**, **Read-only**), or **Scope** (**Client**, **Saved to cfg**, **Game-synced**, **Hide server**), toggle **Reveal \*\*\*** for sensitive fields, and sort by default order, name, modification state, section, or type.
+- **Inline Editing & Available Values Inspector**: toggle booleans, pick documented discrete choices, adjust integers with steppers, edit colors with the HSLA/HSVA picker or hex/packed values, edit text with byte limits, compare **Current**, **Default**, and **On disk** values side by side, undo session changes, reset individual or visible settings, and copy or run console commands directly.
+
 ## Bind wheel
 
 A customizable radial command wheel with highlighted target sectors, opening animations, and an interactive preview editor:

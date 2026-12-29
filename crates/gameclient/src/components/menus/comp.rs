@@ -489,7 +489,7 @@ impl Component for Menus {
             self.popup_message_ex(&mut ui, &t, &m, &b, POPUP_NONE);
         }
 
-        if !self.menu_active {
+        if !self.menu_active && !self.config_editor.open {
             let consumed = ctx.media.ui.borrow_mut().consume_hotkey(HOTKEY_ESCAPE);
             if consumed {
                 self.set_active_impl(ctx, true);
@@ -505,6 +505,14 @@ impl Component for Menus {
         // Determine the client state once before rendering because it can change
         // while rendering which causes frames with broken user interface.
         let client_state = ctx.client.state();
+        let was_editor_open = self.config_editor.open;
+        if was_editor_open
+            && !self.menu_active
+            && client_state == ClientState::Online
+            && !ctx.comps.game_console().is_active()
+        {
+            ctx.client.input.mouse_mode_absolute();
+        }
 
         // the menu background (drawn first by `Render`)
         if client_state != ClientState::Online && client_state != ClientState::DemoPlayback {
@@ -518,6 +526,7 @@ impl Component for Menus {
 
         let cursor_texture = ctx.gs.image_textures[renet_protocol::data::IMAGE_CURSOR as usize];
         let debug = ctx.config().debug != 0;
+        let overlay_active = self.menu_active || self.config_editor.open;
         crate::ui_glue::with_ui(ctx, |ui, ctx| {
             ui.update();
 
@@ -525,10 +534,19 @@ impl Component for Menus {
                 ui.do_back_button();
             }
 
-            self.render(ui, ctx, client_state);
+            if self.menu_active || client_state == ClientState::DemoPlayback {
+                self.render(ui, ctx, client_state);
+            } else {
+                ui.map_screen();
+                ui.ui.set_mouse_slow(false);
+                self.render_config_editor(ui, ctx);
+                ui.render_popup_menus();
+            }
 
             if self.menu_active {
                 ui.render_back_button();
+            }
+            if overlay_active {
                 if !cfg!(any(target_os = "android", target_os = "ios")) {
                     let pos = ui.ui.mouse_pos();
                     let use_tee_cursor = ctx.gs.extented.menu_tee_cursor != 0;
@@ -601,6 +619,21 @@ impl Component for Menus {
         });
 
         self.run_pending(ctx);
+
+        if was_editor_open && !self.config_editor.open && !self.menu_active {
+            if self.need_sendinfo {
+                crate::gameclient::send_info(ctx, false);
+                self.need_sendinfo = false;
+            }
+            if self.need_send_dummyinfo {
+                crate::gameclient::send_dummy_info(ctx, false);
+                self.need_send_dummyinfo = false;
+            }
+            if client_state == ClientState::Online {
+                ctx.client.input.mouse_mode_relative();
+                queue_on_release(ctx);
+            }
+        }
     }
 
     fn on_cursor_move(
@@ -615,7 +648,7 @@ impl Component for Menus {
             crate::component::CursorType::Mouse => CursorType::Mouse,
             crate::component::CursorType::Joystick => CursorType::Joystick,
         };
-        if !self.menu_active {
+        if !self.menu_active && !self.config_editor.open {
             return false;
         }
 
@@ -630,8 +663,9 @@ impl Component for Menus {
 
     fn on_input(&mut self, ctx: &mut Ctx<'_>, event: &InputEvent) -> bool {
         // Escape key is always handled to activate/deactivate menu
-        if (event.flags & FLAG_PRESS != 0 && event.key == KEY_ESCAPE) || self.menu_active {
-            if self.menu_active
+        let overlay_active = self.menu_active || self.config_editor.open;
+        if (event.flags & FLAG_PRESS != 0 && event.key == KEY_ESCAPE) || overlay_active {
+            if overlay_active
                 && (event.flags & FLAG_PRESS != 0)
                 && matches!(event.key, KEY_MOUSE_1 | KEY_MOUSE_2 | KEY_MOUSE_3)
                 && ctx.gs.extented.menu_cursor_click_fx != 0
@@ -681,7 +715,7 @@ impl MenusApi for Menus {
     }
 
     fn is_active(&self) -> bool {
-        self.menu_active
+        self.menu_active || self.config_editor.open
     }
 
     fn can_display_warning(&self) -> bool {

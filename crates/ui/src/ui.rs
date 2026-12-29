@@ -913,6 +913,10 @@ impl Ui {
         self.hotkeys_pressed &= !hotkey;
         pressed
     }
+    /// Sets a hotkey bit (used to restore hotkeys shielded from background layers).
+    pub fn set_hotkey(&mut self, hotkey: u32) {
+        self.hotkeys_pressed |= hotkey;
+    }
     /// `ClearHotkeys`.
     pub fn clear_hotkeys(&mut self) {
         self.hotkeys_pressed = 0;

@@ -24,6 +24,7 @@ use crate::component::Ctx;
 
 pub(crate) mod browser;
 mod comp;
+mod config_editor;
 pub(crate) mod demo;
 mod ingame;
 mod render;
@@ -213,6 +214,8 @@ pub enum PopupCallback {
     TouchTurnOffEditor,
     /// `PopupConfirmOpenWiki`.
     TouchOpenWiki,
+    /// Opens an arbitrary URL from a section help dialog.
+    OpenHelpLink,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -368,6 +371,10 @@ pub struct Menus {
     browser: browser::BrowserState,
     /// The static widget state of the settings page.
     settings: settings::SettingsState,
+    /// Modal `re_config_ui_editor` overlay state.
+    pub(crate) config_editor: renet_extented::ConfigEditorUiState,
+    /// Pending documentation URL for `PopupCallback::OpenHelpLink`.
+    pub(super) pending_help_link: Option<String>,
     /// `&Language.m_Name` ids of the language list items.
     language_item_ids: Vec<UiId>,
     /// `m_ControlPageOpening`.
@@ -500,6 +507,8 @@ impl Menus {
             language_list_box: ListBox::new(),
             browser: browser::BrowserState::default(),
             settings: settings::SettingsState::default(),
+            config_editor: renet_extented::ConfigEditorUiState::default(),
+            pending_help_link: None,
             language_item_ids: Vec::new(),
             control_page_opening: false,
             in_settings_page: false,
@@ -1323,6 +1332,11 @@ impl Menus {
             PopupCallback::DemoReplaceVideo => self.popup_confirm_demo_replace_video(ctx),
             PopupCallback::DeleteSkin7 => self.popup_confirm_delete_skin7(ui, ctx),
             PopupCallback::DeleteAsset => self.popup_confirm_delete_asset(ui, ctx),
+            PopupCallback::OpenHelpLink => {
+                if let Some(url) = self.pending_help_link.take() {
+                    ctx.client.view_link(&url);
+                }
+            }
             cb => self.run_touch_popup_callback(ui, ctx, cb),
         }
     }

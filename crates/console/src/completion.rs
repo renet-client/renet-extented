@@ -135,6 +135,41 @@ fn comp_nocase_num(a: &[u8], b: &[u8], num: usize) -> bool {
     true
 }
 
+/// Returns `(segment_slice, start_byte, end_byte)` for the `;`/`"`-delimited command around `cursor`.
+pub fn command_segment_around(input: &str, cursor: i32) -> (&str, usize, usize) {
+    let bytes = cstr::c_bytes(input.as_bytes());
+    let capped_len = bytes.len().min(CMDLINE_LENGTH.saturating_sub(1));
+    let bytes = &bytes[..capped_len];
+    let mut start_i = 0usize;
+    let mut end_i = bytes.len();
+    for sep in [b";", b"\""] {
+        let (_, s, e) = delimiters_around_offset(
+            &bytes[start_i.min(end_i)..end_i],
+            sep,
+            cursor - start_i as i32,
+        );
+        let abs_s = start_i + s.max(0) as usize;
+        let abs_e = (abs_s + (e - s).max(0) as usize).min(end_i);
+        start_i = abs_s;
+        end_i = abs_e;
+    }
+    start_i = cstr::skip_whitespaces(&bytes[..end_i], start_i);
+    let seg = std::str::from_utf8(&bytes[start_i..end_i]).unwrap_or("");
+    (seg, start_i, end_i)
+}
+
+/// Resolves `argument_completion` for the `;`/`"`-delimited command around `cursor`,
+/// returning `(type, global_byte_offset, segment_slice)`.
+pub fn argument_completion_around(input: &str, cursor: i32) -> (ArgumentCompletionType, i32, &str) {
+    let (seg, seg_start, _) = command_segment_around(input, cursor);
+    let (ty, local_pos) = argument_completion(seg);
+    if ty == ArgumentCompletionType::None || local_pos < 0 {
+        (ArgumentCompletionType::None, -1, seg)
+    } else {
+        (ty, seg_start as i32 + local_pos, seg)
+    }
+}
+
 /// `ArgumentCompletion`: which argument kind is being typed and where it
 /// starts (`-1` for none).
 pub fn argument_completion(s: &str) -> (ArgumentCompletionType, i32) {
@@ -416,7 +451,7 @@ impl Completion {
         self.command_suggestions = console.possible_commands(&search, self.flag_mask, use_temp);
         sort_completions(&mut self.command_suggestions, &search);
 
-        let (ty, _) = argument_completion(input);
+        let (ty, _, _) = argument_completion_around(input, cursor);
         if ty != ArgumentCompletionType::None {
             let arg = self.completion_buffer_argument.clone();
             self.argument_suggestions = match ty {
@@ -424,12 +459,7 @@ impl Completion {
                 ArgumentCompletionType::Tune => (sources.tunings)(&arg),
                 ArgumentCompletionType::Setting => sources
                     .config
-                    .map(|c| {
-                        c.possible_config_variables(&arg, self.flag_mask)
-                            .iter()
-                            .map(|v| v.script_name.to_string())
-                            .collect()
-                    })
+                    .map(|c| c.possible_setting_names(&arg, self.flag_mask))
                     .unwrap_or_default(),
                 ArgumentCompletionType::Key => possible_keys(&arg),
                 ArgumentCompletionType::Command => {
@@ -518,7 +548,10 @@ impl Completion {
                 self.reset();
             }
         }
-        let (_, pos) = argument_completion(&cur);
+        let (cur_seg, _, cur_seg_end) = command_segment_around(&cur, cur_cursor);
+        let (_, local_pos) = argument_completion(cur_seg);
+        let seg_start = cur_seg.as_ptr() as usize - cur.as_ptr() as usize;
+        let pos = if local_pos < 0 { -1 } else { seg_start as i32 + local_pos };
         let na = self.argument_suggestions.len() as i32;
         if na > 0 {
             if self.completion_chosen_argument == -1 && direction < 0 {
@@ -527,17 +560,21 @@ impl Completion {
             self.completion_chosen_argument =
                 (self.completion_chosen_argument + direction + na) % na;
             self.completion_argument_position = pos;
+            let chosen_arg =
+                self.argument_suggestions[self.completion_chosen_argument as usize].as_bytes();
             let mut line = cstr::copy_trunc(
                 cur.as_bytes(),
                 (self.completion_argument_position.max(0) as usize).min(CMDLINE_LENGTH),
             );
             line.push(b' ');
-            line.extend_from_slice(
-                self.argument_suggestions[self.completion_chosen_argument as usize].as_bytes(),
-            );
+            line.extend_from_slice(chosen_arg);
+            let inserted_end = line.len();
+            if cur_seg_end < cur.len() {
+                line.extend_from_slice(&cur.as_bytes()[cur_seg_end..]);
+            }
             let line = cstr::copy_trunc(&line, CMDLINE_LENGTH);
             cur = String::from_utf8_lossy(&line).into_owned();
-            cur_cursor = cur.len() as i32;
+            cur_cursor = (inserted_end.min(cur.len())) as i32;
             changed = true;
         } else if self.completion_chosen_argument != -1 {
             self.completion_chosen_argument = -1;
@@ -560,20 +597,21 @@ impl Completion {
         if !key_is_tab_or_shift {
             self.completion_chosen = -1;
             self.completion_buffer = cstr::copy_trunc_str(input, CMDLINE_LENGTH);
-            let (ty, pos) = argument_completion(input);
-            if ty != ArgumentCompletionType::None {
+            let (seg, _, _) = command_segment_around(input, cursor);
+            let (ty, local_pos) = argument_completion(seg);
+            if ty != ArgumentCompletionType::None && local_pos >= 0 {
                 for &(t, name, _) in ARGUMENT_COMPLETION_ENTRIES {
                     if t != ty {
                         continue;
                     }
                     let len = name.len();
-                    let b = input.as_bytes();
-                    if comp_nocase_num(b, name.as_bytes(), len)
-                        && b.get(len).is_some_and(|&c| cstr::is_space(c))
+                    let sb = seg.as_bytes();
+                    if comp_nocase_num(sb, name.as_bytes(), len)
+                        && sb.get(len).is_some_and(|&c| cstr::is_space(c))
                     {
                         self.completion_chosen_argument = -1;
                         self.completion_buffer_argument = String::from_utf8_lossy(
-                            &cstr::copy_trunc(&b[pos as usize..], CMDLINE_LENGTH),
+                            &cstr::copy_trunc(&sb[local_pos as usize..], CMDLINE_LENGTH),
                         )
                         .into_owned();
                     }

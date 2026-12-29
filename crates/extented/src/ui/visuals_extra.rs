@@ -1019,6 +1019,7 @@ pub(super) fn render_cursor_draw_box(
             button: &state.visuals_extra.bg_draw_help_btn,
             text: &help_msg,
         }),
+        ..SectionBoxOptions::default()
     };
     let (mut area, clipped) = begin_section_box(
         ui,

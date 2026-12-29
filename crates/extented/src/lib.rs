@@ -9,8 +9,10 @@ pub use commands::{
     CMD_BG_DRAW_CLEAR_NAME, CMD_BG_DRAW_ERASE_NAME, CMD_BG_DRAW_HOLD_NAME,
     CMD_BINDWHEEL_ADD_NAME, CMD_BINDWHEEL_CLEAR_NAME, CMD_BINDWHEEL_EXEC_NAME,
     CMD_BINDWHEEL_HOLD_KEY_NAME, CMD_BINDWHEEL_HOLD_NAME, CMD_BINDWHEEL_REMOVE_NAME,
-    CMD_BINDWHEEL_TOGGLE_KEY_NAME, CMD_CHAT_FILTER_RELOAD_NAME, CMD_JUMP_HEIGHT_HOLD_NAME, CMD_VOTE_CANCEL_QUEUE_NAME, CommandHint, CommandValueKind,
-    EXTENTED_COMMANDS, ExtCommandSpec, format_command_tooltip, format_console_domain,
+    CMD_BINDWHEEL_TOGGLE_KEY_NAME, CMD_CHAT_FILTER_RELOAD_NAME, CMD_CONFIG_UI_EDITOR_NAME,
+    CMD_JUMP_HEIGHT_HOLD_NAME, CMD_VOTE_CANCEL_QUEUE_NAME, CommandHint, CommandValueKind,
+    EXTENTED_COMMANDS, EXTENTED_STROKE_COMMANDS, ExtCommandSpec, format_command_tooltip,
+    format_console_domain,
 };
 pub use features::resh;
 pub use config::{
@@ -198,5 +200,15 @@ pub use features::{
     extract_console_command_from_line, find_inline_autocomplete, fix_console_command_layout,
     highlight_console_input, highlight_console_output, load_console_history, merge_color_splits,
     prepend_console_timestamp, resolve_console_completion_query, save_console_history,
+    BindEntry, ConfigEditorCommandAction, ConfigEditorSource, ConfigFilterState, DdnetSection,
+    DiskFileSnapshot, EditorEntry, EditorVarDomain, EditorVarValue, ExtentedSection, FlagFilter,
+    SortMode, StateFilter, TypeFilter, UndoRecord, ValueChoice, build_ddnet_entries,
+    build_extented_entries, classify_ddnet_section, classify_extented_section,
+    ddnet_section_counts, extented_section_counts, filter_and_sort_entries, filter_binds,
+    format_byte_size, format_color_hex, format_domain_summary, parse_cfg_assignment,
+    parse_color_input, parse_desc_choices, parse_editor_command_arg,
 };
-pub use ui::{AntiPingUiSettings, ExtentedUiHost, ExtentedUiState, render_settings_extented};
+pub use ui::{
+    AntiPingUiSettings, ConfigEditorHost, ConfigEditorUiState, ExtentedUiHost, ExtentedUiState,
+    render_config_editor_overlay, render_settings_extented,
+};

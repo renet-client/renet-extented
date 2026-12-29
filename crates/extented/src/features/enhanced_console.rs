@@ -498,9 +498,13 @@ pub fn find_inline_autocomplete(
         }
     }
 
-    if !input.contains(' ') {
+    let cur_seg = input
+        .rsplit_once([';', '"'])
+        .map_or(input, |(_, tail)| tail)
+        .trim_start();
+    if !cur_seg.contains(' ') {
         for cmd in command_suggestions {
-            if let Some(suffix) = case_insensitive_suffix(cmd, input) {
+            if let Some(suffix) = case_insensitive_suffix(cmd, cur_seg) {
                 return Some(suffix.to_owned());
             }
         }
@@ -1133,6 +1137,22 @@ mod tests {
         assert_eq!(
             find_inline_autocomplete("cl_name", false, &history, &cmds, &[], -1),
             None
+        );
+        // After ';' command separator, both command and argument inline hints still work.
+        assert_eq!(
+            find_inline_autocomplete("echo 1; cl_name", true, &history, &cmds, &[], -1),
+            Some("plates".to_owned())
+        );
+        assert_eq!(
+            find_inline_autocomplete(
+                "echo 1; toggle cl_name",
+                true,
+                &history,
+                &[],
+                &cmds,
+                15
+            ),
+            Some("plates".to_owned())
         );
     }
 

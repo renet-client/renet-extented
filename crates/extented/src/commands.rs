@@ -1863,6 +1863,19 @@ pub const CMD_BINDWHEEL_ADD_NAME: &str = "re_add_bindwheel";
 pub const CMD_BINDWHEEL_REMOVE_NAME: &str = "re_remove_bindwheel";
 pub const CMD_BINDWHEEL_CLEAR_NAME: &str = "re_clear_bindwheel";
 pub const CMD_VOTE_CANCEL_QUEUE_NAME: &str = "re_vote_cancel_queue";
+pub const CMD_CONFIG_UI_EDITOR_NAME: &str = "re_config_ui_editor";
+
+/// All `+re_*` hold/stroke commands supported by `toggle` / `+toggle` and setting completion.
+pub const EXTENTED_STROKE_COMMANDS: &[&str] = &[
+    "+re_jump_height",
+    "+re_bg_draw",
+    "+re_bg_draw_erase",
+    "+re_bindwheel",
+    "+re_bindwheel_hold",
+    "+re_chat_player_picker",
+    "+re_chat_multi_select",
+    "+re_chat_translate_undo",
+];
 pub const CMD_EXT_TAB_VISUALS: ExtCommandSpec = ExtCommandSpec {
     name: "re_ext_tab_visuals",
     legacy_name: "re_ext_tab_visuals",

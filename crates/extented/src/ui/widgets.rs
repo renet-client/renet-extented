@@ -24,6 +24,7 @@ pub(super) const COLUMN_GAP: f32 = 22.0;
 pub(super) struct SectionBoxOptions<'a> {
     pub red: bool,
     pub help: Option<SectionBoxHelp<'a>>,
+    pub help_link: Option<(&'a str, &'a str)>,
 }
 
 pub(super) struct SectionBoxHelp<'a> {
@@ -155,7 +156,7 @@ pub(super) fn begin_section_box(
     layout
         .box_rect
         .draw(ui.gfx, options.background_color(), Corners::ALL, 10.0);
-    render_section_heading(ui, title, &layout, options.help, host);
+    render_section_heading(ui, title, &layout, options.help, options.help_link, host);
     (layout.content, false)
 }
 
@@ -195,6 +196,7 @@ fn render_section_heading(
     title: &str,
     layout: &SectionBoxLayout,
     help: Option<SectionBoxHelp<'_>>,
+    help_link: Option<(&str, &str)>,
     host: &mut dyn ExtentedUiHost,
 ) {
     let mut props = LabelProperties::default();
@@ -222,7 +224,11 @@ fn render_section_heading(
         ) != 0
     {
         let button = host.localize("OK");
-        host.show_message(ui, title, help.text, &button);
+        if let Some((link_label, url)) = help_link {
+            host.show_message_with_link(ui, title, help.text, &button, link_label, url);
+        } else {
+            host.show_message(ui, title, help.text, &button);
+        }
     }
 }
 
@@ -657,6 +663,7 @@ mod tests {
                         button: &button,
                         text: "help",
                     }),
+                    ..SectionBoxOptions::default()
                 };
                 let mut column = UiRect::new(10.0, 20.0, 320.0, 1000.0);
                 let layout = section_box_layout(&mut column, num_rows, &options);

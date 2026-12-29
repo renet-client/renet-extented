@@ -381,6 +381,8 @@ pub trait GameConsoleApi: Component {
     fn print_remote_line(&mut self, _ctx: &mut Ctx<'_>, _line: &str) {}
     /// `Toggle(Type)`.
     fn toggle_console(&mut self, _ctx: &mut Ctx<'_>, _ty: i32) {}
+    /// Closes the console if currently open or opening.
+    fn close_console(&mut self, _ctx: &mut Ctx<'_>) {}
     fn is_active(&self) -> bool {
         false
     }

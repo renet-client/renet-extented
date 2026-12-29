@@ -450,6 +450,7 @@ pub(super) fn render_screen_stretch_box(
             button: &state.screen_stretch_help_button,
             text: &help_text,
         }),
+        ..SectionBoxOptions::default()
     };
     let (mut area, clipped) = begin_section_box(
         ui,

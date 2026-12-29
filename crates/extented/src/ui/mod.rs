@@ -3,6 +3,7 @@
 mod bind_wheel;
 mod camera;
 mod chat_filter;
+pub mod config_editor;
 mod cursor_fx;
 mod desktop_notify;
 mod enhanced_console;
@@ -48,6 +49,7 @@ use renet_ui::{ButtonContainer, ScrollRegion, ScrollRegionParams, UiCtx, UiId, U
 
 use crate::config::ExtentedConfig;
 use crate::features::ChatLanguageOption;
+pub use config_editor::{ConfigEditorHost, ConfigEditorUiState, render_config_editor_overlay};
 pub use widgets::{
     ExtColorPickerState, ExtDropDownState, ExtEditBoxState, ExtSliderState,
     ExtToggleSelectorState, ROW_HEIGHT, ToggleSelectorLayout, ext_checkbox, ext_color_picker,
@@ -131,6 +133,17 @@ pub trait ExtentedUiHost {
         line_size: f32,
     ) -> bool;
     fn show_message(&mut self, ui: &mut UiCtx<'_>, title: &str, message: &str, button: &str);
+    fn show_message_with_link(
+        &mut self,
+        ui: &mut UiCtx<'_>,
+        title: &str,
+        message: &str,
+        ok_button: &str,
+        _link_button: &str,
+        _url: &str,
+    ) {
+        self.show_message(ui, title, message, ok_button);
+    }
     fn on_font_changed(&mut self, ui: &mut UiCtx<'_>, font_name: &str);
     fn on_font_size_changed(&mut self, ui: &mut UiCtx<'_>, font_size_pct: i32);
     fn open_fonts_dir(&self);

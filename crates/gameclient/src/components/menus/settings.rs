@@ -1579,6 +1579,29 @@ Based on DDRace by the DDRace developers,";
                     .popup_message_ex(ui.ui, title, message, button, POPUP_NONE);
             }
 
+            fn show_message_with_link(
+                &mut self,
+                ui: &mut UiCtx<'_>,
+                title: &str,
+                message: &str,
+                ok_button: &str,
+                link_button: &str,
+                url: &str,
+            ) {
+                self.menus.pending_help_link = Some(url.to_owned());
+                self.menus.popup_confirm(
+                    ui.ui,
+                    title,
+                    message,
+                    link_button,
+                    ok_button,
+                    PopupCallback::OpenHelpLink,
+                    POPUP_NONE,
+                    PopupCallback::Default,
+                    POPUP_NONE,
+                );
+            }
+
             fn on_font_changed(&mut self, ui: &mut UiCtx<'_>, font_name: &str) {
                 ui.text.set_custom_face(ui.gfx, font_name);
                 self.font_changed = true;

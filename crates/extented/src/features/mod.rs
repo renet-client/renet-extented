@@ -10,6 +10,7 @@ pub mod camera;
 pub mod chat_filter;
 pub mod chat_session;
 pub mod chat_translate;
+pub mod config_editor;
 pub mod cursor_draw;
 pub mod cursor_fx;
 pub mod desktop_notify;
@@ -329,4 +330,13 @@ pub use weapon_fx::{PistolFxTracker, pistol_visual_recoil};
 pub use world_glow::{
     DEFAULT_HOOK_GLOW_COLOR, HOOK_GLOW_TARGET_ALL, HOOK_GLOW_TARGET_OWN, render_hook_glow_chain,
     resolve_hook_glow_color, should_render_hook_glow,
+};
+pub use config_editor::{
+    BindEntry, ConfigEditorCommandAction, ConfigEditorSource, ConfigFilterState, DdnetSection,
+    DiskFileSnapshot, EditorEntry, EditorVarDomain, EditorVarValue, ExtentedSection, FlagFilter,
+    SortMode, StateFilter, TypeFilter, UndoRecord, ValueChoice, build_ddnet_entries,
+    build_extented_entries, classify_ddnet_section, classify_extented_section,
+    ddnet_section_counts, extented_section_counts, filter_and_sort_entries, filter_binds,
+    format_byte_size, format_color_hex, format_domain_summary, parse_cfg_assignment,
+    parse_color_input, parse_desc_choices, parse_editor_command_arg,
 };

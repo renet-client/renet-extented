@@ -173,6 +173,14 @@ impl Menus {
             screen = screen.margin(10.0);
         }
 
+        let editor_open = self.config_editor.open;
+        let saved_escape = if editor_open {
+            ui.ui.set_enabled(false);
+            ui.ui.consume_hotkey(HOTKEY_ESCAPE)
+        } else {
+            false
+        };
+
         match client_state {
             ClientState::Quitting | ClientState::Restarting => {
                 // Render nothing except menu background. This should not happen for more than one frame.
@@ -241,6 +249,13 @@ impl Menus {
             }
         }
 
+        if editor_open {
+            ui.ui.set_enabled(true);
+            if saved_escape {
+                ui.ui.set_hotkey(HOTKEY_ESCAPE);
+            }
+        }
+        self.render_config_editor(ui, ctx);
         ui.render_popup_menus();
 
         // Prevent UI elements from being hovered while a key reader is active
@@ -250,6 +265,7 @@ impl Menus {
 
         // Handle this escape hotkey after popup menus
         if !self.show_start
+            && !self.config_editor.open
             && client_state == ClientState::Offline
             && ui.ui.consume_hotkey(HOTKEY_ESCAPE)
         {

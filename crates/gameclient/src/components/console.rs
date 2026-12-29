@@ -13,7 +13,10 @@ use std::sync::{Arc, Mutex};
 
 use renet_client::input::{FLAG_PRESS, FLAG_TEXT, InputEvent};
 use renet_client::{ClientState, logger};
-use renet_console::completion::{Completion, CompletionSources, History, argument_completion};
+use renet_console::completion::{
+    Completion, CompletionSources, History, argument_completion, argument_completion_around,
+    command_segment_around,
+};
 use renet_console::config::ConfigManager;
 use renet_console::console::{CLIENT_ID_UNSPECIFIED, CMDLINE_LENGTH, Console};
 use renet_console::keys::*;
@@ -403,10 +406,13 @@ impl Instance {
                 if !reshell_sugs.is_empty() {
                     self.completion.argument_suggestions.extend(reshell_sugs.drain(..));
                 }
-            } else if let Some(rest) = up_to_cursor.strip_prefix("resh ") {
-                let scripts = crate::reshell_glue::possible_resh_scripts(ctx, rest.trim());
-                if !scripts.is_empty() {
-                    self.completion.argument_suggestions = scripts;
+            } else {
+                let (seg, _, _) = command_segment_around(&input, cursor);
+                if let Some(rest) = seg.strip_prefix("resh ") {
+                    let scripts = crate::reshell_glue::possible_resh_scripts(ctx, rest.trim());
+                    if !scripts.is_empty() {
+                        self.completion.argument_suggestions = scripts;
+                    }
                 }
             }
         }
@@ -472,18 +478,25 @@ impl Instance {
         let cursor = self.input.cursor_offset() as i32;
         if is_argument {
             if let Some(chosen) = self.completion.argument_suggestions.get(index).cloned() {
-                let (_, pos) = argument_completion(&input);
-                if pos >= 0 {
+                let (seg, seg_start, seg_end) = command_segment_around(&input, cursor);
+                let (_, local_pos) = argument_completion(seg);
+                if local_pos >= 0 {
+                    let global_pos = seg_start + local_pos as usize;
                     let prefix = cstr::copy_trunc(
                         input.as_bytes(),
-                        (pos as usize).min(CMDLINE_LENGTH),
+                        global_pos.min(CMDLINE_LENGTH),
                     );
                     let mut line = prefix;
                     line.push(b' ');
                     line.extend_from_slice(chosen.as_bytes());
+                    let new_cursor = line.len();
+                    if seg_end < input.len() {
+                        line.extend_from_slice(&input.as_bytes()[seg_end..]);
+                    }
                     let line = cstr::copy_trunc(&line, CMDLINE_LENGTH);
                     let next = String::from_utf8_lossy(&line).into_owned();
                     self.input.set(&next);
+                    self.input.set_cursor_offset(new_cursor.min(next.len()));
                     self.completion.completion_chosen_argument = index as i32;
                 }
             }
@@ -1818,7 +1831,8 @@ impl GameConsole {
             {
                 let input_str = con.input.string();
                 let cursor_at_end = con.input.cursor_offset() == con.input.len();
-                let (_, arg_pos) = argument_completion(&input_str);
+                let cursor_pos = con.input.cursor_offset() as i32;
+                let (_, arg_pos, _) = argument_completion_around(&input_str, cursor_pos);
                 let history_entries = con.history.entries();
                 let cmd_list = if !con.completion.command_suggestions.is_empty() {
                     &con.completion.command_suggestions
@@ -3235,6 +3249,13 @@ impl Component for GameConsole {
 impl GameConsoleApi for GameConsole {
     fn toggle_console(&mut self, ctx: &mut Ctx<'_>, ty: i32) {
         self.toggle(ctx, ty);
+    }
+
+    fn close_console(&mut self, ctx: &mut Ctx<'_>) {
+        if self.st.console_state == CONSOLE_OPEN || self.st.console_state == CONSOLE_OPENING {
+            let ty = self.st.console_type;
+            self.toggle(ctx, ty);
+        }
     }
 
     fn force_update_remote_completion_suggestions(&mut self, ctx: &mut Ctx<'_>) {

@@ -2669,6 +2669,64 @@ fn register_extented_commands(ctx: &mut Ctx<'_>) {
         },
     );
     ctx.register(
+        renet_extented::CMD_CONFIG_UI_EDITOR_NAME,
+        "?r[action_or_filter]",
+        CFGFLAG_CLIENT,
+        "Open or toggle the Config UI Editor (0|1|ddnet|extented|binds|extra|<search>)",
+        |_, r| {
+            let arg = if r.num_arguments() > 0 {
+                Some(r.get_string(0).to_owned())
+            } else {
+                None
+            };
+            Some(Box::new(move |ctx: &mut Ctx<'_>| {
+                use crate::component::ComponentId;
+                let action = renet_extented::parse_editor_command_arg(arg.as_deref());
+                let opened = ctx.with_component(ComponentId::Menus, |c, ctx| {
+                    let Some(menus) = c
+                        .as_any_mut()
+                        .downcast_mut::<crate::components::menus::Menus>()
+                    else {
+                        return false;
+                    };
+                    let was_open = menus.config_editor.open;
+                    match action {
+                        renet_extented::ConfigEditorCommandAction::Toggle => {
+                            menus.config_editor.open = !menus.config_editor.open;
+                        }
+                        renet_extented::ConfigEditorCommandAction::Open => {
+                            menus.config_editor.open = true;
+                        }
+                        renet_extented::ConfigEditorCommandAction::Close => {
+                            menus.config_editor.open = false;
+                        }
+                        renet_extented::ConfigEditorCommandAction::OpenSource(src) => {
+                            menus.config_editor.source = src;
+                            menus.config_editor.open = true;
+                        }
+                        renet_extented::ConfigEditorCommandAction::OpenWithSearch(query) => {
+                            menus.config_editor.set_search_query(&query);
+                            menus.config_editor.open = true;
+                        }
+                    }
+                    if menus.config_editor.open {
+                        menus.config_editor.mark_disk_dirty();
+                        ctx.media.ui.borrow_mut().suppress_hover_sound();
+                    } else if was_open
+                        && !menus.menu_active
+                        && ctx.client.state() == renet_client::ClientState::Online
+                    {
+                        ctx.client.input.mouse_mode_relative();
+                    }
+                    menus.config_editor.open
+                });
+                if opened {
+                    crate::with_slot!(ctx, game_console, |c, cx| c.close_console(cx));
+                }
+            }))
+        },
+    );
+    ctx.register(
         "add_profile",
         "i[body] i[feet] i[flag] i[emote] s[skin] s[name] s[clan]",
         CFGFLAG_CLIENT,
@@ -2713,6 +2771,128 @@ fn register_extented_commands(ctx: &mut Ctx<'_>) {
     let flag = ctx.gs.reshell_enabled_flag.clone();
     flag.set(ctx.gs.extented.console_reshell != 0);
     crate::reshell_glue::install_reshell_hooks(ctx, flag);
+
+    let extra_names: Vec<&'static str> = renet_extented::EXTENTED_COMMANDS
+        .iter()
+        .map(|s| s.name)
+        .chain(renet_extented::EXTENTED_STROKE_COMMANDS.iter().copied())
+        .collect();
+    let cmds = ctx.cmds.clone();
+    let mut cfg_mgr = ctx.client.config_manager.borrow_mut();
+    cfg_mgr.register_extra_setting_names(&extra_names);
+    cfg_mgr.set_extra_toggle_callback(std::rc::Rc::new(
+        move |_console, is_stroke, stroke_on, name, v1, v2| {
+            let is_re_var = renet_extented::EXTENTED_COMMANDS
+                .iter()
+                .any(|s| s.name == name);
+            let is_re_stroke = renet_extented::EXTENTED_STROKE_COMMANDS
+                .iter()
+                .any(|&s| s == name);
+            if !is_re_var && !is_re_stroke {
+                return false;
+            }
+            let name_owned = name.to_owned();
+            let v1_owned = v1.to_owned();
+            let v2_owned = v2.to_owned();
+            cmds.push_ctx(move |ctx| {
+                apply_extented_toggle(ctx, is_stroke, stroke_on, &name_owned, &v1_owned, &v2_owned);
+            });
+            true
+        },
+    ));
+}
+
+fn apply_extented_toggle(
+    ctx: &mut Ctx<'_>,
+    is_stroke: bool,
+    stroke_on: bool,
+    name: &str,
+    v1: &str,
+    v2: &str,
+) {
+    if let Some(spec) = renet_extented::EXTENTED_COMMANDS
+        .iter()
+        .find(|s| s.name == name)
+    {
+        let target = if is_stroke {
+            if stroke_on { v1 } else { v2 }
+        } else {
+            let cur_raw = ctx.gs.extented.get_value_string(spec.name).unwrap_or_default();
+            let is_eq = match spec.kind {
+                renet_extented::CommandValueKind::Bool
+                | renet_extented::CommandValueKind::Int { .. }
+                | renet_extented::CommandValueKind::Choice { .. } => {
+                    let cur_i = cur_raw.parse::<i32>().ok();
+                    let v1_i = renet_console::cstr::str_toint(v1.as_bytes());
+                    cur_i.is_some() && cur_i == v1_i
+                }
+                renet_extented::CommandValueKind::Color => {
+                    let cur_u = cur_raw.parse::<u32>().ok();
+                    let v1_u = renet_console::color::console_color_parse(v1.as_bytes(), 0.0)
+                        .map(|h| h.pack_lighting(0.0, false));
+                    cur_u.is_some() && cur_u == v1_u
+                }
+                renet_extented::CommandValueKind::Text => cur_raw == v1,
+            };
+            if is_eq { v2 } else { v1 }
+        };
+        let normalized = match spec.kind {
+            renet_extented::CommandValueKind::Color => {
+                match renet_console::color::console_color_parse(target.as_bytes(), 0.0) {
+                    Some(hsla) => hsla.pack_lighting(0.0, false).to_string(),
+                    None => {
+                        ctx.client.console.log_error(
+                            "config",
+                            &format!("{target} is not a valid color."),
+                        );
+                        return;
+                    }
+                }
+            }
+            renet_extented::CommandValueKind::Bool
+            | renet_extented::CommandValueKind::Int { .. }
+            | renet_extented::CommandValueKind::Choice { .. } => {
+                match renet_console::cstr::str_toint(target.as_bytes()) {
+                    Some(val) => val.to_string(),
+                    None => {
+                        ctx.client.console.log_error(
+                            "config",
+                            &format!("{target} is not a valid integer."),
+                        );
+                        return;
+                    }
+                }
+            }
+            renet_extented::CommandValueKind::Text => target.to_owned(),
+        };
+        apply_extented_console_command(ctx, spec.name, spec.kind, Some(&normalized));
+        return;
+    }
+
+    if let Some(&stroke_cmd) = renet_extented::EXTENTED_STROKE_COMMANDS
+        .iter()
+        .find(|&&s| s == name)
+    {
+        let v1_on = renet_console::cstr::str_toint(v1.as_bytes()).unwrap_or(0) != 0;
+        let v2_on = renet_console::cstr::str_toint(v2.as_bytes()).unwrap_or(0) != 0;
+        let target_on = if is_stroke {
+            if stroke_on { v1_on } else { v2_on }
+        } else {
+            let cur_on = ctx.gs.toggled_re_strokes.contains(stroke_cmd);
+            if cur_on == v1_on { v2_on } else { v1_on }
+        };
+        if target_on {
+            ctx.gs.toggled_re_strokes.insert(stroke_cmd.to_owned());
+        } else {
+            ctx.gs.toggled_re_strokes.remove(stroke_cmd);
+        }
+        ctx.client.console.execute_line_direct_stroked(
+            target_on,
+            stroke_cmd,
+            renet_console::console::CLIENT_ID_UNSPECIFIED,
+            false,
+        );
+    }
 }
 
 fn apply_extented_console_command(
@@ -3709,6 +3889,107 @@ mod tests {
             .execute_line("public should_not_set = 99;", CLIENT_ID_UNSPECIFIED, false);
         game.process_pending(&mut client);
         assert!(!game.gs.reshell.public_vars.contains_key("should_not_set"));
+
+        // Verify re_config_ui_editor toggles, opens with source/search, and closes cleanly.
+        client
+            .console
+            .execute_line("re_config_ui_editor", CLIENT_ID_UNSPECIFIED, false);
+        game.process_pending(&mut client);
+        {
+            let mut ctx = game.ctx(&mut client);
+            ctx.with_component(crate::component::ComponentId::Menus, |c, _ctx| {
+                let m = c
+                    .as_any_mut()
+                    .downcast_mut::<crate::components::menus::Menus>()
+                    .expect("menus");
+                assert!(m.config_editor.open);
+            });
+        }
+        client
+            .console
+            .execute_line("re_config_ui_editor binds", CLIENT_ID_UNSPECIFIED, false);
+        game.process_pending(&mut client);
+        {
+            let mut ctx = game.ctx(&mut client);
+            ctx.with_component(crate::component::ComponentId::Menus, |c, _ctx| {
+                let m = c
+                    .as_any_mut()
+                    .downcast_mut::<crate::components::menus::Menus>()
+                    .expect("menus");
+                assert!(m.config_editor.open);
+                assert_eq!(
+                    m.config_editor.source,
+                    renet_extented::ConfigEditorSource::Binds
+                );
+            });
+        }
+        client
+            .console
+            .execute_line("re_config_ui_editor 0", CLIENT_ID_UNSPECIFIED, false);
+        game.process_pending(&mut client);
+        {
+            let mut ctx = game.ctx(&mut client);
+            ctx.with_component(crate::component::ComponentId::Menus, |c, _ctx| {
+                let m = c
+                    .as_any_mut()
+                    .downcast_mut::<crate::components::menus::Menus>()
+                    .expect("menus");
+                assert!(!m.config_editor.open);
+            });
+        }
+
+        // Verify toggle and +toggle support for re_* settings and +re_* stroke commands.
+        assert_eq!(game.gs.extented.gores_mode, 0);
+        client
+            .console
+            .execute_line("toggle re_gores_mode 0 1", CLIENT_ID_UNSPECIFIED, false);
+        game.process_pending(&mut client);
+        assert_eq!(game.gs.extented.gores_mode, 1);
+        client
+            .console
+            .execute_line("toggle re_gores_mode 0 1", CLIENT_ID_UNSPECIFIED, false);
+        game.process_pending(&mut client);
+        assert_eq!(game.gs.extented.gores_mode, 0);
+
+        client.console.execute_line_stroked(
+            true,
+            "+toggle re_fast_input 1 0",
+            CLIENT_ID_UNSPECIFIED,
+            false,
+        );
+        game.process_pending(&mut client);
+        assert_eq!(game.gs.extented.fast_input, 1);
+        client.console.execute_line_stroked(
+            false,
+            "+toggle re_fast_input 1 0",
+            CLIENT_ID_UNSPECIFIED,
+            false,
+        );
+        game.process_pending(&mut client);
+        assert_eq!(game.gs.extented.fast_input, 0);
+
+        assert!(!game.gs.jump_height_hold);
+        client
+            .console
+            .execute_line("toggle +re_jump_height 0 1", CLIENT_ID_UNSPECIFIED, false);
+        game.process_pending(&mut client);
+        assert!(game.gs.jump_height_hold);
+        client
+            .console
+            .execute_line("toggle +re_jump_height 0 1", CLIENT_ID_UNSPECIFIED, false);
+        game.process_pending(&mut client);
+        assert!(!game.gs.jump_height_hold);
+
+        let setting_hits = client
+            .config_manager
+            .borrow()
+            .possible_setting_names("re_gores", CFGFLAG_CLIENT);
+        assert!(setting_hits.iter().any(|s| s == "re_gores_mode"));
+        let stroke_hits = client
+            .config_manager
+            .borrow()
+            .possible_setting_names("+re_jump", CFGFLAG_CLIENT);
+        assert!(stroke_hits.iter().any(|s| s == "+re_jump_height"));
 
         let _ = std::fs::remove_dir_all(&tmp);
     }
