@@ -44,6 +44,10 @@ Special thanks to the projects and communities that inspired and shaped ReNet Ex
 - **QmClient**
 - **ReNet**, **DDNet**, **DDRace**, and **Teeworlds**
 
+## Community
+
+- **Discord:** [Join the ReNet Discord server](https://discord.gg/NcYVANTs8P)
+
 ## License
 
 - **ReNet Extented:** [MIT License](LICENSE) (`Copyright (c) 2026 shareui`).

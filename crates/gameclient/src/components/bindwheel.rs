@@ -366,6 +366,8 @@ impl Component for BindWheel {
             return;
         };
 
+        let resolved_binds = crate::reshell_glue::resolve_bindwheel_entries(ctx, &ext.bindwheel_binds);
+
         let Some(text_rc) = ctx.media.text.clone() else {
             return;
         };
@@ -384,7 +386,7 @@ impl Component for BindWheel {
             &mut gfx,
             &mut text,
             &ext,
-            &ext.bindwheel_binds,
+            resolved_binds.as_ref(),
             screen_center,
             inner_r,
             outer_r,

@@ -5,6 +5,7 @@ mod camera;
 mod chat_filter;
 mod cursor_fx;
 mod desktop_notify;
+mod enhanced_console;
 mod floating_chat;
 mod freeze_hook;
 mod gores;
@@ -28,6 +29,7 @@ use camera::CameraUiState;
 use chat_filter::ChatFilterUiState;
 use cursor_fx::CursorFxUiState;
 use desktop_notify::QolExtraUiState;
+use enhanced_console::EnhancedConsoleUiState;
 use floating_chat::FloatingChatUiState;
 use freeze_hook::FreezeHookUiState;
 use info_panel::InfoPanelUiState;
@@ -282,6 +284,7 @@ pub struct ExtentedUiState {
     pub(super) auto_refresh_browser_id: UiId,
     accidental_press: AccidentalPressUiState,
     enhanced_chat: EnhancedChatUiState,
+    enhanced_console: EnhancedConsoleUiState,
     chat_translation: ChatTranslationUiState,
     info_panel: InfoPanelUiState,
     notifications: NotificationCenterUiState,
@@ -387,6 +390,7 @@ impl Default for ExtentedUiState {
             auto_refresh_browser_id: UiId::new_unique(),
             accidental_press: AccidentalPressUiState::default(),
             enhanced_chat: EnhancedChatUiState::default(),
+            enhanced_console: EnhancedConsoleUiState::default(),
             chat_translation: ChatTranslationUiState::default(),
             info_panel: InfoPanelUiState::default(),
             notifications: NotificationCenterUiState::default(),

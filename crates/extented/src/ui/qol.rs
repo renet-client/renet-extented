@@ -243,6 +243,14 @@ pub(super) fn render_qol_tab(
         cfg,
         host,
     );
+    changed |= super::enhanced_console::render_enhanced_console_box(
+        ui,
+        scroll,
+        &mut right,
+        &mut state.enhanced_console,
+        cfg,
+        host,
+    );
     changed
 }
 

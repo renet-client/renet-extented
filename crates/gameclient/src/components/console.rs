@@ -13,15 +13,24 @@ use std::sync::{Arc, Mutex};
 
 use renet_client::input::{FLAG_PRESS, FLAG_TEXT, InputEvent};
 use renet_client::{ClientState, logger};
-use renet_console::completion::{Completion, CompletionSources, History};
-use renet_console::console::{CLIENT_ID_UNSPECIFIED, CMDLINE_LENGTH};
+use renet_console::completion::{Completion, CompletionSources, History, argument_completion};
+use renet_console::config::ConfigManager;
+use renet_console::console::{CLIENT_ID_UNSPECIFIED, CMDLINE_LENGTH, Console};
 use renet_console::keys::*;
 use renet_console::ringbuffer::{FLAG_RECYCLE, ItemId, RingBuffer};
 use renet_console::{CFGFLAG_CLIENT, CFGFLAG_SERVER, cstr};
+use renet_extented::{
+    ConsoleBacklogHit, ConsoleCompletionPopupState, ConsoleContextAction, ConsoleContextMenuState,
+    ConsoleTokenKind, ConsoleTokenLookup, MAX_CONSOLE_POPUP_ROWS, SmartHistoryState,
+    complete_reshell_suggestions, extract_console_command_from_line, find_inline_autocomplete,
+    fix_console_command_layout, highlight_console_input_reshell, highlight_console_output,
+    load_console_history, merge_color_splits, prepend_console_timestamp,
+    resolve_console_completion_query, save_console_history,
+};
 use renet_graphics::{ColorRgba, Corners, Graphics, QuadItem, Vec2 as GVec2};
 use renet_text::{
-    DEFAULT_TEXT_COLOR, SelectionMode, TEXTALIGN_BL, TextBoundingBox, TextColorSplit, TextCursor,
-    TextRender,
+    DEFAULT_TEXT_COLOR, SelectionMode, TEXTALIGN_BL, TEXTALIGN_ML, TextBoundingBox,
+    TextColorSplit, TextCursor, TextRender,
 };
 use renet_ui::{InputPriority, LineInput, MouseSelection, TouchState, UiCtx, UiRect};
 
@@ -80,11 +89,36 @@ struct SearchMatch {
 struct Measure<'a> {
     gfx: &'a mut Graphics,
     text: &'a mut TextRender,
+    font_size: f32,
 }
 
 impl Measure<'_> {
     fn screen_w(&self) -> f32 {
         self.gfx.screen_aspect() * 600.0
+    }
+}
+
+struct ClientTokenLookup<'a> {
+    console: &'a Console,
+    config: &'a ConfigManager,
+    flag_mask: i32,
+    use_temp: bool,
+}
+
+impl ConsoleTokenLookup for ClientTokenLookup<'_> {
+    fn classify(&self, name: &str) -> ConsoleTokenKind {
+        if self.config.find_variable(name).is_some() {
+            ConsoleTokenKind::Variable
+        } else if self
+            .console
+            .get_command_info(name, self.flag_mask, self.use_temp)
+            .is_some()
+            || self.console.find(name, self.flag_mask).is_some()
+        {
+            ConsoleTokenKind::Command
+        } else {
+            ConsoleTokenKind::Unknown
+        }
     }
 }
 
@@ -126,13 +160,24 @@ struct Instance {
     current_search_string: String,
     search_matches: Vec<SearchMatch>,
 
+    last_font_size: f32,
+    timestamps_enabled: Arc<AtomicI32>,
+    smart_history: SmartHistoryState,
+    completion_popup: ConsoleCompletionPopupState,
+    context_menu: ConsoleContextMenuState,
+    backlog_hits: Vec<ConsoleBacklogHit>,
+    last_selection_text: String,
+    inline_suggestion: Option<String>,
+    last_mouse_ui_pos: GVec2,
+    layout_suggestions: Vec<String>,
+
     /// Lines the input's clipboard callback wants executed (`ExecuteLine`
     /// needs the game client, so they run right after the input event).
     clipboard_lines: Rc<RefCell<Vec<String>>>,
 }
 
 impl Instance {
-    fn new(ty: i32) -> Self {
+    fn new(ty: i32, timestamps_enabled: Arc<AtomicI32>) -> Self {
         let (name, flag_mask) = if ty == CONSOLETYPE_LOCAL {
             ("local_console", CFGFLAG_CLIENT)
         } else {
@@ -172,6 +217,16 @@ impl Instance {
             current_match_index: -1,
             current_search_string: String::new(),
             search_matches: Vec::new(),
+            last_font_size: FONT_SIZE,
+            timestamps_enabled,
+            smart_history: SmartHistoryState::default(),
+            completion_popup: ConsoleCompletionPopupState::default(),
+            context_menu: ConsoleContextMenuState::default(),
+            backlog_hits: Vec::new(),
+            last_selection_text: String::new(),
+            inline_suggestion: None,
+            last_mouse_ui_pos: GVec2::new(0.0, 0.0),
+            layout_suggestions: Vec::new(),
             clipboard_lines: Rc::new(RefCell::new(Vec::new())),
         };
         inst.reset();
@@ -203,6 +258,7 @@ impl Instance {
 
     /// `UpdateBacklogTextAttributes`.
     fn update_backlog_text_attributes(&mut self, m: &mut Measure<'_>) {
+        self.last_font_size = m.font_size;
         let mut cur = self.backlog.first();
         while let Some(id) = cur {
             self.update_entry_text_attributes(m, id);
@@ -274,13 +330,17 @@ impl Instance {
 
     /// `PrintLine`.
     fn print_line(&self, line: &str, color: ColorRgba) {
-        push_pending(&self.pending, line, color);
+        let timestamps = self.timestamps_enabled.load(Ordering::Relaxed) != 0;
+        push_pending(&self.pending, line, color, timestamps);
     }
 
     /// `ExecuteLine`.
     fn execute_line(&mut self, ctx: &mut Ctx<'_>, line: &str) {
         if self.ty == CONSOLETYPE_LOCAL || ctx.client.rcon_authed() {
             self.history.add(line);
+            if self.ty == CONSOLETYPE_LOCAL && ctx.gs.extented.console_save_history != 0 {
+                save_console_history(&ctx.client.storage, &self.history.entries());
+            }
             // print out the user's commands before they get run
             let buf = cstr::copy_trunc_str(&format!("> {line}"), CMDLINE_LENGTH + 3);
             self.print_line(&buf, DEFAULT_TEXT_COLOR);
@@ -331,6 +391,145 @@ impl Instance {
         };
         self.completion
             .update_suggestions(&ctx.client.console, &input, cursor, use_temp, &sources);
+
+        if self.ty == CONSOLETYPE_LOCAL && ctx.gs.extented.console_reshell != 0 {
+            let up_to_cursor = &input[..(cursor.max(0) as usize).min(input.len())];
+            let token = up_to_cursor
+                .split(|c: char| c.is_whitespace() || matches!(c, '(' | ')' | ',' | ';'))
+                .last()
+                .unwrap_or("");
+            if token.starts_with('$') {
+                let mut reshell_sugs = complete_reshell_suggestions(token);
+                if !reshell_sugs.is_empty() {
+                    self.completion.argument_suggestions.extend(reshell_sugs.drain(..));
+                }
+            } else if let Some(rest) = up_to_cursor.strip_prefix("resh ") {
+                let scripts = crate::reshell_glue::possible_resh_scripts(ctx, rest.trim());
+                if !scripts.is_empty() {
+                    self.completion.argument_suggestions = scripts;
+                }
+            }
+        }
+
+        self.layout_suggestions.clear();
+        if ctx.gs.extented.console_fix_layout != 0
+            && self.completion.command_suggestions.is_empty()
+            && !input.is_empty()
+        {
+            let reverse_map = ctx.client.input.keyboard_layout_reverse_map();
+            let flag_mask = if self.ty == CONSOLETYPE_LOCAL {
+                CFGFLAG_CLIENT
+            } else {
+                CFGFLAG_SERVER
+            };
+            let lookup = ClientTokenLookup {
+                console: &ctx.client.console,
+                config: &cfg,
+                flag_mask,
+                use_temp,
+            };
+            let query = self.completion.get_command(&input, cursor);
+            let mapped = resolve_console_completion_query(&query, &lookup, reverse_map, true);
+            if mapped != query && !mapped.is_empty() {
+                let mut cmds = ctx
+                    .client
+                    .console
+                    .possible_commands(&mapped, flag_mask, use_temp);
+                renet_console::completion::sort_completions(&mut cmds, &mapped);
+                self.layout_suggestions = cmds;
+            }
+        }
+    }
+
+    fn try_fix_layout_input(&mut self, ctx: &Ctx<'_>) -> bool {
+        if ctx.gs.extented.console_fix_layout == 0 {
+            return false;
+        }
+        let input = self.input.string().to_owned();
+        let reverse_map = ctx.client.input.keyboard_layout_reverse_map();
+        let flag_mask = if self.ty == CONSOLETYPE_LOCAL {
+            CFGFLAG_CLIENT
+        } else {
+            CFGFLAG_SERVER
+        };
+        let use_temp = self.use_temp(ctx);
+        let cfg = ctx.client.config_manager.borrow();
+        let lookup = ClientTokenLookup {
+            console: &ctx.client.console,
+            config: &cfg,
+            flag_mask,
+            use_temp,
+        };
+        if let Some(fixed) = fix_console_command_layout(&input, &lookup, reverse_map) {
+            self.input.set(&fixed);
+            return true;
+        }
+        false
+    }
+
+    fn apply_completion_choice(&mut self, ctx: &Ctx<'_>, index: usize, is_argument: bool) {
+        let input = self.input.string().to_owned();
+        let cursor = self.input.cursor_offset() as i32;
+        if is_argument {
+            if let Some(chosen) = self.completion.argument_suggestions.get(index).cloned() {
+                let (_, pos) = argument_completion(&input);
+                if pos >= 0 {
+                    let prefix = cstr::copy_trunc(
+                        input.as_bytes(),
+                        (pos as usize).min(CMDLINE_LENGTH),
+                    );
+                    let mut line = prefix;
+                    line.push(b' ');
+                    line.extend_from_slice(chosen.as_bytes());
+                    let line = cstr::copy_trunc(&line, CMDLINE_LENGTH);
+                    let next = String::from_utf8_lossy(&line).into_owned();
+                    self.input.set(&next);
+                    self.completion.completion_chosen_argument = index as i32;
+                }
+            }
+        } else {
+            let chosen = self
+                .completion
+                .command_suggestions
+                .get(index)
+                .or_else(|| self.layout_suggestions.get(index))
+                .cloned();
+            if let Some(chosen) = chosen {
+                let _ = self.completion.get_command(&input, cursor);
+                let buf = input.as_bytes();
+                let before = cstr::copy_trunc(
+                    buf,
+                    (self.completion.completion_command_start as usize + 1).min(CMDLINE_LENGTH),
+                );
+                let after = buf
+                    .get(self.completion.completion_command_end as usize..)
+                    .unwrap_or(b"");
+                let mut line = before;
+                line.extend_from_slice(chosen.as_bytes());
+                line.extend_from_slice(cstr::c_bytes(after));
+                let line = cstr::copy_trunc(&line, CMDLINE_LENGTH);
+                let next = String::from_utf8_lossy(&line).into_owned();
+                let new_cursor =
+                    ((chosen.len() as i32) + self.completion.completion_command_start)
+                        .min(next.len() as i32);
+                self.input.set(&next);
+                self.input.set_cursor_offset(new_cursor.max(0) as usize);
+                if !self.completion.command_suggestions.is_empty() {
+                    self.completion.completion_chosen = index as i32;
+                }
+            }
+        }
+        let next_input = self.input.string().to_owned();
+        let next_cursor = self.input.cursor_offset() as i32;
+        let use_temp = self.use_temp(ctx);
+        self.completion.on_input_changed(
+            &ctx.client.console,
+            &next_input,
+            next_cursor,
+            true,
+            use_temp,
+        );
+        self.smart_history.reset();
     }
 
     /// `CInstance::OnInput`.
@@ -351,15 +550,40 @@ impl Instance {
         let backlog_prev_line = self.backlog_cur_line;
         if event.flags & FLAG_PRESS != 0 {
             let key = event.key;
+            if key == KEY_ESCAPE && self.context_menu.open {
+                self.context_menu.close();
+                return true;
+            }
+            if key == KEY_MOUSE_2 && ctx.gs.extented.console_context_menu != 0 {
+                let pos = self.last_mouse_ui_pos;
+                if pos.y < self.bounding_box.y
+                    && let Some(hit) = self
+                        .backlog_hits
+                        .iter()
+                        .find(|h| pos.y >= h.y_top && pos.y <= h.y_bottom)
+                {
+                    let sel = if self.has_selection {
+                        self.last_selection_text.clone()
+                    } else {
+                        String::new()
+                    };
+                    self.context_menu.open_at(pos, hit.text.clone(), sel);
+                    return true;
+                }
+                self.context_menu.close();
+            }
             if key == KEY_RETURN || key == KEY_KP_ENTER {
+                self.context_menu.close();
                 if !self.searching {
                     if !self.input.is_empty()
                         || (self.username_req && !ctx.client.rcon_authed() && !self.user_got)
                     {
+                        self.try_fix_layout_input(ctx);
                         let s = self.input.string().to_owned();
                         self.execute_line(ctx, &s);
                         self.input.clear();
                         self.history.reset_cursor();
+                        self.smart_history.reset();
                     }
                 } else {
                     let dir = if ctx.client.input.shift_is_pressed() {
@@ -371,25 +595,54 @@ impl Instance {
                 }
                 handled = true;
             } else if key == KEY_UP {
+                self.context_menu.close();
                 if self.searching {
                     self.select_next_search_match(m, -1);
                 } else if self.ty == CONSOLETYPE_LOCAL || ctx.client.rcon_authed() {
-                    if let Some(e) = self.history.up() {
+                    let entries = self.history.entries();
+                    let smart = if ctx.gs.extented.console_history_prefix != 0 {
+                        self.smart_history.up(&self.input.string(), &entries)
+                    } else {
+                        None
+                    };
+                    if let Some(e) = smart.or_else(|| self.history.up()) {
                         self.input.set(&e);
                     }
                 }
                 handled = true;
             } else if key == KEY_DOWN {
+                self.context_menu.close();
                 if self.searching {
                     self.select_next_search_match(m, 1);
                 } else if self.ty == CONSOLETYPE_LOCAL || ctx.client.rcon_authed() {
-                    match self.history.down() {
-                        Some(e) => self.input.set(&e),
-                        None => self.input.clear(),
+                    if ctx.gs.extented.console_history_prefix != 0
+                        && let Some(e) = self.smart_history.down()
+                    {
+                        self.input.set(&e);
+                    } else {
+                        match self.history.down() {
+                            Some(e) => self.input.set(&e),
+                            None => self.input.clear(),
+                        }
                     }
                 }
                 handled = true;
+            } else if key == KEY_RIGHT
+                && !self.searching
+                && ctx.gs.extented.console_inline_autocomplete != 0
+                && !ctx.client.input.modifier_is_pressed()
+                && !ctx.client.input.shift_is_pressed()
+                && !self.input.has_selection()
+                && self.input.cursor_offset() == self.input.len()
+                && let Some(suffix) = self.inline_suggestion.take()
+            {
+                let next = format!("{}{}", self.input.string(), suffix);
+                let next = cstr::copy_trunc_str(&next, CMDLINE_LENGTH);
+                self.input.set(&next);
+                self.smart_history.reset();
+                handled = true;
             } else if key == KEY_TAB {
+                self.context_menu.close();
                 let direction = if ctx.client.input.shift_is_pressed() {
                     -1
                 } else {
@@ -397,6 +650,20 @@ impl Instance {
                 };
                 if !self.searching {
                     let use_temp = self.use_temp(ctx);
+                    if ctx.gs.extented.console_fix_layout != 0
+                        && self.completion.command_suggestions.is_empty()
+                    {
+                        self.try_fix_layout_input(ctx);
+                        let fixed_input = self.input.string().to_owned();
+                        let fixed_cursor = self.input.cursor_offset() as i32;
+                        self.completion.on_input_changed(
+                            &ctx.client.console,
+                            &fixed_input,
+                            fixed_cursor,
+                            false,
+                            use_temp,
+                        );
+                    }
                     let input = self.input.string().to_owned();
                     let cursor = self.input.cursor_offset() as i32;
                     let can_complete = self.ty == CONSOLETYPE_LOCAL || ctx.client.rcon_authed();
@@ -428,6 +695,7 @@ impl Instance {
                     if let Some((line, cur)) = result {
                         self.input.set(&line);
                         self.input.set_cursor_offset(cur.max(0) as usize);
+                        self.smart_history.reset();
                     }
                 } else {
                     // Use Tab / Shift-Tab to cycle through search matches
@@ -444,12 +712,46 @@ impl Instance {
                 }
                 handled = true;
             } else if key == KEY_MOUSE_WHEEL_UP {
-                self.backlog_cur_line += self.get_lines_to_scroll(m, -1, 1);
+                let over_popup = ctx.gs.extented.console_popup_completion != 0
+                    && self
+                        .completion_popup
+                        .popup_rect
+                        .is_some_and(|r| r.inside(self.last_mouse_ui_pos));
+                if over_popup {
+                    let total = if !self.completion.command_suggestions.is_empty() {
+                        self.completion.command_suggestions.len()
+                    } else if !self.layout_suggestions.is_empty() {
+                        self.layout_suggestions.len()
+                    } else {
+                        self.completion.argument_suggestions.len()
+                    };
+                    self.completion_popup
+                        .scroll(-1, total, MAX_CONSOLE_POPUP_ROWS);
+                } else {
+                    self.backlog_cur_line += self.get_lines_to_scroll(m, -1, 1);
+                }
                 handled = true;
             } else if key == KEY_MOUSE_WHEEL_DOWN {
-                self.backlog_cur_line -= 1;
-                if self.backlog_cur_line < 0 {
-                    self.backlog_cur_line = 0;
+                let over_popup = ctx.gs.extented.console_popup_completion != 0
+                    && self
+                        .completion_popup
+                        .popup_rect
+                        .is_some_and(|r| r.inside(self.last_mouse_ui_pos));
+                if over_popup {
+                    let total = if !self.completion.command_suggestions.is_empty() {
+                        self.completion.command_suggestions.len()
+                    } else if !self.layout_suggestions.is_empty() {
+                        self.layout_suggestions.len()
+                    } else {
+                        self.completion.argument_suggestions.len()
+                    };
+                    self.completion_popup
+                        .scroll(1, total, MAX_CONSOLE_POPUP_ROWS);
+                } else {
+                    self.backlog_cur_line -= 1;
+                    if self.backlog_cur_line < 0 {
+                        self.backlog_cur_line = 0;
+                    }
                 }
                 handled = true;
             }
@@ -466,13 +768,19 @@ impl Instance {
                 self.set_searching(m, false);
                 handled = true;
             } else if key == KEY_F && ctx.client.input.modifier_is_pressed() {
+                self.context_menu.close();
                 self.set_searching(m, true);
+                handled = true;
+            } else if key == KEY_L && ctx.client.input.modifier_is_pressed() {
+                self.context_menu.close();
+                self.clear_backlog();
                 handled = true;
             }
         }
 
         if self.backlog_cur_line != backlog_prev_line {
             self.has_selection = false;
+            self.context_menu.close();
         }
 
         if !handled {
@@ -487,6 +795,7 @@ impl Instance {
                 .process_input(&mut EngineUiInput(&mut *ctx.client.input), &ui_event);
             self.run_clipboard_lines(ctx);
             if handled {
+                self.smart_history.reset();
                 self.update_search(m);
             }
         }
@@ -617,7 +926,7 @@ impl Instance {
             return;
         };
         let mut cursor = TextCursor {
-            font_size: FONT_SIZE,
+            font_size: m.font_size,
             flags: 0,
             line_width,
             max_lines: 10,
@@ -734,7 +1043,7 @@ impl Instance {
                         .text
                         .text_size(
                             mm.gfx,
-                            FONT_SIZE,
+                            mm.font_size,
                             &text,
                             Some(pos as usize + search_length),
                             line_width as f32,
@@ -751,7 +1060,7 @@ impl Instance {
                             .text
                             .text_size(
                                 mm.gfx,
-                                FONT_SIZE,
+                                mm.font_size,
                                 &text,
                                 Some(pos as usize),
                                 line_width as f32,
@@ -840,15 +1149,21 @@ impl Instance {
 }
 
 /// `m_BacklogPending.Allocate` + fill (`PrintLine`).
-fn push_pending(pending: &Mutex<Backlog>, line: &str, color: ColorRgba) {
+fn push_pending(pending: &Mutex<Backlog>, line: &str, color: ColorRgba, timestamps: bool) {
+    let text = if timestamps {
+        let ts = chrono::Local::now().format("%H:%M:%S").to_string();
+        prepend_console_timestamp(line, &ts)
+    } else {
+        line.to_string()
+    };
     let mut p = pending.lock().unwrap_or_else(|e| e.into_inner());
     p.allocate(
-        BACKLOG_ENTRY_SIZE + line.len(),
+        BACKLOG_ENTRY_SIZE + text.len(),
         BacklogEntry {
             y_offset: -1.0,
             line_count: -1,
             print_color: color,
-            text: line.to_string(),
+            text,
         },
     );
 }
@@ -951,6 +1266,8 @@ struct FrameInput {
     native_mouse_pos: GVec2,
     native_mouse_pressed: bool,
     window_size: GVec2,
+    layout_code: String,
+    reverse_map: Vec<(char, char)>,
 }
 
 /// `CGameConsole`.
@@ -963,6 +1280,7 @@ pub struct GameConsole {
     button_pressed: bool,
     /// `CConsoleLogger::m_Filter`.
     log_filter: Arc<AtomicI32>,
+    timestamps_enabled: Arc<AtomicI32>,
     /// `Toggle` closed the console inside the UI pass: the mouse mode and
     /// `GameClient()->OnRelease()` follow once the input is back.
     pending_release: bool,
@@ -976,10 +1294,11 @@ impl Default for GameConsole {
 
 impl GameConsole {
     pub fn new() -> Self {
+        let timestamps_enabled = Arc::new(AtomicI32::new(0));
         GameConsole {
             inst: [
-                Instance::new(CONSOLETYPE_LOCAL),
-                Instance::new(CONSOLETYPE_REMOTE),
+                Instance::new(CONSOLETYPE_LOCAL, timestamps_enabled.clone()),
+                Instance::new(CONSOLETYPE_REMOTE, timestamps_enabled.clone()),
             ],
             st: ToggleState {
                 console_type: CONSOLETYPE_LOCAL,
@@ -992,6 +1311,7 @@ impl GameConsole {
             button_press_position: GVec2::new(0.0, 0.0),
             button_pressed: false,
             log_filter: Arc::new(AtomicI32::new(renet_console::to_log_level_filter(0))),
+            timestamps_enabled,
             pending_release: false,
         }
     }
@@ -1007,6 +1327,7 @@ impl GameConsole {
 
     /// Runs `f` with the text measurements (`None` headless).
     fn with_measure<R>(ctx: &Ctx<'_>, f: impl FnOnce(&mut Option<Measure<'_>>) -> R) -> R {
+        let font_size = (ctx.gs.extented.console_font_size as f32).clamp(7.0, 16.0);
         match ctx.media.text.clone() {
             Some(text_rc) => {
                 let mut gfx = ctx.media.graphics.borrow_mut();
@@ -1014,6 +1335,7 @@ impl GameConsole {
                 let mut m = Some(Measure {
                     gfx: &mut gfx,
                     text: &mut text,
+                    font_size,
                 });
                 f(&mut m)
             }
@@ -1077,12 +1399,21 @@ impl GameConsole {
             touch_state,
             button_press_position,
             button_pressed,
+            timestamps_enabled,
             pending_release,
             ..
         } = self;
+        timestamps_enabled.store(
+            i32::from(ctx.gs.extented.console_timestamps != 0),
+            Ordering::Relaxed,
+        );
         let con = &mut inst[ci];
+        let ext = ctx.gs.extented.clone();
+        let font_size = (ext.console_font_size as f32).clamp(7.0, 16.0);
+        let height_frac = (ext.console_height_pct as f32).clamp(30.0, 90.0) / 100.0;
+        let bg_alpha = (ext.console_bg_opacity as f32).clamp(20.0, 100.0) / 100.0;
 
-        let max_console_height = screen.h * 3.0 / 5.0;
+        let max_console_height = screen.h * height_frac;
         let mut progress =
             (now - st.state_change_start) / (st.state_change_end - st.state_change_start);
         if progress >= 1.0 {
@@ -1102,15 +1433,25 @@ impl GameConsole {
         let shadow_color = ColorRgba::new(0.0, 0.0, 0.0, 0.4);
         let transparent_color = ColorRgba::new(0.0, 0.0, 0.0, 0.0);
         let background_colors = [
-            ColorRgba::new(0.2, 0.2, 0.2, 0.9),
-            ColorRgba::new(0.4, 0.2, 0.2, 0.9),
+            ColorRgba::new(0.2, 0.2, 0.2, bg_alpha),
+            ColorRgba::new(0.4, 0.2, 0.2, bg_alpha),
         ];
         let border_colors = [
-            ColorRgba::new(0.1, 0.1, 0.1, 0.9),
-            ColorRgba::new(0.2, 0.1, 0.1, 0.9),
+            ColorRgba::new(0.1, 0.1, 0.1, bg_alpha),
+            ColorRgba::new(0.2, 0.1, 0.1, bg_alpha),
         ];
 
         ui.map_screen();
+
+        if (con.last_font_size - font_size).abs() > f32::EPSILON {
+            let mut m = Measure {
+                gfx: &mut *ui.gfx,
+                text: &mut *ui.text,
+                font_size,
+            };
+            con.update_backlog_text_attributes(&mut m);
+            con.has_selection = false;
+        }
 
         {
             let gfx = &mut *ui.gfx;
@@ -1151,10 +1492,10 @@ impl GameConsole {
         // Get height of 1 line
         let line_height = ui
             .text
-            .text_bounding_box(ui.gfx, FONT_SIZE, " ", None, -1.0, LINE_SPACING, 0)
+            .text_bounding_box(ui.gfx, font_size, " ", None, -1.0, LINE_SPACING, 0)
             .h;
 
-        let row_height = FONT_SIZE * 2.0;
+        let row_height = (font_size * 2.0).max(16.0);
 
         let mut x = 3.0;
         let mut y = console_height - row_height - 18.0;
@@ -1162,10 +1503,19 @@ impl GameConsole {
         let initial_x = x;
         let initial_y = y;
 
+        if ext.console_show_layout != 0 && !con.searching {
+            let badge = if fi.layout_code.is_empty() {
+                "EN"
+            } else {
+                fi.layout_code.as_str()
+            };
+            x += draw_console_layout_badge(ui, x, y + font_size / 2.0, font_size, badge);
+        }
+
         // render prompt
         let mut prompt_cursor = TextCursor::default();
-        prompt_cursor.set_position(GVec2::new(x, y + FONT_SIZE / 2.0));
-        prompt_cursor.font_size = FONT_SIZE;
+        prompt_cursor.set_position(GVec2::new(x, y + font_size / 2.0));
+        prompt_cursor.font_size = font_size;
 
         let prompt = prompt_text(con, st.console_type, ctx);
         ui.text.text_ex(ui.gfx, &mut prompt_cursor, &prompt, None);
@@ -1206,6 +1556,7 @@ impl GameConsole {
                 && st.toggle(st.console_type, now, ui.ui)
             {
                 con.input.deactivate(ui.input);
+                con.context_menu.close();
                 *pending_release = true;
             }
         }
@@ -1218,48 +1569,142 @@ impl GameConsole {
         } else {
             get_mouse_position(touch_state)
         };
+        con.last_mouse_ui_pos = button_mouse_position;
+
+        let mut hover_tooltip: Option<(UiRect, String)> = None;
 
         // Buttons in the top row of the console, handled before the text selection below.
         // Add another button by splitting one more rect from the button bar.
         let (button_bar, _) = screen.h_split_top(row_height);
         let (button_bar, _) = button_bar.v_split_right(10.0);
-        let (button_bar, button) = button_bar.v_split_right(row_height);
+        let (mut button_bar, close_btn) = button_bar.v_split_right(row_height);
+        if do_console_icon_button(
+            ui,
+            &close_btn,
+            renet_ui::font_icon::XMARK,
+            false,
+            true,
+            con.mouse_is_press,
+            *button_press_position,
+            button_mouse_position,
+            button_released,
+            button_pressed,
+            None,
+        ) && st.console_state == CONSOLE_OPEN
+            && st.toggle(st.console_type, now, ui.ui)
         {
-            // DoButton
-            let pressed_inside = button.inside(*button_press_position);
-            let mouse_inside = button.inside(button_mouse_position);
-            let active = con.mouse_is_press && pressed_inside;
-            if active {
-                *button_pressed = true;
+            con.input.deactivate(ui.input);
+            con.context_menu.close();
+            *pending_release = true;
+        }
+
+        if ext.console_search_button != 0 {
+            let (next_bar, _) = button_bar.v_split_right(2.0);
+            let (next_bar, search_btn) = next_bar.v_split_right(row_height);
+            button_bar = next_bar;
+            if search_btn.inside(button_mouse_position) {
+                hover_tooltip = Some((search_btn, localize("Search (Ctrl+F)")));
             }
-            let color_mul = if active {
-                ui.ui.button_color_mul_active()
-            } else if mouse_inside {
-                ui.ui.button_color_mul_hot()
-            } else {
-                ui.ui.button_color_mul_default()
-            };
-            ui.draw_button_font_icon(
-                renet_ui::font_icon::XMARK,
-                &button,
-                ColorRgba::new(1.0, 1.0, 1.0, 0.5 * color_mul),
-                Corners::B,
+            if do_console_icon_button(
+                ui,
+                &search_btn,
+                renet_ui::font_icon::MAGNIFYING_GLASS,
+                con.searching,
                 true,
-            );
-            if st.console_state == CONSOLE_OPEN
-                && button_released
-                && pressed_inside
-                && mouse_inside
-                && st.toggle(st.console_type, now, ui.ui)
+                con.mouse_is_press,
+                *button_press_position,
+                button_mouse_position,
+                button_released,
+                button_pressed,
+                None,
+            ) && st.console_state == CONSOLE_OPEN
             {
-                con.input.deactivate(ui.input);
-                *pending_release = true;
+                let mut m = Some(Measure {
+                    gfx: &mut *ui.gfx,
+                    text: &mut *ui.text,
+                    font_size,
+                });
+                let next_search = !con.searching;
+                con.set_searching(&mut m, next_search);
+            }
+        }
+
+        if ext.console_action_buttons != 0 {
+            let (next_bar, _) = button_bar.v_split_right(2.0);
+            let (next_bar, dump_btn) = next_bar.v_split_right(row_height);
+            let (next_bar, _) = next_bar.v_split_right(2.0);
+            let (next_bar, bottom_btn) = next_bar.v_split_right(row_height);
+            let (next_bar, _) = next_bar.v_split_right(2.0);
+            let (next_bar, clear_btn) = next_bar.v_split_right(row_height);
+            button_bar = next_bar;
+
+            if dump_btn.inside(button_mouse_position) {
+                hover_tooltip = Some((dump_btn, localize("Save console dump")));
+            } else if bottom_btn.inside(button_mouse_position) {
+                hover_tooltip = Some((bottom_btn, localize("Scroll to bottom")));
+            } else if clear_btn.inside(button_mouse_position) {
+                hover_tooltip = Some((clear_btn, localize("Clear console (Ctrl+L)")));
+            }
+
+            if do_console_icon_button(
+                ui,
+                &dump_btn,
+                renet_ui::font_icon::FILE,
+                false,
+                true,
+                con.mouse_is_press,
+                *button_press_position,
+                button_mouse_position,
+                button_released,
+                button_pressed,
+                None,
+            ) && st.console_state == CONSOLE_OPEN
+            {
+                con.dump(ctx);
+            }
+
+            let can_jump_bottom = con.backlog_cur_line > 0;
+            if do_console_icon_button(
+                ui,
+                &bottom_btn,
+                renet_ui::font_icon::CHEVRON_DOWN,
+                can_jump_bottom,
+                can_jump_bottom,
+                con.mouse_is_press,
+                *button_press_position,
+                button_mouse_position,
+                button_released,
+                button_pressed,
+                None,
+            ) && st.console_state == CONSOLE_OPEN
+                && can_jump_bottom
+            {
+                con.backlog_cur_line = 0;
+                con.has_selection = false;
+            }
+
+            if do_console_icon_button(
+                ui,
+                &clear_btn,
+                renet_ui::font_icon::TRASH,
+                false,
+                true,
+                con.mouse_is_press,
+                *button_press_position,
+                button_mouse_position,
+                button_released,
+                button_pressed,
+                None,
+            ) && st.console_state == CONSOLE_OPEN
+            {
+                con.clear_backlog();
             }
         }
 
         let mut m = Some(Measure {
             gfx: &mut *ui.gfx,
             text: &mut *ui.text,
+            font_size,
         });
 
         let scaled_line_height = line_height / screen_size.y;
@@ -1296,11 +1741,38 @@ impl GameConsole {
         }
 
         // render console input (wrap line)
-        con.input.set_hidden(con.is_input_hidden(ctx));
+        let input_hidden = con.is_input_hidden(ctx);
+        con.input.set_hidden(input_hidden);
         if st.console_state == CONSOLE_OPEN {
             con.input.activate(ui.input, InputPriority::Console); // Ensure that the input is active
         }
-        let input_cursor_rect = UiRect::new(x, y + FONT_SIZE * 1.5, 0.0, 0.0);
+        let flag_mask = if st.console_type == CONSOLETYPE_LOCAL {
+            CFGFLAG_CLIENT
+        } else {
+            CFGFLAG_SERVER
+        };
+        let use_temp = con.use_temp(ctx);
+        let input_splits = if ext.console_syntax_highlight != 0 && !con.searching && !input_hidden
+        {
+            let cfg_mgr = ctx.client.config_manager.borrow();
+            let lookup = ClientTokenLookup {
+                console: &ctx.client.console,
+                config: &cfg_mgr,
+                flag_mask,
+                use_temp,
+            };
+            highlight_console_input_reshell(
+                &con.input.string(),
+                &lookup,
+                &fi.reverse_map,
+                ext.console_fix_layout != 0,
+                st.console_type == CONSOLETYPE_LOCAL && ext.console_reshell != 0,
+            )
+        } else {
+            Vec::new()
+        };
+
+        let input_cursor_rect = UiRect::new(x, y + font_size * 1.5, 0.0, 0.0);
         let was_changed = con.input.was_changed();
         let was_cursor_changed = con.input.was_cursor_changed();
         let changed = was_changed || was_cursor_changed;
@@ -1309,12 +1781,12 @@ impl GameConsole {
             ui.text,
             ui.input,
             &input_cursor_rect,
-            FONT_SIZE,
+            font_size,
             TEXTALIGN_BL,
             changed,
             screen.w - 10.0 - x,
             LINE_SPACING,
-            &[],
+            &input_splits,
         );
         if con.last_input_height == 0.0 && con.bounding_box.h != 0.0 {
             con.last_input_height = con.bounding_box.h;
@@ -1323,7 +1795,7 @@ impl GameConsole {
             con.has_selection = false; // Clear console selection if we have a line input selection
         }
 
-        y -= con.bounding_box.h - FONT_SIZE;
+        y -= con.bounding_box.h - font_size;
 
         if con.last_input_height != con.bounding_box.h {
             con.has_selection = false;
@@ -1331,94 +1803,230 @@ impl GameConsole {
             con.last_input_height = con.bounding_box.h;
         }
 
-        // render possible commands
+        // render possible commands and inline autocomplete
+        con.inline_suggestion = None;
+        let mut pending_popup: Option<(Vec<(String, String)>, String, i32, bool)> = None;
         if !con.searching
             && (st.console_type == CONSOLETYPE_LOCAL || ctx.client.rcon_authed())
             && !con.input.is_empty()
         {
             con.update_completion_suggestions(ctx);
 
-            let width = screen.w;
-            let mut info = CompletionRenderInfo {
-                cursor: TextCursor::default(),
-                current_cmd: String::new(),
-                wanted_completion: con.completion.completion_chosen,
-                offset: con.completion_render_offset,
-                width,
-                total_width: 0.0,
-            };
-            let buffer = con.completion.completion_buffer.clone();
-            let cursor = con.input.cursor_offset() as i32;
-            info.current_cmd = con.completion.get_command(&buffer, cursor);
-
-            info.cursor.set_position(GVec2::new(
-                initial_x - info.offset,
-                initial_y + row_height + 2.0,
-            ));
-            info.cursor.font_size = FONT_SIZE;
-
-            let mut offset_change = con.completion_render_offset_change;
-            for (i, s) in con.completion.command_suggestions.iter().enumerate() {
-                info.render(ui.gfx, ui.text, i as i32, s, &mut offset_change);
-            }
-            let num_commands = con.completion.command_suggestions.len();
-            info.total_width = info.cursor.x + info.offset;
-            con.completion_render_offset = info.offset;
-
-            if num_commands == 0 && con.completion.is_command {
-                let mut num_arguments = 0;
-                if !con.completion.argument_suggestions.is_empty() {
-                    info.wanted_completion = con.completion.completion_chosen_argument;
-                    info.total_width = 0.0;
-                    info.current_cmd = con.completion.completion_buffer_argument.clone();
-
-                    for (i, s) in con.completion.argument_suggestions.iter().enumerate() {
-                        info.render(ui.gfx, ui.text, i as i32, s, &mut offset_change);
+            if ext.console_inline_autocomplete != 0
+                && !input_hidden
+                && !con.input.has_selection()
+            {
+                let input_str = con.input.string();
+                let cursor_at_end = con.input.cursor_offset() == con.input.len();
+                let (_, arg_pos) = argument_completion(&input_str);
+                let history_entries = con.history.entries();
+                let cmd_list = if !con.completion.command_suggestions.is_empty() {
+                    &con.completion.command_suggestions
+                } else {
+                    &con.layout_suggestions
+                };
+                if let Some(suffix) = find_inline_autocomplete(
+                    &input_str,
+                    cursor_at_end,
+                    &history_entries,
+                    cmd_list,
+                    &con.completion.argument_suggestions,
+                    arg_pos,
+                ) {
+                    let caret = con.input.caret_position();
+                    let avail_w = (screen.w - 10.0 - caret.x).max(0.0);
+                    if avail_w > font_size * 0.5 && caret.y >= 0.0 {
+                        let mut ghost_cursor = TextCursor::default();
+                        ghost_cursor.set_position(caret);
+                        ghost_cursor.font_size = font_size;
+                        ghost_cursor.line_width = avail_w;
+                        ghost_cursor.max_lines = 1;
+                        ui.text
+                            .set_text_color(ColorRgba::new(0.62, 0.66, 0.72, 0.70));
+                        ui.text.text_ex(ui.gfx, &mut ghost_cursor, &suffix, None);
+                        ui.text.set_text_color(DEFAULT_TEXT_COLOR);
                     }
-                    num_arguments = con.completion.argument_suggestions.len();
-                    info.total_width = info.cursor.x + info.offset;
-                    con.completion_render_offset = info.offset;
+                    con.inline_suggestion = Some(suffix);
+                }
+            }
+
+            if ext.console_popup_completion != 0 {
+                if con.mouse_is_press
+                    && con
+                        .completion_popup
+                        .popup_rect
+                        .is_some_and(|r| r.inside(*button_press_position))
+                {
+                    *button_pressed = true;
                 }
 
-                if num_arguments == 0 && con.completion.is_command {
-                    let buf = cstr::copy_trunc_str(
-                        &format!("Help: {} ", con.completion.command_help),
-                        1024,
-                    );
-                    ui.text.text_ex(ui.gfx, &mut info.cursor, &buf, None);
-                    ui.text
-                        .set_text_color(ColorRgba::new(0.75, 0.75, 0.75, 1.0));
+                let is_arg = con.completion.command_suggestions.is_empty()
+                    && con.layout_suggestions.is_empty()
+                    && con.completion.is_command
+                    && !con.completion.argument_suggestions.is_empty();
+                let buffer = con.completion.completion_buffer.clone();
+                let cursor = con.input.cursor_offset() as i32;
+                let query = if is_arg {
+                    con.completion.completion_buffer_argument.clone()
+                } else {
+                    con.completion.get_command(&buffer, cursor)
+                };
+                let chosen_idx = if is_arg {
+                    con.completion.completion_chosen_argument
+                } else if !con.completion.command_suggestions.is_empty() {
+                    con.completion.completion_chosen
+                } else {
+                    -1
+                };
+                let items: Vec<(String, String)> = if is_arg {
+                    con.completion
+                        .argument_suggestions
+                        .iter()
+                        .map(|s| (s.clone(), String::new()))
+                        .collect()
+                } else if !con.completion.command_suggestions.is_empty() {
+                    con.completion
+                        .command_suggestions
+                        .iter()
+                        .map(|name| {
+                            let meta = ctx
+                                .client
+                                .console
+                                .get_command_info(name, flag_mask, use_temp)
+                                .map(|i| {
+                                    if i.params.is_empty() {
+                                        i.help
+                                    } else if i.help.is_empty() {
+                                        i.params
+                                    } else {
+                                        format!("{}  —  {}", i.params, i.help)
+                                    }
+                                })
+                                .unwrap_or_default();
+                            (name.clone(), meta)
+                        })
+                        .collect()
+                } else {
+                    con.layout_suggestions
+                        .iter()
+                        .map(|name| {
+                            let meta = ctx
+                                .client
+                                .console
+                                .get_command_info(name, flag_mask, use_temp)
+                                .map(|i| i.params)
+                                .unwrap_or_default();
+                            (name.clone(), meta)
+                        })
+                        .collect()
+                };
+
+                // Keep compact usage line at the bottom when a single command is active
+                if items.is_empty() && con.completion.is_command {
+                    con.completion_popup.clear_rects();
+                    let mut info_cursor = TextCursor::default();
+                    info_cursor.set_position(GVec2::new(initial_x, initial_y + row_height + 2.0));
+                    info_cursor.font_size = font_size;
+                    ui.text.set_text_color(ColorRgba::new(0.85, 0.85, 0.88, 1.0));
                     let buf = cstr::copy_trunc_str(
                         &format!(
-                            "Usage: {} {}",
-                            con.completion.command_name, con.completion.command_params
+                            "Usage: {} {}  |  {}",
+                            con.completion.command_name,
+                            con.completion.command_params,
+                            con.completion.command_help
                         ),
                         1024,
                     );
-                    ui.text.text_ex(ui.gfx, &mut info.cursor, &buf, None);
+                    ui.text.text_ex(ui.gfx, &mut info_cursor, &buf, None);
+                    ui.text.set_text_color(DEFAULT_TEXT_COLOR);
+                } else {
+                    pending_popup = Some((items, query, chosen_idx, is_arg));
                 }
-            }
-            con.completion_render_offset_change = offset_change;
+            } else {
+                con.completion_popup.clear_rects();
+                let width = screen.w;
+                let mut info = CompletionRenderInfo {
+                    cursor: TextCursor::default(),
+                    current_cmd: String::new(),
+                    wanted_completion: con.completion.completion_chosen,
+                    offset: con.completion_render_offset,
+                    width,
+                    total_width: 0.0,
+                };
+                let buffer = con.completion.completion_buffer.clone();
+                let cursor = con.input.cursor_offset() as i32;
+                info.current_cmd = con.completion.get_command(&buffer, cursor);
 
-            // Reset animation offset in case our chosen completion index changed due to new commands being added/removed
-            if con.completion.queue_reset_animation {
-                con.completion_render_offset += con.completion_render_offset_change;
-                con.completion_render_offset_change = 0.0;
-                con.completion.queue_reset_animation = false;
+                info.cursor.set_position(GVec2::new(
+                    initial_x - info.offset,
+                    initial_y + row_height + 2.0,
+                ));
+                info.cursor.font_size = font_size;
+
+                let mut offset_change = con.completion_render_offset_change;
+                for (i, s) in con.completion.command_suggestions.iter().enumerate() {
+                    info.render(ui.gfx, ui.text, i as i32, s, &mut offset_change);
+                }
+                let num_commands = con.completion.command_suggestions.len();
+                info.total_width = info.cursor.x + info.offset;
+                con.completion_render_offset = info.offset;
+
+                if num_commands == 0 && con.completion.is_command {
+                    let mut num_arguments = 0;
+                    if !con.completion.argument_suggestions.is_empty() {
+                        info.wanted_completion = con.completion.completion_chosen_argument;
+                        info.total_width = 0.0;
+                        info.current_cmd = con.completion.completion_buffer_argument.clone();
+
+                        for (i, s) in con.completion.argument_suggestions.iter().enumerate() {
+                            info.render(ui.gfx, ui.text, i as i32, s, &mut offset_change);
+                        }
+                        num_arguments = con.completion.argument_suggestions.len();
+                        info.total_width = info.cursor.x + info.offset;
+                        con.completion_render_offset = info.offset;
+                    }
+
+                    if num_arguments == 0 && con.completion.is_command {
+                        let buf = cstr::copy_trunc_str(
+                            &format!("Help: {} ", con.completion.command_help),
+                            1024,
+                        );
+                        ui.text.text_ex(ui.gfx, &mut info.cursor, &buf, None);
+                        ui.text
+                            .set_text_color(ColorRgba::new(0.75, 0.75, 0.75, 1.0));
+                        let buf = cstr::copy_trunc_str(
+                            &format!(
+                                "Usage: {} {}",
+                                con.completion.command_name, con.completion.command_params
+                            ),
+                            1024,
+                        );
+                        ui.text.text_ex(ui.gfx, &mut info.cursor, &buf, None);
+                    }
+                }
+                con.completion_render_offset_change = offset_change;
+
+                // Reset animation offset in case our chosen completion index changed due to new commands being added/removed
+                if con.completion.queue_reset_animation {
+                    con.completion_render_offset += con.completion_render_offset_change;
+                    con.completion_render_offset_change = 0.0;
+                    con.completion.queue_reset_animation = false;
+                }
+                ui.do_smooth_scroll_logic(
+                    &mut con.completion_render_offset,
+                    &mut con.completion_render_offset_change,
+                    info.width,
+                    info.total_width,
+                    false,
+                    10.0,
+                );
             }
-            ui.do_smooth_scroll_logic(
-                &mut con.completion_render_offset,
-                &mut con.completion_render_offset_change,
-                info.width,
-                info.total_width,
-                false,
-                10.0,
-            );
         } else if con.searching && !con.input.is_empty() {
+            con.completion_popup.clear_rects();
             // Render current match and match count
             let mut match_info_cursor = TextCursor::default();
             match_info_cursor.set_position(GVec2::new(initial_x, initial_y + row_height + 2.0));
-            match_info_cursor.font_size = FONT_SIZE;
+            match_info_cursor.font_size = font_size;
             ui.text.set_text_color(ColorRgba::new(0.8, 0.8, 0.8, 1.0));
             if !con.search_matches.is_empty() {
                 let buf = localize("Match %d of %d")
@@ -1434,12 +2042,87 @@ impl GameConsole {
                     None,
                 );
             }
+            if ext.console_search_button != 0 {
+                let btn_size = (font_size + 4.0).max(13.0);
+                let btn_y = initial_y + row_height + 0.5;
+                let mut bx = match_info_cursor.x + 8.0;
+                let prev_rect = UiRect::new(bx, btn_y, btn_size, btn_size);
+                bx += btn_size + 2.0;
+                let next_rect = UiRect::new(bx, btn_y, btn_size, btn_size);
+                bx += btn_size + 2.0;
+                let close_search_rect = UiRect::new(bx, btn_y, btn_size, btn_size);
+
+                let has_matches = !con.search_matches.is_empty();
+                let prev_clicked = do_console_icon_button(
+                    ui,
+                    &prev_rect,
+                    renet_ui::font_icon::CHEVRON_UP,
+                    false,
+                    has_matches,
+                    con.mouse_is_press,
+                    *button_press_position,
+                    button_mouse_position,
+                    button_released,
+                    button_pressed,
+                    Some(Corners::ALL),
+                );
+                let next_clicked = do_console_icon_button(
+                    ui,
+                    &next_rect,
+                    renet_ui::font_icon::CHEVRON_DOWN,
+                    false,
+                    has_matches,
+                    con.mouse_is_press,
+                    *button_press_position,
+                    button_mouse_position,
+                    button_released,
+                    button_pressed,
+                    Some(Corners::ALL),
+                );
+                let close_clicked = do_console_icon_button(
+                    ui,
+                    &close_search_rect,
+                    renet_ui::font_icon::XMARK,
+                    false,
+                    true,
+                    con.mouse_is_press,
+                    *button_press_position,
+                    button_mouse_position,
+                    button_released,
+                    button_pressed,
+                    Some(Corners::ALL),
+                );
+                if (prev_clicked && has_matches) || (next_clicked && has_matches) || close_clicked {
+                    let mut m_nav = Some(Measure {
+                        gfx: &mut *ui.gfx,
+                        text: &mut *ui.text,
+                        font_size,
+                    });
+                    if close_clicked {
+                        con.set_searching(&mut m_nav, false);
+                    } else if prev_clicked && has_matches {
+                        con.select_next_search_match(&mut m_nav, -1);
+                    } else if next_clicked && has_matches {
+                        con.select_next_search_match(&mut m_nav, 1);
+                    }
+                }
+                if prev_rect.inside(button_mouse_position) {
+                    hover_tooltip = Some((prev_rect, localize("Previous match")));
+                } else if next_rect.inside(button_mouse_position) {
+                    hover_tooltip = Some((next_rect, localize("Next match")));
+                } else if close_search_rect.inside(button_mouse_position) {
+                    hover_tooltip = Some((close_search_rect, localize("Close search (Esc)")));
+                }
+            }
+        } else {
+            con.completion_popup.clear_rects();
         }
 
         {
             let mut m = Some(Measure {
                 gfx: &mut *ui.gfx,
                 text: &mut *ui.text,
+                font_size,
             });
             // PumpBacklogPending maps the UI screen first
             let w = screen.w;
@@ -1462,6 +2145,8 @@ impl GameConsole {
         }
 
         // render console log (current entry, status, wrap lines)
+        con.backlog_hits.clear();
+        let mut live_selection_string = String::new();
         let mut entry = con.backlog.last();
         let mut offset_y = 0.0f32;
 
@@ -1493,6 +2178,7 @@ impl GameConsole {
                 let mut m = Some(Measure {
                     gfx: &mut *ui.gfx,
                     text: &mut *ui.text,
+                    font_size,
                 });
                 con.entry_line_count(&mut m, id);
             }
@@ -1537,14 +2223,23 @@ impl GameConsole {
                 - (((y - local_offset_y) / row_height).floor() as i32).min(e.line_count);
             con.lines_rendered -= lines_not_rendered;
 
+            let y_top = y - offset_y;
+            con.backlog_hits.push(ConsoleBacklogHit {
+                y_top,
+                y_bottom: y_top + e.y_offset,
+                text: e.text.clone(),
+            });
+
             let mut entry_cursor = TextCursor::default();
-            entry_cursor.set_position(GVec2::new(0.0, y - offset_y));
-            entry_cursor.font_size = FONT_SIZE;
+            entry_cursor.set_position(GVec2::new(0.0, y_top));
+            entry_cursor.font_size = font_size;
             entry_cursor.line_width = screen.w - 10.0;
             entry_cursor.max_lines = e.line_count;
             entry_cursor.line_spacing = LINE_SPACING;
             entry_cursor.calculate_selection_mode = if st.console_state == CONSOLE_OPEN
                 && !*button_pressed
+                && !con.context_menu.open
+                && con.completion_popup.popup_rect.is_none_or(|r| !r.inside(con.mouse_press))
                 && con.mouse_press.y < con.bounding_box.y
                 && (con.mouse_is_press
                     || (con.cur_sel_start != con.cur_sel_end)
@@ -1557,29 +2252,46 @@ impl GameConsole {
             entry_cursor.press_mouse = con.mouse_press;
             entry_cursor.release_mouse = con.mouse_release;
 
-            if con.searching && con.current_match_index != -1 {
-                let entry_line = line_num + 1 - e.line_count;
-                let current = con.search_matches[con.current_match_index as usize];
-                let input_len = con.input.len() as i32;
-                entry_cursor.color_splits = con
-                    .search_matches
-                    .iter()
-                    .filter(|m| m.entry_line == entry_line)
-                    .map(|m| {
-                        let is_selected =
-                            current.entry_line == m.entry_line && current.pos == m.pos;
-                        TextColorSplit {
-                            char_index: m.pos,
-                            length: input_len,
-                            color: if is_selected {
-                                SEARCH_SELECTED_COLOR
-                            } else {
-                                SEARCH_HIGHLIGHT_COLOR
-                            },
-                        }
-                    })
-                    .collect();
-            }
+            let base_splits = if ext.console_output_highlight != 0 {
+                let cfg_mgr = ctx.client.config_manager.borrow();
+                let lookup = ClientTokenLookup {
+                    console: &ctx.client.console,
+                    config: &cfg_mgr,
+                    flag_mask,
+                    use_temp,
+                };
+                highlight_console_output(&e.text, &lookup)
+            } else {
+                Vec::new()
+            };
+
+            let search_splits: Vec<TextColorSplit> =
+                if con.searching && con.current_match_index != -1 {
+                    let entry_line = line_num + 1 - e.line_count;
+                    let current = con.search_matches[con.current_match_index as usize];
+                    let input_len = con.input.len() as i32;
+                    con.search_matches
+                        .iter()
+                        .filter(|m| m.entry_line == entry_line)
+                        .map(|m| {
+                            let is_selected =
+                                current.entry_line == m.entry_line && current.pos == m.pos;
+                            TextColorSplit {
+                                char_index: m.pos,
+                                length: input_len,
+                                color: if is_selected {
+                                    SEARCH_SELECTED_COLOR
+                                } else {
+                                    SEARCH_HIGHLIGHT_COLOR
+                                },
+                            }
+                        })
+                        .collect()
+                } else {
+                    Vec::new()
+                };
+
+            entry_cursor.color_splits = merge_color_splits(&base_splits, &search_splits);
 
             ui.text.text_ex(ui.gfx, &mut entry_cursor, &e.text, None);
             entry_cursor.color_splits = Vec::new();
@@ -1595,24 +2307,30 @@ impl GameConsole {
             };
 
             if con.cur_sel_start != con.cur_sel_end {
+                let b = e.text.as_bytes();
+                let off_start = renet_ui::util::utf8_offset_chars_to_bytes(
+                    b,
+                    con.cur_sel_start.max(0) as usize,
+                );
+                let off_end = renet_ui::util::utf8_offset_chars_to_bytes(
+                    b,
+                    con.cur_sel_end.max(0) as usize,
+                );
+                let part = String::from_utf8_lossy(
+                    &b[off_start.min(b.len())..off_end.min(b.len())],
+                )
+                .into_owned();
+                if !live_selection_string.is_empty() {
+                    live_selection_string.insert(0, '\n');
+                }
+                live_selection_string.insert_str(0, &part);
                 if *wants_selection_copy {
                     let has_new_line = !selection_string.is_empty();
-                    let b = e.text.as_bytes();
-                    let off_start = renet_ui::util::utf8_offset_chars_to_bytes(
-                        b,
-                        con.cur_sel_start.max(0) as usize,
-                    );
-                    let off_end = renet_ui::util::utf8_offset_chars_to_bytes(
-                        b,
-                        con.cur_sel_end.max(0) as usize,
-                    );
-                    let mut part =
-                        String::from_utf8_lossy(&b[off_start.min(b.len())..off_end.min(b.len())])
-                            .into_owned();
+                    let mut copy_part = part;
                     if has_new_line {
-                        part.push('\n');
+                        copy_part.push('\n');
                     }
-                    selection_string.insert_str(0, &part);
+                    selection_string.insert_str(0, &copy_part);
                 }
                 con.has_selection = true;
             }
@@ -1632,6 +2350,7 @@ impl GameConsole {
                 break;
             }
         }
+        con.last_selection_text = live_selection_string;
 
         // Make sure to reset m_NewLineCounter when we are done drawing
         // This is because otherwise, if many entries are printed at once while console is
@@ -1671,7 +2390,7 @@ impl GameConsole {
             .replacen("%s", &status, 1);
         let buf = cstr::copy_trunc_str(&buf, 128);
         ui.text
-            .text(ui.gfx, 10.0, FONT_SIZE / 2.0, FONT_SIZE, &buf, -1.0);
+            .text(ui.gfx, 10.0, font_size / 2.0, font_size, &buf, -1.0);
 
         if st.console_type == CONSOLETYPE_REMOTE
             && (ctx.client.receiving_rcon_commands() || ctx.client.receiving_maplist())
@@ -1686,8 +2405,8 @@ impl GameConsole {
                 ..Default::default()
             };
             ui.render_progress_spinner(
-                GVec2::new(screen.w / 4.0 + FONT_SIZE / 2.0, FONT_SIZE),
-                FONT_SIZE / 2.0,
+                GVec2::new(screen.w / 4.0 + font_size / 2.0, font_size),
+                font_size / 2.0,
                 &props,
             );
 
@@ -1703,9 +2422,9 @@ impl GameConsole {
             }
             ui.text.text(
                 ui.gfx,
-                screen.w / 4.0 + FONT_SIZE + 2.0,
-                FONT_SIZE / 2.0,
-                FONT_SIZE,
+                screen.w / 4.0 + font_size + 2.0,
+                font_size / 2.0,
+                font_size,
                 &loading,
                 -1.0,
             );
@@ -1718,16 +2437,442 @@ impl GameConsole {
             renet_engine::http::CONF_PLATFORM_STRING,
             renet_engine::http::CONF_ARCH_STRING
         );
-        let w = ui.text.text_width(ui.gfx, FONT_SIZE, &buf, None, -1.0, 0);
+        let w = ui.text.text_width(ui.gfx, font_size, &buf, None, -1.0, 0);
         ui.text.text(
             ui.gfx,
             button_bar.x + button_bar.w - w - 10.0,
-            FONT_SIZE / 2.0,
-            FONT_SIZE,
+            font_size / 2.0,
+            font_size,
             &buf,
             -1.0,
         );
+
+        if let Some((items, query, chosen_idx, is_arg)) = pending_popup {
+            con.completion_popup.clear_rects();
+            if let Some(clicked) = render_console_completion_popup(
+                ui,
+                &mut con.completion_popup,
+                &items,
+                &query,
+                chosen_idx,
+                con.completion.is_command,
+                &con.completion.command_name,
+                &con.completion.command_params,
+                &con.completion.command_help,
+                initial_x,
+                y - 2.0,
+                screen.w - 16.0,
+                font_size,
+                con.mouse_is_press,
+                *button_press_position,
+                button_mouse_position,
+                button_released,
+                button_pressed,
+            ) {
+                con.apply_completion_choice(ctx, clicked, is_arg);
+            }
+        }
+
+        if con.context_menu.open {
+            if let Some(action) = render_console_context_menu(
+                ui,
+                &mut con.context_menu,
+                screen.w,
+                console_height,
+                font_size,
+                con.mouse_is_press,
+                *button_press_position,
+                button_mouse_position,
+                button_released,
+                button_pressed,
+            ) {
+                match action {
+                    ConsoleContextAction::CopySelection => {
+                        let text = con.context_menu.selected_text.clone();
+                        if !text.is_empty() {
+                            ui.input.set_clipboard_text(&text);
+                        }
+                    }
+                    ConsoleContextAction::CopyLine => {
+                        let text = con.context_menu.line_text.clone();
+                        if !text.is_empty() {
+                            ui.input.set_clipboard_text(&text);
+                        }
+                    }
+                    ConsoleContextAction::InsertCommand => {
+                        if let Some(cmd) = extract_console_command_from_line(&con.context_menu.line_text)
+                        {
+                            con.searching = false;
+                            con.input.set(&cmd);
+                            con.smart_history.reset();
+                        }
+                    }
+                    ConsoleContextAction::SearchText => {
+                        let query = if !con.context_menu.selected_text.is_empty() {
+                            con.context_menu.selected_text.clone()
+                        } else {
+                            extract_console_command_from_line(&con.context_menu.line_text)
+                                .unwrap_or_else(|| con.context_menu.line_text.trim().to_owned())
+                        };
+                        let mut m_ctx = Some(Measure {
+                            gfx: &mut *ui.gfx,
+                            text: &mut *ui.text,
+                            font_size,
+                        });
+                        con.current_search_string = query;
+                        con.set_searching(&mut m_ctx, true);
+                    }
+                }
+                con.context_menu.close();
+            } else if button_released
+                && !*button_pressed
+                && con
+                    .context_menu
+                    .menu_rect
+                    .is_some_and(|r| !r.inside(button_mouse_position))
+            {
+                con.context_menu.close();
+            }
+        }
+
+        if let Some((anchor, tip)) = hover_tooltip {
+            draw_console_tooltip(ui, &anchor, &tip, screen.w, font_size);
+        }
     }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn do_console_icon_button(
+    ui: &mut UiCtx<'_>,
+    rect: &UiRect,
+    icon: &str,
+    highlighted: bool,
+    enabled: bool,
+    mouse_is_press: bool,
+    press_pos: GVec2,
+    mouse_pos: GVec2,
+    button_released: bool,
+    button_pressed: &mut bool,
+    corners: Option<i32>,
+) -> bool {
+    let pressed_inside = enabled && rect.inside(press_pos);
+    let mouse_inside = enabled && rect.inside(mouse_pos);
+    let active = mouse_is_press && pressed_inside;
+    if active {
+        *button_pressed = true;
+    }
+    let color_mul = if !enabled {
+        0.35
+    } else if active {
+        ui.ui.button_color_mul_active()
+    } else if mouse_inside {
+        ui.ui.button_color_mul_hot()
+    } else {
+        ui.ui.button_color_mul_default()
+    };
+    let bg_color = if highlighted {
+        ColorRgba::new(0.24, 0.56, 0.92, 0.52 * color_mul)
+    } else {
+        ColorRgba::new(1.0, 1.0, 1.0, 0.45 * color_mul)
+    };
+    ui.draw_button_font_icon(
+        icon,
+        rect,
+        bg_color,
+        corners.unwrap_or(Corners::B),
+        enabled,
+    );
+    button_released && pressed_inside && mouse_inside
+}
+
+fn draw_console_layout_badge(
+    ui: &mut UiCtx<'_>,
+    x: f32,
+    y: f32,
+    font_size: f32,
+    code: &str,
+) -> f32 {
+    let badge_fs = (font_size * 0.85).max(7.0);
+    let tw = ui.text.text_width(ui.gfx, badge_fs, code, None, -1.0, 0);
+    let w = tw + 6.0;
+    let h = font_size + 2.0;
+    let rect = UiRect::new(x, y - 1.0, w, h);
+    rect.draw(ui.gfx, ColorRgba::new(0.12, 0.14, 0.18, 0.85), Corners::ALL, 2.0);
+    ui.text.set_text_color(ColorRgba::new(0.76, 0.84, 0.96, 0.95));
+    let mut cur = TextCursor::default();
+    cur.set_position(GVec2::new(x + 3.0, y + (font_size - badge_fs) * 0.5));
+    cur.font_size = badge_fs;
+    ui.text.text_ex(ui.gfx, &mut cur, code, None);
+    ui.text.set_text_color(DEFAULT_TEXT_COLOR);
+    w + 4.0
+}
+
+fn draw_console_tooltip(
+    ui: &mut UiCtx<'_>,
+    anchor: &UiRect,
+    text: &str,
+    screen_w: f32,
+    font_size: f32,
+) {
+    let tip_fs = (font_size * 0.9).max(8.0);
+    let tw = ui.text.text_width(ui.gfx, tip_fs, text, None, -1.0, 0);
+    let w = tw + 10.0;
+    let h = tip_fs + 6.0;
+    let x = (anchor.x + anchor.w * 0.5 - w * 0.5).clamp(4.0, (screen_w - w - 4.0).max(4.0));
+    let y = anchor.y + anchor.h + 4.0;
+    let rect = UiRect::new(x, y, w, h);
+    rect.draw(ui.gfx, ColorRgba::new(0.08, 0.09, 0.11, 0.95), Corners::ALL, 3.0);
+    ui.text.set_text_color(ColorRgba::new(0.94, 0.96, 0.98, 1.0));
+    ui.text.text(ui.gfx, x + 5.0, y + 3.0, tip_fs, text, -1.0);
+    ui.text.set_text_color(DEFAULT_TEXT_COLOR);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_console_completion_popup(
+    ui: &mut UiCtx<'_>,
+    state: &mut ConsoleCompletionPopupState,
+    items: &[(String, String)],
+    query: &str,
+    chosen_idx: i32,
+    is_command: bool,
+    cmd_name: &str,
+    cmd_params: &str,
+    cmd_help: &str,
+    anchor_x: f32,
+    anchor_bottom_y: f32,
+    max_width: f32,
+    font_size: f32,
+    mouse_is_press: bool,
+    press_pos: GVec2,
+    mouse_pos: GVec2,
+    button_released: bool,
+    button_pressed: &mut bool,
+) -> Option<usize> {
+    if items.is_empty() {
+        return None;
+    }
+
+    let total = items.len();
+    state.sync(total, chosen_idx, MAX_CONSOLE_POPUP_ROWS);
+    let visible = total.min(MAX_CONSOLE_POPUP_ROWS);
+    let row_h = font_size + 5.0;
+    let footer_h = if is_command { row_h + 2.0 } else { 0.0 };
+    let pad = 4.0;
+    let popup_w = (max_width * 0.65).clamp(240.0, max_width.max(240.0));
+    let popup_h = visible as f32 * row_h + pad * 2.0 + footer_h;
+    let popup_y = (anchor_bottom_y - popup_h).max(24.0);
+    let popup_rect = UiRect::new(anchor_x, popup_y, popup_w, popup_h);
+    state.popup_rect = Some(popup_rect);
+
+    if mouse_is_press && popup_rect.inside(press_pos) {
+        *button_pressed = true;
+    }
+
+    let border_rect = UiRect::new(
+        popup_rect.x - 1.0,
+        popup_rect.y - 1.0,
+        popup_rect.w + 2.0,
+        popup_rect.h + 2.0,
+    );
+    border_rect.draw(
+        ui.gfx,
+        ColorRgba::new(0.28, 0.34, 0.44, 0.85),
+        Corners::ALL,
+        4.5,
+    );
+    popup_rect.draw(ui.gfx, ColorRgba::new(0.08, 0.09, 0.12, 0.96), Corners::ALL, 4.0);
+
+    let start = state.scroll_offset.min(total.saturating_sub(visible));
+    let end = (start + visible).min(total);
+    let list_w = if total > visible {
+        popup_w - 10.0
+    } else {
+        popup_w
+    };
+
+    let mut clicked = None;
+    for (row_i, idx) in (start..end).enumerate() {
+        let (ref name, ref meta) = items[idx];
+        let row_rect = UiRect::new(
+            popup_rect.x + 2.0,
+            popup_rect.y + pad + row_i as f32 * row_h,
+            list_w - 4.0,
+            row_h,
+        );
+        state.item_rects.push((idx, row_rect));
+
+        let is_chosen = chosen_idx == idx as i32;
+        let is_hovered = row_rect.inside(mouse_pos);
+        if is_chosen || is_hovered {
+            let bg = if is_chosen {
+                ColorRgba::new(0.20, 0.45, 0.78, 0.70)
+            } else {
+                ColorRgba::new(1.0, 1.0, 1.0, 0.12)
+            };
+            row_rect.draw(ui.gfx, bg, Corners::ALL, 2.0);
+        }
+
+        let mut cur = TextCursor::default();
+        cur.set_position(GVec2::new(row_rect.x + 5.0, row_rect.y + 2.5));
+        cur.font_size = font_size;
+        let base_color = if is_chosen {
+            ColorRgba::new(1.0, 1.0, 1.0, 1.0)
+        } else {
+            ColorRgba::new(0.86, 0.89, 0.93, 1.0)
+        };
+        if !query.is_empty()
+            && let Some(match_start) = cstr::find_nocase(name.as_bytes(), query.as_bytes())
+        {
+            let mlen = query.len().min(name.len() - match_start);
+            ui.text.set_text_color(base_color);
+            ui.text.text_ex(ui.gfx, &mut cur, name, Some(match_start));
+            ui.text.set_text_color(ColorRgba::new(1.0, 0.78, 0.25, 1.0));
+            ui.text
+                .text_ex(ui.gfx, &mut cur, &name[match_start..], Some(mlen));
+            ui.text.set_text_color(base_color);
+            ui.text
+                .text_ex(ui.gfx, &mut cur, &name[match_start + mlen..], None);
+        } else {
+            ui.text.set_text_color(base_color);
+            ui.text.text_ex(ui.gfx, &mut cur, name, None);
+        }
+
+        if !meta.is_empty() {
+            let meta_x = (cur.x + 8.0).max(row_rect.x + popup_w * 0.36);
+            let meta_avail = (row_rect.x + row_rect.w - meta_x - 4.0).max(0.0);
+            if meta_avail > font_size * 2.0 {
+                let meta_fs = (font_size * 0.9).max(7.5);
+                let mut mcur = TextCursor::default();
+                mcur.set_position(GVec2::new(meta_x, row_rect.y + 2.5 + (font_size - meta_fs) * 0.5));
+                mcur.font_size = meta_fs;
+                mcur.line_width = meta_avail;
+                mcur.max_lines = 1;
+                ui.text.set_text_color(ColorRgba::new(0.62, 0.66, 0.72, 0.95));
+                ui.text.text_ex(ui.gfx, &mut mcur, meta, None);
+            }
+        }
+
+        if button_released && row_rect.inside(press_pos) && is_hovered {
+            clicked = Some(idx);
+        }
+    }
+
+    if total > visible {
+        let track = UiRect::new(
+            popup_rect.x + popup_w - 6.0,
+            popup_rect.y + pad,
+            3.0,
+            visible as f32 * row_h,
+        );
+        track.draw(ui.gfx, ColorRgba::new(1.0, 1.0, 1.0, 0.10), Corners::ALL, 1.5);
+        let frac_h = (visible as f32 / total as f32).clamp(0.15, 1.0);
+        let thumb_h = track.h * frac_h;
+        let max_off = (total - visible).max(1) as f32;
+        let thumb_y = track.y + (start as f32 / max_off) * (track.h - thumb_h);
+        UiRect::new(track.x, thumb_y, track.w, thumb_h).draw(
+            ui.gfx,
+            ColorRgba::new(0.7, 0.75, 0.85, 0.55),
+            Corners::ALL,
+            1.5,
+        );
+    }
+
+    if is_command {
+        let footer_y = popup_rect.y + pad + visible as f32 * row_h + 2.0;
+        let usage_fs = (font_size * 0.9).max(7.5);
+        let info = cstr::copy_trunc_str(
+            &format!("Usage: {} {}  —  {}", cmd_name, cmd_params, cmd_help),
+            256,
+        );
+        let mut fcur = TextCursor::default();
+        fcur.set_position(GVec2::new(popup_rect.x + 6.0, footer_y));
+        fcur.font_size = usage_fs;
+        fcur.line_width = popup_w - 12.0;
+        fcur.max_lines = 1;
+        ui.text.set_text_color(ColorRgba::new(0.68, 0.82, 0.96, 0.95));
+        ui.text.text_ex(ui.gfx, &mut fcur, &info, None);
+    }
+
+    ui.text.set_text_color(DEFAULT_TEXT_COLOR);
+    clicked
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_console_context_menu(
+    ui: &mut UiCtx<'_>,
+    menu: &mut ConsoleContextMenuState,
+    screen_w: f32,
+    console_height: f32,
+    font_size: f32,
+    mouse_is_press: bool,
+    press_pos: GVec2,
+    mouse_pos: GVec2,
+    button_released: bool,
+    button_pressed: &mut bool,
+) -> Option<ConsoleContextAction> {
+    let mut entries: Vec<(ConsoleContextAction, String)> = Vec::new();
+    if !menu.selected_text.is_empty() {
+        entries.push((ConsoleContextAction::CopySelection, localize("Copy selection")));
+    }
+    entries.push((ConsoleContextAction::CopyLine, localize("Copy line")));
+    if extract_console_command_from_line(&menu.line_text).is_some() {
+        entries.push((
+            ConsoleContextAction::InsertCommand,
+            localize("Insert command"),
+        ));
+    }
+    entries.push((ConsoleContextAction::SearchText, localize("Search in console")));
+
+    let item_fs = font_size.max(9.0);
+    let row_h = item_fs + 7.0;
+    let pad = 4.0;
+    let max_label_w = entries
+        .iter()
+        .map(|(_, l)| ui.text.text_width(ui.gfx, item_fs, l, None, -1.0, 0))
+        .fold(0.0f32, f32::max);
+    let menu_w = (max_label_w + 20.0).max(110.0);
+    let menu_h = entries.len() as f32 * row_h + pad * 2.0;
+    let mx = menu.pos.x.clamp(4.0, (screen_w - menu_w - 4.0).max(4.0));
+    let my = menu
+        .pos
+        .y
+        .clamp(22.0, (console_height - menu_h - 4.0).max(22.0));
+    let menu_rect = UiRect::new(mx, my, menu_w, menu_h);
+    menu.menu_rect = Some(menu_rect);
+    menu.actions.clear();
+
+    if mouse_is_press && menu_rect.inside(press_pos) {
+        *button_pressed = true;
+    }
+
+    menu_rect.draw(ui.gfx, ColorRgba::new(0.10, 0.11, 0.14, 0.96), Corners::ALL, 4.0);
+
+    let mut chosen = None;
+    for (i, (action, label)) in entries.into_iter().enumerate() {
+        let rect = UiRect::new(
+            menu_rect.x + 2.0,
+            menu_rect.y + pad + i as f32 * row_h,
+            menu_w - 4.0,
+            row_h,
+        );
+        menu.actions.push((action, rect));
+        let hovered = rect.inside(mouse_pos);
+        if hovered {
+            rect.draw(
+                ui.gfx,
+                ColorRgba::new(0.24, 0.50, 0.85, 0.65),
+                Corners::ALL,
+                2.0,
+            );
+        }
+        ui.text.set_text_color(ColorRgba::new(0.95, 0.96, 0.98, 1.0));
+        ui.label(&rect.v_split_left(8.0).1, &label, item_fs, TEXTALIGN_ML);
+        if button_released && rect.inside(press_pos) && hovered {
+            chosen = Some(action);
+        }
+    }
+    ui.text.set_text_color(DEFAULT_TEXT_COLOR);
+    chosen
 }
 
 /// `CCompletionOptionRenderInfo` with `PossibleCommandsRenderCallback`.
@@ -1917,10 +3062,20 @@ impl Component for GameConsole {
         });
     }
 
-    fn on_init(&mut self, _ctx: &mut Ctx<'_>) {
+    fn on_init(&mut self, ctx: &mut Ctx<'_>) {
+        self.timestamps_enabled.store(
+            i32::from(ctx.gs.extented.console_timestamps != 0),
+            Ordering::Relaxed,
+        );
+        if ctx.gs.extented.console_save_history != 0 {
+            for entry in load_console_history(&ctx.client.storage) {
+                self.inst[0].history.add(&entry);
+            }
+        }
         // Engine()->SetAdditionalLogger(m_pConsoleLogger)
         let pending = self.inst[0].pending.clone();
         let filter = self.log_filter.clone();
+        let timestamps_enabled = self.timestamps_enabled.clone();
         logger::set_hook(Some(Box::new(move |msg: &logger::HookMessage<'_>| {
             if msg.level as i32 > filter.load(Ordering::Relaxed) {
                 return;
@@ -1931,11 +3086,19 @@ impl Component for GameConsole {
                 }
                 None => ColorRgba::new(1.0, 1.0, 1.0, 1.0), // CONSOLE_DEFAULT_COLOR
             };
-            push_pending(&pending, msg.line, color);
+            push_pending(
+                &pending,
+                msg.line,
+                color,
+                timestamps_enabled.load(Ordering::Relaxed) != 0,
+            );
         })));
     }
 
-    fn on_shutdown(&mut self, _ctx: &mut Ctx<'_>) {
+    fn on_shutdown(&mut self, ctx: &mut Ctx<'_>) {
+        if ctx.gs.extented.console_save_history != 0 {
+            save_console_history(&ctx.client.storage, &self.inst[0].history.entries());
+        }
         // CConsoleLogger::OnConsoleDeletion
         logger::set_hook(None);
     }
@@ -1992,12 +3155,16 @@ impl Component for GameConsole {
         }
 
         let (mx, my) = ctx.client.input.native_mouse_pos();
+        let layout_code = ctx.client.input.keyboard_layout_code();
+        let reverse_map = ctx.client.input.keyboard_layout_reverse_map().to_vec();
         let fi = {
             let gfx = ctx.media.graphics.borrow();
             FrameInput {
                 native_mouse_pos: GVec2::new(mx, my),
                 native_mouse_pressed: ctx.client.input.native_mouse_pressed(1),
                 window_size: GVec2::new(gfx.window_width() as f32, gfx.window_height() as f32),
+                layout_code,
+                reverse_map,
             }
         };
         crate::ui_glue::with_ui(ctx, |ui, ctx| self.render(ui, ctx, &fi));
@@ -2021,6 +3188,7 @@ impl Component for GameConsole {
         if event.key == KEY_ESCAPE
             && event.flags & FLAG_PRESS != 0
             && !self.current_console().searching
+            && !self.current_console().context_menu.open
         {
             let t = self.st.console_type;
             self.toggle(ctx, t);
@@ -2031,6 +3199,7 @@ impl Component for GameConsole {
             } else {
                 0
             };
+            let font_size = (ctx.gs.extented.console_font_size as f32).clamp(7.0, 16.0);
             let handled = {
                 let con = &mut self.inst[ci];
                 // the line input reads the engine input, so the measurements
@@ -2043,6 +3212,7 @@ impl Component for GameConsole {
                         let mut m = Some(Measure {
                             gfx: &mut gfx,
                             text: &mut text,
+                            font_size,
                         });
                         con.on_input(ctx, &mut m, event, state)
                     }

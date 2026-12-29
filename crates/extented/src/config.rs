@@ -208,6 +208,25 @@ pub struct ExtentedConfig {
     pub chat_translate_instant: i32,
     pub chat_translate_libre_url: String,
     pub chat_translate_libre_key: String,
+    pub console_syntax_highlight: i32,
+    pub console_output_highlight: i32,
+    pub console_search_button: i32,
+    pub console_action_buttons: i32,
+    pub console_popup_completion: i32,
+    pub console_inline_autocomplete: i32,
+    pub console_history_prefix: i32,
+    pub console_save_history: i32,
+    pub console_fix_layout: i32,
+    pub console_show_layout: i32,
+    pub console_timestamps: i32,
+    pub console_context_menu: i32,
+    pub console_font_size: i32,
+    pub console_height_pct: i32,
+    pub console_bg_opacity: i32,
+    pub console_reshell: i32,
+    pub resh_allow_run: i32,
+    pub resh_cache: i32,
+    pub resh_frame_budget: i32,
     pub jump_height: i32,
     pub jump_height_color: u32,
     pub jump_height_size: i32,
@@ -808,6 +827,25 @@ impl Default for ExtentedConfig {
             chat_translate_instant: 0,
             chat_translate_libre_url: DEFAULT_LIBRE_TRANSLATE_URL.to_owned(),
             chat_translate_libre_key: String::new(),
+            console_syntax_highlight: 1,
+            console_output_highlight: 1,
+            console_search_button: 1,
+            console_action_buttons: 1,
+            console_popup_completion: 1,
+            console_inline_autocomplete: 1,
+            console_history_prefix: 1,
+            console_save_history: 1,
+            console_fix_layout: 0,
+            console_show_layout: 0,
+            console_timestamps: 0,
+            console_context_menu: 1,
+            console_font_size: 10,
+            console_height_pct: 60,
+            console_bg_opacity: 90,
+            console_reshell: 1,
+            resh_allow_run: 0,
+            resh_cache: 1,
+            resh_frame_budget: 50_000,
             jump_height: 0,
             jump_height_color: DEFAULT_JUMP_HEIGHT_COLOR,
             jump_height_size: 2,
@@ -1612,6 +1650,63 @@ impl ExtentedConfig {
             "re_chat_translate_instant" => {
                 self.chat_translate_instant = i32::from(val != 0);
             }
+            "re_console_syntax_highlight" => {
+                self.console_syntax_highlight = i32::from(val != 0);
+            }
+            "re_console_output_highlight" => {
+                self.console_output_highlight = i32::from(val != 0);
+            }
+            "re_console_search_button" => {
+                self.console_search_button = i32::from(val != 0);
+            }
+            "re_console_action_buttons" => {
+                self.console_action_buttons = i32::from(val != 0);
+            }
+            "re_console_popup_completion" => {
+                self.console_popup_completion = i32::from(val != 0);
+            }
+            "re_console_inline_autocomplete" => {
+                self.console_inline_autocomplete = i32::from(val != 0);
+            }
+            "re_console_history_prefix" => {
+                self.console_history_prefix = i32::from(val != 0);
+            }
+            "re_console_save_history" => {
+                self.console_save_history = i32::from(val != 0);
+            }
+            "re_console_fix_layout" => {
+                self.console_fix_layout = i32::from(val != 0);
+            }
+            "re_console_show_layout" => {
+                self.console_show_layout = i32::from(val != 0);
+            }
+            "re_console_timestamps" => {
+                self.console_timestamps = i32::from(val != 0);
+            }
+            "re_console_context_menu" => {
+                self.console_context_menu = i32::from(val != 0);
+            }
+            "re_console_font_size" => {
+                self.console_font_size = val.clamp(7, 16);
+            }
+            "re_console_height_pct" => {
+                self.console_height_pct = val.clamp(30, 90);
+            }
+            "re_console_bg_opacity" => {
+                self.console_bg_opacity = val.clamp(20, 100);
+            }
+            "re_resh" => {
+                self.console_reshell = i32::from(val != 0);
+            }
+            "re_resh_allow_run" => {
+                self.resh_allow_run = i32::from(val != 0);
+            }
+            "re_resh_cache" => {
+                self.resh_cache = i32::from(val != 0);
+            }
+            "re_resh_frame_budget" => {
+                self.resh_frame_budget = val.clamp(1_000, 500_000);
+            }
             "re_jump_height" => self.jump_height = i32::from(val != 0),
             "re_jump_height_size" => self.jump_height_size = val.clamp(0, 20),
             "re_jump_height_alpha" => self.jump_height_alpha = val.clamp(0, 100),
@@ -2302,6 +2397,25 @@ impl ExtentedConfig {
             "re_chat_translate_cmd" => return Some(self.chat_translate_cmd.clone()),
             "re_chat_translate_libre_url" => return Some(self.chat_translate_libre_url.clone()),
             "re_chat_translate_libre_key" => return Some(self.chat_translate_libre_key.clone()),
+            "re_console_syntax_highlight" => self.console_syntax_highlight,
+            "re_console_output_highlight" => self.console_output_highlight,
+            "re_console_search_button" => self.console_search_button,
+            "re_console_action_buttons" => self.console_action_buttons,
+            "re_console_popup_completion" => self.console_popup_completion,
+            "re_console_inline_autocomplete" => self.console_inline_autocomplete,
+            "re_console_history_prefix" => self.console_history_prefix,
+            "re_console_save_history" => self.console_save_history,
+            "re_console_fix_layout" => self.console_fix_layout,
+            "re_console_show_layout" => self.console_show_layout,
+            "re_console_timestamps" => self.console_timestamps,
+            "re_console_context_menu" => self.console_context_menu,
+            "re_console_font_size" => self.console_font_size,
+            "re_console_height_pct" => self.console_height_pct,
+            "re_console_bg_opacity" => self.console_bg_opacity,
+            "re_resh" => self.console_reshell,
+            "re_resh_allow_run" => self.resh_allow_run,
+            "re_resh_cache" => self.resh_cache,
+            "re_resh_frame_budget" => self.resh_frame_budget,
             "re_jump_height" => self.jump_height,
             "re_jump_height_color" => return Some(self.jump_height_color.to_string()),
             "re_jump_height_size" => self.jump_height_size,
@@ -2929,6 +3043,25 @@ re_chat_translate_cmd \"{}\"\n\
 re_chat_translate_instant {}\n\
 re_chat_translate_libre_url \"{}\"\n\
 re_chat_translate_libre_key \"{}\"\n\
+re_console_syntax_highlight {}\n\
+re_console_output_highlight {}\n\
+re_console_search_button {}\n\
+re_console_action_buttons {}\n\
+re_console_popup_completion {}\n\
+re_console_inline_autocomplete {}\n\
+re_console_history_prefix {}\n\
+re_console_save_history {}\n\
+re_console_fix_layout {}\n\
+re_console_show_layout {}\n\
+re_console_timestamps {}\n\
+re_console_context_menu {}\n\
+re_console_font_size {}\n\
+re_console_height_pct {}\n\
+re_console_bg_opacity {}\n\
+re_resh {}\n\
+re_resh_allow_run {}\n\
+re_resh_cache {}\n\
+re_resh_frame_budget {}\n\
 re_jump_height {}\n\
 re_jump_height_color {}\n\
 re_jump_height_size {}\n\
@@ -3525,6 +3658,25 @@ re_screen_stretch_menus {}\n",
             i32::from(self.chat_translate_instant != 0),
             escape_quotes(&self.chat_translate_libre_url),
             escape_quotes(&self.chat_translate_libre_key),
+            i32::from(self.console_syntax_highlight != 0),
+            i32::from(self.console_output_highlight != 0),
+            i32::from(self.console_search_button != 0),
+            i32::from(self.console_action_buttons != 0),
+            i32::from(self.console_popup_completion != 0),
+            i32::from(self.console_inline_autocomplete != 0),
+            i32::from(self.console_history_prefix != 0),
+            i32::from(self.console_save_history != 0),
+            i32::from(self.console_fix_layout != 0),
+            i32::from(self.console_show_layout != 0),
+            i32::from(self.console_timestamps != 0),
+            i32::from(self.console_context_menu != 0),
+            self.console_font_size.clamp(7, 16),
+            self.console_height_pct.clamp(30, 90),
+            self.console_bg_opacity.clamp(20, 100),
+            i32::from(self.console_reshell != 0),
+            i32::from(self.resh_allow_run != 0),
+            i32::from(self.resh_cache != 0),
+            self.resh_frame_budget.clamp(1_000, 500_000),
             i32::from(self.jump_height != 0),
             self.jump_height_color & 0x00FF_FFFF,
             self.jump_height_size.clamp(0, 20),
@@ -4537,6 +4689,25 @@ mod tests {
             chat_translate_instant: 1,
             chat_translate_libre_url: "http://localhost:5000/translate".to_owned(),
             chat_translate_libre_key: "abc-key".to_owned(),
+            console_syntax_highlight: 0,
+            console_output_highlight: 0,
+            console_search_button: 0,
+            console_action_buttons: 0,
+            console_popup_completion: 0,
+            console_inline_autocomplete: 0,
+            console_history_prefix: 0,
+            console_save_history: 0,
+            console_fix_layout: 1,
+            console_show_layout: 1,
+            console_timestamps: 1,
+            console_context_menu: 0,
+            console_font_size: 13,
+            console_height_pct: 75,
+            console_bg_opacity: 65,
+            console_reshell: 0,
+            resh_allow_run: 1,
+            resh_cache: 0,
+            resh_frame_budget: 25_000,
             jump_height: 1,
             jump_height_color: 65407,
             jump_height_size: 4,

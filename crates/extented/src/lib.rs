@@ -12,6 +12,7 @@ pub use commands::{
     CMD_BINDWHEEL_TOGGLE_KEY_NAME, CMD_CHAT_FILTER_RELOAD_NAME, CMD_JUMP_HEIGHT_HOLD_NAME, CMD_VOTE_CANCEL_QUEUE_NAME, CommandHint, CommandValueKind,
     EXTENTED_COMMANDS, ExtCommandSpec, format_command_tooltip, format_console_domain,
 };
+pub use features::resh;
 pub use config::{
     BindWheelEntry, DEFAULT_BG_DRAW_COLOR_PACKED, DEFAULT_BINDWHEEL_ACCENT_COLOR,
     DEFAULT_BINDWHEEL_BG_COLOR, DEFAULT_BINDWHEEL_BORDER_COLOR, DEFAULT_CUSTOM_FONT,
@@ -140,7 +141,7 @@ pub use features::{
     build_keyboard_keystroke_sprites, build_mouse_keystroke_sprites,
     camera_zoom_to_console_units, chat_accent_bar_width, chat_filter_replacement_char,
     chat_input_is_whisper_cmd, chat_message_accent_color, clamp_floating_box_rounding,
-    classify_freeze_outcome,
+    classify_freeze_outcome, complete_reshell_suggestions,
     compute_chat_scrollbar_thumb, compute_fast_input_pos, compute_freeze_pos,
     compute_frozen_tees_layout, compute_hammer_pose,
     compute_indicator_marker, compute_indicator_offset, compute_info_panel_row_layout,
@@ -156,7 +157,8 @@ pub use features::{
     format_chat_command_insertion, format_fps_value, format_freeze_seconds,
     format_frozen_counter, format_iso_lang_short,
     format_nameplate_ping_ms, format_typing_preview, format_utc_offset, freeze_mix_amount,
-    freeze_timer_color, group_accent_stripes, hook_countdown_color, hook_countdown_progress,
+    freeze_timer_color, group_accent_stripes, highlight_console_input_reshell, hook_countdown_color,
+    hook_countdown_progress,
     immediate_others, interpolate_hook_tick,
     is_client_hook_active, is_hook_linked_client, jump_line_width, key_sound_sample_for_key,
     keystrokes_keyboard_rect, keystrokes_mouse_rect, map_token_from_layout,
@@ -190,5 +192,11 @@ pub use features::{
     MAX_SHOCKWAVES, ShockwaveTracker, TeeElasticState, PistolFxTracker, pistol_visual_recoil,
     DEFAULT_HOOK_GLOW_COLOR, HOOK_GLOW_TARGET_ALL, HOOK_GLOW_TARGET_OWN, render_hook_glow_chain,
     resolve_hook_glow_color, should_render_hook_glow,
+    CONSOLE_HISTORY_FILENAME, ConsoleBacklogHit, ConsoleCompletionPopupState,
+    ConsoleContextAction, ConsoleContextMenuState, ConsoleTokenKind, ConsoleTokenLookup,
+    MAX_CONSOLE_POPUP_ROWS, MAX_SAVED_CONSOLE_HISTORY, SmartHistoryState,
+    extract_console_command_from_line, find_inline_autocomplete, fix_console_command_layout,
+    highlight_console_input, highlight_console_output, load_console_history, merge_color_splits,
+    prepend_console_timestamp, resolve_console_completion_query, save_console_history,
 };
 pub use ui::{AntiPingUiSettings, ExtentedUiHost, ExtentedUiState, render_settings_extented};

@@ -16,6 +16,7 @@ pub mod desktop_notify;
 pub mod detailed_votes;
 pub mod emote_wheel;
 pub mod enhanced_chat;
+pub mod enhanced_console;
 pub mod fast_input;
 pub mod floating_chat;
 pub mod fonts;
@@ -45,6 +46,7 @@ pub mod outlines;
 pub mod pet;
 pub mod player_indicator;
 pub mod profiles;
+pub mod resh;
 pub mod rgb;
 mod vector_fx;
 pub mod tee_tail;
@@ -126,6 +128,15 @@ pub use enhanced_chat::{
     should_hide_chat_status, strip_chat_prefixes, strip_server_prefix,
 };
 pub use enhanced_chat::{chat_input_is_whisper_cmd};
+pub use enhanced_console::{
+    CONSOLE_HISTORY_FILENAME, ConsoleBacklogHit, ConsoleCompletionPopupState,
+    ConsoleContextAction, ConsoleContextMenuState, ConsoleTokenKind, ConsoleTokenLookup,
+    MAX_CONSOLE_POPUP_ROWS, MAX_SAVED_CONSOLE_HISTORY, SmartHistoryState,
+    complete_reshell_suggestions, extract_console_command_from_line, find_inline_autocomplete,
+    fix_console_command_layout, highlight_console_input, highlight_console_input_reshell,
+    highlight_console_output, load_console_history, merge_color_splits, prepend_console_timestamp,
+    resolve_console_completion_query, save_console_history,
+};
 pub use fast_input::{
     FastInputState, compute_fast_input_pos, dummy_fast_input, fast_input_subtick,
     fast_input_ticks_ceil,

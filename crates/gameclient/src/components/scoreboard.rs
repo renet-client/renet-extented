@@ -383,6 +383,10 @@ pub fn is_active(ctx: &mut Ctx<'_>) -> bool {
 }
 
 impl Scoreboard {
+    pub(crate) fn is_raw_active(&self) -> bool {
+        self.active
+    }
+
     pub fn new() -> Self {
         Scoreboard {
             active: false,

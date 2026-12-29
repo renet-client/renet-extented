@@ -898,6 +898,136 @@ pub const CMD_CHAT_TRANSLATE_LIBRE_KEY: ExtCommandSpec = ExtCommandSpec {
     kind: CommandValueKind::Text,
     help: "Optional API key for LibreTranslate",
 };
+pub const CMD_CONSOLE_SYNTAX_HIGHLIGHT: ExtCommandSpec = ExtCommandSpec {
+    name: "re_console_syntax_highlight",
+    legacy_name: "re_console_syntax_highlight",
+    kind: CommandValueKind::Bool,
+    help: "Highlight console command input syntax (0 = off, 1 = on)",
+};
+pub const CMD_CONSOLE_OUTPUT_HIGHLIGHT: ExtCommandSpec = ExtCommandSpec {
+    name: "re_console_output_highlight",
+    legacy_name: "re_console_output_highlight",
+    kind: CommandValueKind::Bool,
+    help: "Highlight commands, tags, warnings and errors in console backlog (0 = off, 1 = on)",
+};
+pub const CMD_CONSOLE_SEARCH_BUTTON: ExtCommandSpec = ExtCommandSpec {
+    name: "re_console_search_button",
+    legacy_name: "re_console_search_button",
+    kind: CommandValueKind::Bool,
+    help: "Show search button and match navigation controls in console (0 = off, 1 = on)",
+};
+pub const CMD_CONSOLE_ACTION_BUTTONS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_console_action_buttons",
+    legacy_name: "re_console_action_buttons",
+    kind: CommandValueKind::Bool,
+    help: "Show clear, jump-to-bottom and dump buttons in console top bar (0 = off, 1 = on)",
+};
+pub const CMD_CONSOLE_POPUP_COMPLETION: ExtCommandSpec = ExtCommandSpec {
+    name: "re_console_popup_completion",
+    legacy_name: "re_console_popup_completion",
+    kind: CommandValueKind::Bool,
+    help: "Show vertical clickable completion popup in console (0 = off, 1 = on)",
+};
+pub const CMD_CONSOLE_INLINE_AUTOCOMPLETE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_console_inline_autocomplete",
+    legacy_name: "re_console_inline_autocomplete",
+    kind: CommandValueKind::Bool,
+    help: "Show inline ghost-text autocomplete from history and commands (0 = off, 1 = on)",
+};
+pub const CMD_CONSOLE_HISTORY_PREFIX: ExtCommandSpec = ExtCommandSpec {
+    name: "re_console_history_prefix",
+    legacy_name: "re_console_history_prefix",
+    kind: CommandValueKind::Bool,
+    help: "Filter Up/Down history navigation by the typed prefix (0 = off, 1 = on)",
+};
+pub const CMD_CONSOLE_SAVE_HISTORY: ExtCommandSpec = ExtCommandSpec {
+    name: "re_console_save_history",
+    legacy_name: "re_console_save_history",
+    kind: CommandValueKind::Bool,
+    help: "Save local console command history between restarts (0 = off, 1 = on)",
+};
+pub const CMD_CONSOLE_FIX_LAYOUT: ExtCommandSpec = ExtCommandSpec {
+    name: "re_console_fix_layout",
+    legacy_name: "re_console_fix_layout",
+    kind: CommandValueKind::Bool,
+    help: "Fix wrong keyboard layout for console command names (0 = off, 1 = on)",
+};
+pub const CMD_CONSOLE_SHOW_LAYOUT: ExtCommandSpec = ExtCommandSpec {
+    name: "re_console_show_layout",
+    legacy_name: "re_console_show_layout",
+    kind: CommandValueKind::Bool,
+    help: "Show active keyboard layout badge in console (0 = off, 1 = on)",
+};
+pub const CMD_CONSOLE_TIMESTAMPS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_console_timestamps",
+    legacy_name: "re_console_timestamps",
+    kind: CommandValueKind::Bool,
+    help: "Prepend [HH:MM:SS] timestamps to new console lines (0 = off, 1 = on)",
+};
+pub const CMD_CONSOLE_CONTEXT_MENU: ExtCommandSpec = ExtCommandSpec {
+    name: "re_console_context_menu",
+    legacy_name: "re_console_context_menu",
+    kind: CommandValueKind::Bool,
+    help: "Enable right-click context menu on console backlog lines (0 = off, 1 = on)",
+};
+pub const CMD_CONSOLE_FONT_SIZE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_console_font_size",
+    legacy_name: "re_console_font_size",
+    kind: CommandValueKind::Int {
+        min: 7,
+        max: 16,
+        unit: "px",
+    },
+    help: "Console text font size (7..16 px, default 10)",
+};
+pub const CMD_CONSOLE_HEIGHT_PCT: ExtCommandSpec = ExtCommandSpec {
+    name: "re_console_height_pct",
+    legacy_name: "re_console_height_pct",
+    kind: CommandValueKind::Int {
+        min: 30,
+        max: 90,
+        unit: "%",
+    },
+    help: "Console height percentage of the screen (30..90%, default 60)",
+};
+pub const CMD_CONSOLE_BG_OPACITY: ExtCommandSpec = ExtCommandSpec {
+    name: "re_console_bg_opacity",
+    legacy_name: "re_console_bg_opacity",
+    kind: CommandValueKind::Int {
+        min: 20,
+        max: 100,
+        unit: "%",
+    },
+    help: "Console background opacity percentage (20..100%, default 90)",
+};
+pub const CMD_CONSOLE_RESHELL: ExtCommandSpec = ExtCommandSpec {
+    name: "re_resh",
+    legacy_name: "re_resh",
+    kind: CommandValueKind::Bool,
+    help: "Enable ReShell scripting and inline shell extensions in console (0 = off, 1 = on)",
+};
+pub const CMD_RESH_ALLOW_RUN: ExtCommandSpec = ExtCommandSpec {
+    name: "re_resh_allow_run",
+    legacy_name: "re_resh_allow_run",
+    kind: CommandValueKind::Bool,
+    help: "Allow ReShell scripts to launch external programs via run/run_async (0 = off, 1 = on)",
+};
+pub const CMD_RESH_CACHE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_resh_cache",
+    legacy_name: "re_resh_cache",
+    kind: CommandValueKind::Bool,
+    help: "Enable disk bytecode cache for .resh scripts (0 = off, 1 = on)",
+};
+pub const CMD_RESH_FRAME_BUDGET: ExtCommandSpec = ExtCommandSpec {
+    name: "re_resh_frame_budget",
+    legacy_name: "re_resh_frame_budget",
+    kind: CommandValueKind::Int {
+        min: 1_000,
+        max: 500_000,
+        unit: "ops",
+    },
+    help: "Maximum ReShell VM instructions per fiber per frame (1000..500000, default 50000)",
+};
 pub const CMD_JUMP_HEIGHT: ExtCommandSpec = ExtCommandSpec {
     name: "re_jump_height",
     legacy_name: "re_jump_height",
@@ -4737,6 +4867,25 @@ pub const EXTENTED_COMMANDS: &[ExtCommandSpec] = &[
     CMD_CHAT_TRANSLATE_INSTANT,
     CMD_CHAT_TRANSLATE_LIBRE_URL,
     CMD_CHAT_TRANSLATE_LIBRE_KEY,
+    CMD_CONSOLE_SYNTAX_HIGHLIGHT,
+    CMD_CONSOLE_OUTPUT_HIGHLIGHT,
+    CMD_CONSOLE_SEARCH_BUTTON,
+    CMD_CONSOLE_ACTION_BUTTONS,
+    CMD_CONSOLE_POPUP_COMPLETION,
+    CMD_CONSOLE_INLINE_AUTOCOMPLETE,
+    CMD_CONSOLE_HISTORY_PREFIX,
+    CMD_CONSOLE_SAVE_HISTORY,
+    CMD_CONSOLE_FIX_LAYOUT,
+    CMD_CONSOLE_SHOW_LAYOUT,
+    CMD_CONSOLE_TIMESTAMPS,
+    CMD_CONSOLE_CONTEXT_MENU,
+    CMD_CONSOLE_FONT_SIZE,
+    CMD_CONSOLE_HEIGHT_PCT,
+    CMD_CONSOLE_BG_OPACITY,
+    CMD_CONSOLE_RESHELL,
+    CMD_RESH_ALLOW_RUN,
+    CMD_RESH_CACHE,
+    CMD_RESH_FRAME_BUDGET,
     CMD_JUMP_HEIGHT,
     CMD_JUMP_HEIGHT_COLOR,
     CMD_JUMP_HEIGHT_SIZE,

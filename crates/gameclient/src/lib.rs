@@ -35,6 +35,7 @@ pub mod localization;
 pub mod prediction;
 pub mod race;
 pub mod rand;
+pub mod reshell_glue;
 pub mod runner;
 pub mod sixup;
 pub mod sixup_snapshot;

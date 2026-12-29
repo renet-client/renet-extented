@@ -950,6 +950,9 @@ pub struct GameState {
     pub ui_sounds: crate::ui_sounds::UiSounds,
     pub key_sounds: crate::key_sounds::KeySounds,
     pub keystrokes_state: renet_extented::KeystrokesState,
+    pub reshell: renet_extented::resh::ReShellRuntime,
+    pub reshell_events: crate::reshell_glue::ReShellEventTracker,
+    pub reshell_enabled_flag: std::rc::Rc<std::cell::Cell<bool>>,
 }
 
 impl GameState {
@@ -1089,6 +1092,9 @@ impl GameState {
             ui_sounds: crate::ui_sounds::UiSounds::new(),
             key_sounds: crate::key_sounds::KeySounds::new(),
             keystrokes_state: renet_extented::KeystrokesState::default(),
+            reshell: renet_extented::resh::ReShellRuntime::new(),
+            reshell_events: crate::reshell_glue::ReShellEventTracker::default(),
+            reshell_enabled_flag: std::rc::Rc::new(std::cell::Cell::new(true)),
         }
     }
 }

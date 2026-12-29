@@ -205,6 +205,10 @@ impl Default for NetworkTimingTracker {
 }
 
 impl NetworkTimingTracker {
+    pub fn jitter_ms(&self) -> f32 {
+        self.snap_jitter_ema_ms
+    }
+
     pub fn reset(&mut self) {
         *self = Self::default();
     }

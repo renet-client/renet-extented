@@ -396,14 +396,37 @@ Translates both incoming chat messages and your own outgoing messages into any t
 - **Instant send**: when enabled, using the translate command closes the chat immediately and sends the translated message automatically as soon as the translation finishes.
 - **Right-click Translate action**: right-click any message bubble (or multi-select several messages) and click **Translate** to translate in place; right-clicking an already translated message offers **Revert <ISO>** (or **Revert err** if no source language was detected) to restore the original text.
 
+### Enhanced console
+
+Improves the local and remote consoles in **Settings → Extented → QoL** with syntax highlighting, toolbar controls, smart completion, history, and layout customization:
+
+- **Syntax & Readability**:
+  - **Syntax highlighting in input**: color-codes valid commands, config variables, unknown commands, quoted strings (and unclosed quotes), numbers/colors, bound keys, `;` separators, and `#` comments while typing.
+  - **Highlight output & log levels**: highlights executed `> command` lines, `[tag]` prefixes, warnings, errors, and config values in the console log.
+  - **Show timestamps `[HH:MM:SS]`**: prepends the local time to newly logged console lines.
+- **Toolbar & Actions**:
+  - **Search button in console**: adds a search button next to the close icon in the console top bar (alongside `Ctrl+F`) plus clickable **Previous match**, **Next match**, and **Close search** buttons while searching.
+  - **Top bar action buttons (Clear / Bottom / Dump)**: adds buttons in the top bar to clear the console (`Ctrl+L`), jump to the bottom when scrolled up, and save a console dump file.
+  - **Right-click backlog context menu**: right-clicking a console log line opens a menu with **Copy selection** / **Copy line**, **Insert command** (for `> ...` lines), and **Search in console**.
+- **Completion & History**:
+  - **Vertical clickable completion list**: replaces the horizontal strip with a scrollable vertical list of commands or arguments showing parameter usage and descriptions, selectable with mouse click or wheel.
+  - **Inline autocomplete (Right arrow)**: shows dimmed ghost-text suggestions from your command history or matching commands right after the cursor; press **Right** at the end of the line to accept.
+  - **Filter history by typed prefix (Up/Down)**: when text is already typed, **Up** and **Down** step only through matching history entries before restoring your prefix.
+  - **Save command history across restarts**: saves local console command history automatically and restores it on startup.
+  - **Fix wrong layout in commands** & **Show active keyboard layout**: shows a live keyboard layout badge next to the prompt and converts command names typed in the wrong keyboard layout when completing or running commands.
+- **ReShell**:
+  - **Enable ReShell**: enables inline shell expressions, scripting, math/vector helpers, and live game-state queries directly in the local console and binds without affecting standard commands.
+- **Appearance**: adjust **Console font size** (`7–16 px`, default `10`), **Console height** (`30–90%`, default `60%`), and **Background opacity** (`20–100%`, default `90%`).
+
 ## Bind wheel
 
 A customizable radial command wheel with highlighted target sectors, opening animations, and an interactive preview editor:
 
 ### Binds & Interactive Preview
 
-- Add, update, duplicate, reorder (**Move prev** / **Move next**), delete, or clear up to `64` console-command entries, each with an optional custom sector highlight color and per-bind **Hide command** toggle.
+- Add, update, duplicate, reorder (**Move prev** / **Move next**), delete, or clear (with confirmation) up to `64` console-command entries, each with an optional custom sector highlight color and per-bind **Hide command** toggle.
 - Add icons inside bind names using the **+** button next to **Name** to pick from a searchable icon list, or type `:name:` tokens directly (for example `:hammer:`, `:heart:`, `:star:`, `:skull:`).
+- Use dynamic labels in **Name** with `$var` or `${expr}` templates (when **Enable ReShell** is turned on) so a sector updates automatically with live game or script state — for example, `${$dummy.connected ? ":stop: Stop dp" : ":play: Start dp"}` paired with a script command.
 - Configure **Open bind wheel** and **Toggle bind wheel** keys in **Settings → Controls → ReNet Extented** (left-click executes the hovered bind).
 - Hovering any sector in the live preview or in game highlights that exact sector area inside the ring and displays the bind's name and console command in the center deadzone. Left-click a sector in preview to edit it, right-click another sector to swap positions, or middle-click to select without overwriting the text fields.
 

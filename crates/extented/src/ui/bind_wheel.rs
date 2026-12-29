@@ -7,9 +7,9 @@ use renet_game::vmath::Vec2;
 use renet_graphics::{ColorRgba, Corners};
 use renet_text::{DEFAULT_TEXT_COLOR, FontPreset, TEXTALIGN_MC, TEXTALIGN_ML};
 use renet_ui::{
-    BUTTONFLAG_ALL, BUTTONFLAG_LEFT, ButtonContainer, HOTKEY_ESCAPE, LabelProperties, LineInput,
-    POPUP_MARGIN, PopupMenu, PopupMenuProperties, PopupResult, ScrollRegion, ScrollRegionParams,
-    UiCtx, UiId, UiRect,
+    BUTTONFLAG_ALL, BUTTONFLAG_LEFT, ButtonContainer, ConfirmPopupContext, ConfirmationResult,
+    HOTKEY_ESCAPE, LabelProperties, LineInput, POPUP_MARGIN, PopupMenu, PopupMenuProperties,
+    PopupResult, ScrollRegion, ScrollRegionParams, UiCtx, UiId, UiRect,
 };
 
 use super::widgets::{
@@ -177,6 +177,7 @@ pub(super) struct BindWheelUiState {
     pub down_btn: ButtonContainer,
     pub remove_btn: ButtonContainer,
     pub clear_btn: ButtonContainer,
+    pub clear_confirm_popup: Rc<RefCell<ConfirmPopupContext>>,
     pub preview_wheel_id: UiId,
     pub preview_anim: BindWheelAnimator,
     pub preview_time_s: f32,
@@ -235,6 +236,7 @@ impl Default for BindWheelUiState {
             down_btn: ButtonContainer::new(),
             remove_btn: ButtonContainer::new(),
             clear_btn: ButtonContainer::new(),
+            clear_confirm_popup: Rc::new(RefCell::new(ConfirmPopupContext::new())),
             preview_wheel_id: UiId::new_unique(),
             preview_anim: BindWheelAnimator::default(),
             preview_time_s: 0.0,
@@ -327,7 +329,7 @@ pub(super) fn render_bind_wheel_tab(
     let (mut left, mut right) = content.v_split_left(left_w);
     right = right.v_split_left(COLUMN_GAP).1;
 
-    let mut changed = false;
+    let mut changed = consume_clear_confirmation(&mut state.bind_wheel, cfg);
     changed |= render_bind_editor_box(ui, scroll, &mut left, &mut state.bind_wheel, cfg, host);
     changed |= render_behavior_box(ui, scroll, &mut left, &mut state.bind_wheel, cfg, host);
     changed |= render_appearance_box(ui, scroll, &mut left, &mut state.bind_wheel, cfg, host);
@@ -622,12 +624,37 @@ fn render_bind_editor_box(
         !cfg.bindwheel_binds.is_empty(),
         Some(ColorRgba::new(0.75, 0.22, 0.22, 0.35)),
     ) {
-        cfg.bindwheel_binds.clear();
-        st.clear_selection();
-        changed = true;
+        {
+            let mut confirm = st.clear_confirm_popup.borrow_mut();
+            confirm.reset();
+            confirm.yes_no_buttons(|s| host.localize(s));
+            confirm.message =
+                host.localize("Are you sure you want to remove all binds from the bind wheel?");
+        }
+        ui.show_popup_confirm(b_clr.x, b_clr.y + b_clr.h + 2.0, &st.clear_confirm_popup);
     }
 
     changed
+}
+
+fn consume_clear_confirmation(st: &mut BindWheelUiState, cfg: &mut ExtentedConfig) -> bool {
+    let result = st.clear_confirm_popup.borrow().result;
+    match result {
+        ConfirmationResult::Confirmed => {
+            st.clear_confirm_popup.borrow_mut().reset();
+            if cfg.bindwheel_binds.is_empty() {
+                return false;
+            }
+            cfg.bindwheel_binds.clear();
+            st.clear_selection();
+            true
+        }
+        ConfirmationResult::Canceled => {
+            st.clear_confirm_popup.borrow_mut().reset();
+            false
+        }
+        ConfirmationResult::Unset => false,
+    }
 }
 
 fn render_behavior_box(
@@ -1181,4 +1208,43 @@ fn render_preview_column(
     ui.text.set_text_color(DEFAULT_TEXT_COLOR);
 
     changed
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn clear_confirmation_clears_only_when_confirmed() {
+        let mut st = BindWheelUiState::default();
+        let mut cfg = ExtentedConfig::default();
+        cfg.bindwheel_binds.push(BindWheelEntry {
+            name: "dp".to_owned(),
+            command: "resh dp.resh".to_owned(),
+            color: None,
+            hide_command: false,
+        });
+        st.load_from_entry(0, &cfg.bindwheel_binds[0]);
+
+        assert!(!consume_clear_confirmation(&mut st, &mut cfg));
+        assert_eq!(cfg.bindwheel_binds.len(), 1);
+        assert_eq!(st.selected_index, Some(0));
+
+        st.clear_confirm_popup.borrow_mut().result = ConfirmationResult::Canceled;
+        assert!(!consume_clear_confirmation(&mut st, &mut cfg));
+        assert_eq!(cfg.bindwheel_binds.len(), 1);
+        assert_eq!(
+            st.clear_confirm_popup.borrow().result,
+            ConfirmationResult::Unset
+        );
+
+        st.clear_confirm_popup.borrow_mut().result = ConfirmationResult::Confirmed;
+        assert!(consume_clear_confirmation(&mut st, &mut cfg));
+        assert!(cfg.bindwheel_binds.is_empty());
+        assert_eq!(st.selected_index, None);
+        assert_eq!(
+            st.clear_confirm_popup.borrow().result,
+            ConfirmationResult::Unset
+        );
+    }
 }

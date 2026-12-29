@@ -1474,6 +1474,7 @@ pub fn on_render(ctx: &mut Ctx<'_>) {
     // clear new tick flags
     ctx.gs.new_tick = false;
     ctx.gs.new_predicted_tick = false;
+    crate::reshell_glue::step_reshell_frame(ctx, was_new_tick);
 
     if ctx.config().cl_dummy != 0 && !ctx.client.dummy_connected() {
         ctx.client.config_mut().cl_dummy = 0;
@@ -2064,6 +2065,7 @@ pub fn on_dummy_swap(ctx: &mut Ctx<'_>) {
     controls.gores[cl_dummy].resume(&controls.input_data[cl_dummy], &previous_dummy_input);
     controls.fast_input.inputs[1 - cl_dummy] = ctx.gs.dummy_input;
     ctx.gs.is_dummy_swapping = 1;
+    crate::reshell_glue::emit_reshell_dummy_swap(ctx);
 }
 
 /// `OnSnapInput(pData, Dummy, Force)`.
@@ -2293,6 +2295,7 @@ fn on_game_message(
 
     // TODO: this should be done smarter
     ctx.for_all(|c, ctx| c.on_message(ctx, msg));
+    crate::reshell_glue::emit_reshell_message_events(ctx, msg);
 
     match msg {
         NetMsg::SvReadyToEnter(_) => return true,
@@ -2706,6 +2709,10 @@ fn register_extented_commands(ctx: &mut Ctx<'_>) {
             }))
         });
     }
+    crate::reshell_glue::register_reshell_commands(ctx);
+    let flag = ctx.gs.reshell_enabled_flag.clone();
+    flag.set(ctx.gs.extented.console_reshell != 0);
+    crate::reshell_glue::install_reshell_hooks(ctx, flag);
 }
 
 fn apply_extented_console_command(
@@ -2754,6 +2761,10 @@ fn apply_extented_console_command(
         ctx.cmds.push_top(|gc, client| client.on_window_resize(gc));
     } else if name.starts_with("re_identity_hide") {
         ctx.cmds.push_top(|gc, client| client.on_window_resize(gc));
+    } else if name == "re_resh" {
+        ctx.gs
+            .reshell_enabled_flag
+            .set(ctx.gs.extented.console_reshell != 0);
     }
 }
 
@@ -3215,6 +3226,7 @@ impl EngineGameClient for GameClient {
 
         // then change the state
         ctx.for_all(|c, ctx| c.on_state_change(ctx, new, old));
+        crate::reshell_glue::emit_reshell_state_event(&mut ctx, new, old);
         drop(ctx);
         self.process_pending(client);
     }
@@ -3623,6 +3635,81 @@ mod tests {
             .expect("saved cfg");
         assert!(saved.contains("re_fast_input 1"));
         assert!(saved.contains("re_hammer_mode 2"));
+
+        // ReShell console integration: inline math, define, +define stroke bind, resh script, and re_resh 0 toggle.
+        std::fs::write(
+            tmp.join("test_hello.resh"),
+            r#"
+                public resh_val = (2 ** 8) + gcd(24, 36);
+                define +reshell_zoom() {
+                    if ($stroke) {
+                        $cl_default_zoom = 3;
+                    } else {
+                        $cl_default_zoom = 1;
+                    }
+                }
+            "#,
+        )
+        .expect("write test_hello.resh");
+        client
+            .console
+            .execute_line("resh test_hello.resh", CLIENT_ID_UNSPECIFIED, false);
+        game.process_pending(&mut client);
+        assert_eq!(
+            game.gs.reshell.public_vars.get("resh_val"),
+            Some(&renet_extented::resh::value::Value::Int(268))
+        );
+
+        client
+            .console
+            .execute_line_stroked(true, "+reshell_zoom", CLIENT_ID_UNSPECIFIED, false);
+        game.process_pending(&mut client);
+        assert_eq!(client.config().cl_default_zoom, 3);
+
+        client
+            .console
+            .execute_line_stroked(false, "+reshell_zoom", CLIENT_ID_UNSPECIFIED, false);
+        game.process_pending(&mut client);
+        assert_eq!(client.config().cl_default_zoom, 1);
+
+        client
+            .console
+            .execute_line("public inline_sum = [1, 2, 3].map((x) => x * 10).reduce(0, (a, b) => a + b);", CLIENT_ID_UNSPECIFIED, false);
+        game.process_pending(&mut client);
+        assert_eq!(
+            game.gs.reshell.public_vars.get("inline_sum"),
+            Some(&renet_extented::resh::value::Value::Int(60))
+        );
+
+        // Regression test: executing ReShell `echo "... $(bind e)"` while graphics is borrowed
+        // during console input must defer until `process_pending` and not panic on `RefCell`.
+        client
+            .console
+            .execute_line("bind e +hook", CLIENT_ID_UNSPECIFIED, false);
+        {
+            let _gfx_guard = game.media.graphics.borrow_mut();
+            client.console.execute_line(
+                "echo \"Bind for e: $(bind e)\"",
+                CLIENT_ID_UNSPECIFIED,
+                false,
+            );
+        }
+        game.process_pending(&mut client);
+
+        client
+            .console
+            .execute_line("re_resh 0", CLIENT_ID_UNSPECIFIED, false);
+        game.process_pending(&mut client);
+        assert_eq!(game.gs.extented.console_reshell, 0);
+        assert!(!game.gs.reshell_enabled_flag.get());
+
+        // When ReShell is disabled, ReShell statements are not intercepted.
+        client
+            .console
+            .execute_line("public should_not_set = 99;", CLIENT_ID_UNSPECIFIED, false);
+        game.process_pending(&mut client);
+        assert!(!game.gs.reshell.public_vars.contains_key("should_not_set"));
+
         let _ = std::fs::remove_dir_all(&tmp);
     }
 }
