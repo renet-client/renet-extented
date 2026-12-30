@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import argparse
 import os
 import platform
 import re
@@ -62,31 +63,38 @@ def promptValue(label, defaultVal):
     return ans
 
 
-def selectTargets(hostTarget):
-    print("Select target platforms (comma-separated numbers, Enter for host):")
-    for idx, (triple, osName) in enumerate(targets, start=1):
-        tag = " (host)" if triple == hostTarget else ""
-        print(f"  {idx}. {osName} ({triple}){tag}")
+def selectTargets(hostTarget, targetSpec=None):
+    if targetSpec is None:
+        print("Select target platforms (comma-separated numbers, Enter for host):")
+        for idx, (triple, osName) in enumerate(targets, start=1):
+            tag = " (host)" if triple == hostTarget else ""
+            print(f"  {idx}. {osName} ({triple}){tag}")
+        raw = input("Targets [host]: ").strip()
+    else:
+        raw = targetSpec.strip()
 
-    raw = input("Targets [host]: ").strip()
     if not raw:
         for t in targets:
             if t[0] == hostTarget:
                 return [t]
         raise RuntimeError(f"Host target '{hostTarget}' is not in supported release targets")
 
+    byTriple = {triple: (triple, osName) for triple, osName in targets}
     chosen = []
     seen = set()
     for part in raw.split(","):
         part = part.strip()
         if not part:
             continue
-        if not part.isdigit():
-            raise RuntimeError(f"Invalid target index: '{part}'")
-        idx = int(part)
-        if idx < 1 or idx > len(targets):
-            raise RuntimeError(f"Target index out of range: {idx}")
-        pair = targets[idx - 1]
+        if part.isdigit():
+            idx = int(part)
+            if idx < 1 or idx > len(targets):
+                raise RuntimeError(f"Target index out of range: {idx}")
+            pair = targets[idx - 1]
+        elif part in byTriple:
+            pair = byTriple[part]
+        else:
+            raise RuntimeError(f"Invalid target selector: '{part}'")
         if pair[0] not in seen:
             chosen.append(pair)
             seen.add(pair[0])
@@ -231,7 +239,7 @@ def configureFlagsSequential(items):
             item["value"] = promptValue(item["label"], item["value"])
 
 
-def configureBuildEnv():
+def configureBuildEnv(useDefaults=False):
     items = [
         {"key": "RENET_VIDEO_REQUIRE_LIBS", "label": "RENET_VIDEO_REQUIRE_LIBS", "kind": "toggle01", "value": os.environ.get("RENET_VIDEO_REQUIRE_LIBS", "1")},
         {"key": "RENET_SOUND_REQUIRE_LIBS", "label": "RENET_SOUND_REQUIRE_LIBS", "kind": "toggle01", "value": os.environ.get("RENET_SOUND_REQUIRE_LIBS", "1")},
@@ -245,12 +253,13 @@ def configureBuildEnv():
         {"key": None, "label": "Include DDNet-Server", "kind": "bool", "value": True},
     ]
 
-    mode = input("Use default release flags/env? [Y/n]: ").strip().lower()
-    if mode in ("n", "no"):
-        if sys.stdin.isatty() and sys.stdout.isatty():
-            configureFlagsTty(items)
-        else:
-            configureFlagsSequential(items)
+    if not useDefaults:
+        mode = input("Use default release flags/env? [Y/n]: ").strip().lower()
+        if mode in ("n", "no"):
+            if sys.stdin.isatty() and sys.stdout.isatty():
+                configureFlagsTty(items)
+            else:
+                configureFlagsSequential(items)
 
     env = os.environ.copy()
     cargoFlags = ""
@@ -516,12 +525,31 @@ def buildTarget(triple, osName, version, env, cargoArgs, includeServer):
         print(f"Created: {outArchive} ({sizeMb:.2f} MiB)")
 
 
+def parseArgs(argv=None):
+    parser = argparse.ArgumentParser(
+        description="Build ReNet Extented portable release archives and Android APK."
+    )
+    parser.add_argument(
+        "-t",
+        "--targets",
+        help="Comma-separated target triples or indices (e.g. x86_64-apple-darwin,4)",
+    )
+    parser.add_argument(
+        "-y",
+        "--defaults",
+        action="store_true",
+        help="Use default release flags and environment without interactive prompts",
+    )
+    return parser.parse_args(argv)
+
+
 def main():
+    args = parseArgs()
     os.chdir(rootDir)
     version = readWorkspaceVersion()
     hostTarget = detectHostTarget()
-    chosen = selectTargets(hostTarget)
-    env, cargoArgs, includeServer = configureBuildEnv()
+    chosen = selectTargets(hostTarget, args.targets)
+    env, cargoArgs, includeServer = configureBuildEnv(args.defaults)
 
     for triple, osName in chosen:
         buildTarget(triple, osName, version, env, cargoArgs, includeServer)

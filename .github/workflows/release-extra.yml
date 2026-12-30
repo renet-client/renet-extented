@@ -1,0 +1,136 @@
+name: Release Extra Assets
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (leave empty to use the latest published release)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  resolve:
+    name: Resolve release tag
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.resolve.outputs.tag }}
+    steps:
+      - name: Determine target release tag
+        id: resolve
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          if [ -n "$INPUT_TAG" ]; then
+            TAG="$INPUT_TAG"
+          else
+            TAG="$(gh release view --repo "${GITHUB_REPOSITORY}" --json tagName --jq .tagName)"
+          fi
+          if [ -z "$TAG" ]; then
+            echo "Could not resolve release tag" >&2
+            exit 1
+          fi
+          echo "Using release tag: $TAG"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build ${{ matrix.target }}
+    needs: resolve
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: aarch64-unknown-linux-gnu
+            os: ubuntu-24.04-arm
+          - target: aarch64-apple-darwin
+            os: macos-latest
+          - target: x86_64-apple-darwin
+            os: macos-latest
+
+    steps:
+      - name: Checkout release tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.resolve.outputs.tag }}
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Install Linux ARM64 dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential \
+            cmake \
+            pkg-config \
+            python3 \
+            zstd \
+            glslang-tools \
+            libsdl2-dev \
+            libvulkan-dev \
+            libavformat-dev \
+            libavcodec-dev \
+            libswscale-dev \
+            libswresample-dev \
+            libx264-dev \
+            libopusfile-dev \
+            libwavpack-dev \
+            libcurl4-openssl-dev \
+            libsqlite3-dev \
+            libssl-dev \
+            zlib1g-dev
+
+      - name: Install macOS zstd
+        if: runner.os == 'macOS'
+        run: brew install zstd
+
+      - name: Install Vulkan SDK (macOS)
+        if: runner.os == 'macOS'
+        uses: jakoch/install-vulkan-sdk-action@v1
+        with:
+          cache: true
+
+      - name: Ensure Vulkan SDK tools on PATH (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          echo "VULKAN_SDK=${VULKAN_SDK:-}"
+          if [ -n "${VULKAN_SDK:-}" ] && [ -d "$VULKAN_SDK/bin" ]; then
+            echo "$VULKAN_SDK/bin" >> "$GITHUB_PATH"
+          fi
+
+      - name: Build release archive via release.py
+        run: python3 scripts/release.py --targets "${{ matrix.target }}" --defaults
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: renet-extented-${{ matrix.target }}
+          path: build/output/ReNet-Extented-${{ matrix.target }}-*.tzst
+          if-no-files-found: error
+
+  attach:
+    name: Attach assets to release
+    needs: [resolve, build]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download built archives
+        uses: actions/download-artifact@v4
+        with:
+          path: release_assets
+          merge-multiple: true
+
+      - name: List assets to upload
+        run: ls -la release_assets/
+
+      - name: Upload assets to existing GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release upload "${{ needs.resolve.outputs.tag }}" release_assets/*.tzst --repo "${GITHUB_REPOSITORY}" --clobber
