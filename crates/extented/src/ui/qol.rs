@@ -294,7 +294,9 @@ fn render_misc_box(
     cfg: &mut ExtentedConfig,
     host: &mut dyn ExtentedUiHost,
 ) -> bool {
-    let rows = 11
+    let show_tab_cursor = !cfg!(target_os = "android");
+    let rows = 10
+        + usize::from(show_tab_cursor)
         + usize::from(cfg.hide_chat_status != 0)
         + usize::from(cfg.unpause_on_move != 0)
         + usize::from(cfg.close_chat_on_move != 0)
@@ -329,18 +331,20 @@ fn render_misc_box(
         changed = true;
     }
 
-    let cursor_row = next_row(&mut box_area);
-    if ext_checkbox(
-        ui,
-        host,
-        state.scoreboard_always_cursor_id,
-        &host.localize("Always show cursor in TAB"),
-        &mut cfg.scoreboard_always_cursor,
-        &cursor_row,
-        ROW_HEIGHT,
-        &CMD_SCOREBOARD_ALWAYS_CURSOR,
-    ) {
-        changed = true;
+    if show_tab_cursor {
+        let cursor_row = next_row(&mut box_area);
+        if ext_checkbox(
+            ui,
+            host,
+            state.scoreboard_always_cursor_id,
+            &host.localize("Always show cursor in TAB"),
+            &mut cfg.scoreboard_always_cursor,
+            &cursor_row,
+            ROW_HEIGHT,
+            &CMD_SCOREBOARD_ALWAYS_CURSOR,
+        ) {
+            changed = true;
+        }
     }
 
     let hammer_row = next_row(&mut box_area);
@@ -725,8 +729,9 @@ fn render_enhanced_chat_box(
     cfg: &mut ExtentedConfig,
     host: &mut dyn ExtentedUiHost,
 ) -> bool {
+    let is_android = cfg!(target_os = "android");
     let help = host.localize("Enhanced chat improves server/echo messages, separates bubbles with custom opacity and left color bars, adds RMB bubble actions, mouse text selection (Ctrl+C), multi-select and player mention key binds, /command suggestions, and smooth animations.");
-    let rows = 20
+    let rows = (if is_android { 18 } else { 20 })
         + usize::from(cfg.chat_bubble_custom_opacity != 0)
         + 4 * usize::from(cfg.chat_save_draft != 0)
         + usize::from(cfg.chat_scroll != 0);
@@ -841,52 +846,67 @@ fn render_enhanced_chat_box(
         );
     }
 
+    let actions_label = if is_android {
+        "Message actions (tap/hold)"
+    } else {
+        "Right-click message actions"
+    };
     let bottom_checks = [
         (
             st.actions_id,
-            "Right-click message actions",
+            actions_label,
             &mut cfg.chat_actions,
             &CMD_CHAT_ACTIONS,
+            true,
         ),
         (
             st.text_select_id,
             "Select chat text (Ctrl+C)",
             &mut cfg.chat_text_select,
             &CMD_CHAT_TEXT_SELECT,
+            !is_android,
         ),
         (
             st.multi_select_id,
             "Multi-select messages (key bind)",
             &mut cfg.chat_multi_select,
             &CMD_CHAT_MULTI_SELECT,
+            true,
         ),
         (
             st.player_picker_id,
             "Player mention picker (key bind)",
             &mut cfg.chat_player_picker,
             &CMD_CHAT_PLAYER_PICKER,
+            true,
         ),
         (
             st.command_hints_id,
             "Command suggestions on /",
             &mut cfg.chat_command_hints,
             &CMD_CHAT_COMMAND_HINTS,
+            true,
         ),
         (
             st.fix_layout_id,
             "Fix wrong layout in /commands",
             &mut cfg.chat_fix_layout,
             &CMD_CHAT_FIX_LAYOUT,
+            true,
         ),
         (
             st.show_layout_id,
             "Show active keyboard layout",
             &mut cfg.chat_show_layout,
             &CMD_CHAT_SHOW_LAYOUT,
+            !is_android,
         ),
     ];
 
-    for (id, label, val, cmd) in bottom_checks {
+    for (id, label, val, cmd, visible) in bottom_checks {
+        if !visible {
+            continue;
+        }
         let row = next_row(&mut area);
         changed |= ext_checkbox(ui, host, id, &host.localize(label), val, &row, ROW_HEIGHT, cmd);
     }

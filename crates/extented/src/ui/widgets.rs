@@ -105,12 +105,18 @@ pub struct ExtEditBoxState {
     pub label: UiId,
 }
 
-impl Default for ExtEditBoxState {
-    fn default() -> Self {
+impl ExtEditBoxState {
+    pub fn with_capacity(max_bytes: usize) -> Self {
         Self {
-            input: LineInput::with_size(256),
+            input: LineInput::with_size(max_bytes),
             label: UiId::new_unique(),
         }
+    }
+}
+
+impl Default for ExtEditBoxState {
+    fn default() -> Self {
+        Self::with_capacity(256)
     }
 }
 

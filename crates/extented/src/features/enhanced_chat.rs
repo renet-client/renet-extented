@@ -556,6 +556,7 @@ pub fn format_chat_command_insertion(name: &str, has_params: bool) -> String {
 pub struct ChatCommandSuggestState {
     pub selected: usize,
     pub scroll: usize,
+    pub total_matches: usize,
     pub keyboard_chosen: bool,
     pub visible: bool,
     last_query: String,
@@ -568,6 +569,7 @@ impl ChatCommandSuggestState {
     }
 
     pub fn sync(&mut self, query: &str, count: usize, max_visible: usize) {
+        self.total_matches = count;
         if query != self.last_query {
             self.last_query.clear();
             self.last_query.push_str(query);

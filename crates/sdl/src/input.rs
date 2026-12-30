@@ -798,11 +798,9 @@ impl EngineInput for SdlInput {
     }
 
     fn ensure_screen_keyboard_shown(&mut self) {
-        // SAFETY: plain SDL queries/calls.
+        // SAFETY: plain SDL queries/calls; must not borrow `self.graphics` while `with_ui` holds it.
         unsafe {
-            if SDL_HasScreenKeyboardSupport() == 0
-                || self.graphics.borrow_mut().is_screen_keyboard_shown()
-            {
+            if SDL_HasScreenKeyboardSupport() == 0 || crate::backend::is_screen_keyboard_shown() {
                 return;
             }
             SDL_StopTextInput();

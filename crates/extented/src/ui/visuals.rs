@@ -161,14 +161,16 @@ pub(super) fn render_visuals_tab(
     changed |=
         super::visuals_bc::render_gradient_box(ui, scroll, &mut right, &mut state.visuals_bc, cfg, host);
     changed |= render_menu_box(ui, scroll, &mut right, state, cfg, host);
-    changed |= super::cursor_fx::render_menu_cursor_fx_box(
-        ui,
-        scroll,
-        &mut right,
-        &mut state.cursor_fx,
-        cfg,
-        host,
-    );
+    if !cfg!(target_os = "android") {
+        changed |= super::cursor_fx::render_menu_cursor_fx_box(
+            ui,
+            scroll,
+            &mut right,
+            &mut state.cursor_fx,
+            cfg,
+            host,
+        );
+    }
     changed |=
         super::visuals_bc::render_particles_3d_box(ui, scroll, &mut right, &mut state.visuals_bc, cfg, host);
     changed |= super::floating_chat::render_floating_chat_box(
@@ -181,22 +183,24 @@ pub(super) fn render_visuals_tab(
     );
     changed |= render_mention_bubbles_box(ui, scroll, &mut right, state, cfg, host);
     changed |= render_hud_box(ui, scroll, &mut right, state, cfg, host);
-    changed |= super::keystrokes_keysounds::render_keystrokes_box(
-        ui,
-        scroll,
-        &mut right,
-        &mut state.keystrokes_keysounds,
-        cfg,
-        host,
-    );
-    changed |= super::keystrokes_keysounds::render_key_sounds_box(
-        ui,
-        scroll,
-        &mut right,
-        &mut state.keystrokes_keysounds,
-        cfg,
-        host,
-    );
+    if !cfg!(target_os = "android") {
+        changed |= super::keystrokes_keysounds::render_keystrokes_box(
+            ui,
+            scroll,
+            &mut right,
+            &mut state.keystrokes_keysounds,
+            cfg,
+            host,
+        );
+        changed |= super::keystrokes_keysounds::render_key_sounds_box(
+            ui,
+            scroll,
+            &mut right,
+            &mut state.keystrokes_keysounds,
+            cfg,
+            host,
+        );
+    }
     changed |= render_emote_wheel_box(ui, scroll, &mut right, state, cfg, host);
     changed |= super::freeze_hook::render_hook_wheel_box(
         ui,
@@ -819,7 +823,8 @@ fn render_menu_box(
     host: &mut dyn ExtentedUiHost,
 ) -> bool {
     let sounds_enabled = cfg.menu_ui_sounds != 0;
-    let rows = if sounds_enabled { 13 } else { 5 };
+    let show_tee_cursor = !cfg!(target_os = "android");
+    let rows = if sounds_enabled { 12 } else { 4 } + usize::from(show_tee_cursor);
     let (mut box_area, clipped) = begin_section_box(
         ui,
         scroll,
@@ -833,17 +838,19 @@ fn render_menu_box(
         return false;
     }
     let mut changed = false;
-    let row = next_row(&mut box_area);
-    changed |= ext_checkbox(
-        ui,
-        host,
-        state.menu_tee_cursor_id,
-        &host.localize("Use main tee skin as cursor"),
-        &mut cfg.menu_tee_cursor,
-        &row,
-        ROW_HEIGHT,
-        &CMD_MENU_TEE_CURSOR,
-    );
+    if show_tee_cursor {
+        let row = next_row(&mut box_area);
+        changed |= ext_checkbox(
+            ui,
+            host,
+            state.menu_tee_cursor_id,
+            &host.localize("Use main tee skin as cursor"),
+            &mut cfg.menu_tee_cursor,
+            &row,
+            ROW_HEIGHT,
+            &CMD_MENU_TEE_CURSOR,
+        );
+    }
 
     let hover_row = next_row(&mut box_area);
     changed |= ext_checkbox(

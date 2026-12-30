@@ -39,7 +39,18 @@ pub(crate) fn send(window: *mut SDL_Window, title: &str, message: &str) {
         }
     }
 
-    #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
+    #[cfg(target_os = "android")]
+    {
+        let _ = window;
+        crate::android::show_notification(title, message);
+    }
+
+    #[cfg(not(any(
+        target_os = "linux",
+        target_os = "macos",
+        target_os = "windows",
+        target_os = "android"
+    )))]
     {
         let _ = (window, title, message);
     }

@@ -1,4 +1,8 @@
 translations:
+  "Replaces comma-separated banned words entered below (e.g.: word1, word2, word3).": "Заменяет запрещённые слова из списка ниже, введённого через запятую (например: word1, word2, word3)."
+  "Banned words": "Запрещённые слова"
+  "Enter banned words separated by commas (e.g.: word1, word2, word3).": "Введите запрещённые слова через запятую (например: word1, word2, word3)."
+  "Message actions (tap/hold)": "Действия с сообщением (тап/удержание)"
   "Hook FX": "Эффекты хука"
   "Tee grab tether": "Кольца захвата игрока"
   "Tee grab brackets": "Скобки при захвате игрока"

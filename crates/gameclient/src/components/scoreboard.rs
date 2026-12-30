@@ -476,7 +476,8 @@ impl Scoreboard {
     fn sync_always_cursor(&mut self, ctx: &mut Ctx<'_>) {
         if !self.was_active {
             self.was_active = true;
-            if ctx.gs.extented.scoreboard_always_cursor != 0
+            if !cfg!(target_os = "android")
+                && ctx.gs.extented.scoreboard_always_cursor != 0
                 && !self.mouse_unlocked
                 && !ctx.comps.menus().is_active()
                 && !ctx.comps.chat().is_active()
@@ -2201,7 +2202,9 @@ impl Scoreboard {
         }
         self.render_spectators(ui, ctx, spectators);
 
-        if !self.mouse_unlocked || ctx.gs.extented.scoreboard_always_cursor != 0 {
+        if !self.mouse_unlocked
+            || (!cfg!(target_os = "android") && ctx.gs.extented.scoreboard_always_cursor != 0)
+        {
             const MOUSE_HINT_SIZE: f32 = 26.0;
             let mouse_hint = UiRect::new(
                 spectators.x,

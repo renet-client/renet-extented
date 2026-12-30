@@ -1,4 +1,8 @@
 translations:
+  "Replaces comma-separated banned words entered below (e.g.: word1, word2, word3).": ""
+  "Banned words": ""
+  "Enter banned words separated by commas (e.g.: word1, word2, word3).": ""
+  "Message actions (tap/hold)": ""
   "Hook FX": "Hook FX"
   "Tee grab tether": "Tee grab tether"
   "Tee grab brackets": "Tee grab brackets"

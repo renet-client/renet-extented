@@ -105,6 +105,21 @@ impl ChatFilterState {
         self.words = parse_banned_words(&text);
     }
 
+    /// Parses comma/newline-separated banned words directly from an in-memory string.
+    pub fn reload_from_str(&mut self, raw: &str) {
+        self.file_found = true;
+        self.words = parse_banned_words(raw);
+    }
+
+    /// Reloads banned words using the platform source (config string on Android, file otherwise).
+    pub fn reload_for_platform(&mut self, storage: &Storage, words: &str) {
+        if cfg!(target_os = "android") {
+            self.reload_from_str(words);
+        } else {
+            self.reload(storage);
+        }
+    }
+
     pub fn status(&self) -> (bool, usize) {
         (self.file_found, self.words.len())
     }
@@ -122,6 +137,18 @@ impl ChatFilterState {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reload_from_str_updates_and_clears_words() {
+        let mut state = ChatFilterState::default();
+        state.reload_from_str("badword, spam");
+        assert_eq!(state.status(), (true, 2));
+        assert_eq!(state.filter_text("BadWord here", 0, true), "******* here");
+
+        state.reload_from_str("");
+        assert_eq!(state.status(), (true, 0));
+        assert_eq!(state.filter_text("BadWord here", 0, true), "BadWord here");
+    }
 
     #[test]
     fn parse_banned_words_splits_commas_and_newlines() {

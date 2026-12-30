@@ -219,4 +219,27 @@ bool renet_android_apply_display_mode(int width, int height, int refresh_rate)
 	return Ok;
 }
 
+void renet_android_show_notification(const char *p_title, const char *p_message)
+{
+	JNIEnv *pEnv = static_cast<JNIEnv *>(SDL_AndroidGetJNIEnv());
+	jobject Activity = static_cast<jobject>(SDL_AndroidGetActivity());
+	if(pEnv && Activity)
+	{
+		jclass ActivityClass = pEnv->GetObjectClass(Activity);
+		jmethodID MidNotify = pEnv->GetMethodID(ActivityClass, "showNotification", "(Ljava/lang/String;Ljava/lang/String;)V");
+		if(MidNotify)
+		{
+			jstring Title = pEnv->NewStringUTF(p_title ? p_title : "");
+			jstring Message = pEnv->NewStringUTF(p_message ? p_message : "");
+			pEnv->CallVoidMethod(Activity, MidNotify, Title, Message);
+			if(Title)
+				pEnv->DeleteLocalRef(Title);
+			if(Message)
+				pEnv->DeleteLocalRef(Message);
+		}
+		pEnv->DeleteLocalRef(ActivityClass);
+		pEnv->DeleteLocalRef(Activity);
+	}
+}
+
 }

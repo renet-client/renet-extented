@@ -24,6 +24,13 @@ use crate::ffi::*;
 /// `Graphics()` in the C++).
 pub(crate) static WINDOW: AtomicPtr<SDL_Window> = AtomicPtr::new(ptr::null_mut());
 
+/// Queries whether the platform on-screen keyboard is currently shown without borrowing `Graphics`.
+pub(crate) fn is_screen_keyboard_shown() -> bool {
+    let w = WINDOW.load(Ordering::Relaxed);
+    // SAFETY: `w` is null or a live SDL_Window created on the main thread.
+    !w.is_null() && unsafe { SDL_IsScreenKeyboardShown(w) != 0 }
+}
+
 /// The config values `CGraphicsBackend_SDL_GL` reads from `g_Config`
 /// directly (not through `Init`'s arguments).
 #[derive(Clone, Debug, Default)]
@@ -1129,9 +1136,7 @@ impl Backend for SdlBackend {
         }
     }
     fn is_screen_keyboard_shown(&mut self) -> bool {
-        let w = WINDOW.load(Ordering::Relaxed);
-        // SAFETY: `w` is null or a live SDL_Window created on this thread.
-        !w.is_null() && unsafe { SDL_IsScreenKeyboardShown(w) != 0 }
+        is_screen_keyboard_shown()
     }
     fn window_destroy_ntf(&mut self, id: u32) {
         match &mut self.active {

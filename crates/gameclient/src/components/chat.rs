@@ -562,6 +562,8 @@ impl Chat {
             self.enhanced.picker.reset();
             self.enhanced.text_select.reset();
             self.enhanced.multi_select.reset();
+            self.enhanced.multi_select_touch = false;
+            self.enhanced.touch = enhanced::TouchChatState::default();
             self.enhanced.scroll.reset();
             self.enhanced.menu_target_slot = None;
             self.enhanced.sync_mouse_cursor(ctx, false);
@@ -1066,7 +1068,7 @@ impl Chat {
         let (gfx, text) = (&mut *gfx, &mut *text);
 
         let mut layout_shift = 0.0;
-        if ctx.gs.extented.chat_show_layout != 0 {
+        if ctx.gs.extented.chat_show_layout != 0 && !cfg!(target_os = "android") {
             let code = ctx.client.input.keyboard_layout_code();
             let badge = if code.is_empty() { "EN" } else { &code };
             layout_shift = render_chat_layout_badge(gfx, text, x, y, scaled_font_size, badge, open_factor);
@@ -1268,6 +1270,19 @@ impl Chat {
                 text.text_ex(gfx, &mut input_cursor, &rest, None);
                 text.set_text_color(DEFAULT_TEXT_COLOR);
             }
+        }
+        if self.mode != MODE_NONE {
+            self.enhanced.render_mobile_toolbar(
+                gfx,
+                text,
+                ctx,
+                width,
+                y,
+                scaled_font_size,
+                open_factor,
+            );
+        } else {
+            self.enhanced.mobile_btns.clear();
         }
     }
 
@@ -2119,6 +2134,272 @@ impl Component for Chat {
             }
             _ => {}
         }
+    }
+
+    fn on_touch_state(
+        &mut self,
+        ctx: &mut Ctx<'_>,
+        states: &mut Vec<crate::component::TouchFingerState>,
+    ) -> bool {
+        if (self.mode == MODE_NONE && !self.enhanced.picker.active)
+            || ctx.comps.menus().is_active()
+            || ctx.comps.game_console().is_active()
+        {
+            self.enhanced.touch = enhanced::TouchChatState::default();
+            return false;
+        }
+
+        if self.enhanced.picker.active {
+            if let Some(cid) = self.enhanced.handle_picker_touch(ctx, states)
+                && cid >= 0
+            {
+                let name = ctx.gs.clients[cid as usize].name.clone();
+                if !name.is_empty() {
+                    self.insert_player_name_at_cursor(&name);
+                }
+            }
+            states.clear();
+            return true;
+        }
+
+        if self.enhanced.popup.borrow().rendered_this_frame {
+            self.enhanced.touch.active_finger = None;
+            states.clear();
+            return true;
+        }
+
+        let aspect = ctx.media.graphics.borrow().screen_aspect();
+        let chat_w = 300.0 * aspect;
+        let ui_w = 600.0 * aspect;
+        let to_chat = |p: renet_game::vmath::Vec2| (p.x * chat_w, p.y * 300.0);
+        let to_ui = |p: renet_game::vmath::Vec2| GVec2::new(p.x * ui_w, p.y * 600.0);
+        let hit_rect = |r: (f32, f32, f32, f32), (mx, my): (f32, f32)| {
+            mx >= r.0 && mx <= r.0 + r.2 && my >= r.1 && my <= r.1 + r.3
+        };
+
+        let mut touch = self.enhanced.touch;
+        if let Some(finger) = touch.active_finger {
+            if let Some(fs) = states.iter().find(|s| s.finger == finger).copied() {
+                let cur = to_chat(fs.position);
+                let dy = cur.1 - touch.last_pos.1;
+                let total_dist = ((cur.0 - touch.start_pos.0).powi(2)
+                    + (cur.1 - touch.start_pos.1).powi(2))
+                .sqrt();
+                if total_dist > 4.5 {
+                    touch.moved = true;
+                }
+                touch.last_pos = cur;
+
+                match &mut touch.gesture {
+                    enhanced::TouchChatGesture::ScrollbarDrag => {
+                        self.enhanced.scroll.set_from_pointer_y(cur.1);
+                    }
+                    enhanced::TouchChatGesture::CmdPopup { scroll_accum } => {
+                        if touch.moved {
+                            *scroll_accum += dy;
+                            let step_h = 10.0;
+                            let total = self.enhanced.cmd_suggest.total_matches;
+                            while *scroll_accum <= -step_h {
+                                *scroll_accum += step_h;
+                                self.enhanced.cmd_suggest.scroll_by(
+                                    1,
+                                    total,
+                                    enhanced::MAX_CMD_SUGGEST_ROWS,
+                                );
+                            }
+                            while *scroll_accum >= step_h {
+                                *scroll_accum -= step_h;
+                                self.enhanced.cmd_suggest.scroll_by(
+                                    -1,
+                                    total,
+                                    enhanced::MAX_CMD_SUGGEST_ROWS,
+                                );
+                            }
+                        }
+                    }
+                    enhanced::TouchChatGesture::Feed { slot_at_press } => {
+                        if touch.moved && ctx.gs.extented.chat_scroll != 0 {
+                            self.enhanced.scroll.current = (self.enhanced.scroll.current + dy)
+                                .clamp(0.0, self.enhanced.scroll.max_scroll);
+                            self.enhanced.scroll.target = self.enhanced.scroll.current;
+                        } else if !touch.moved
+                            && !touch.long_pressed
+                            && ctx.gs.extented.chat_actions != 0
+                            && !self.enhanced.multi_select_touch
+                            && slot_at_press.is_some()
+                            && renet_net::time::time_get() - touch.press_time_ticks
+                                >= renet_net::time::time_freq() * 45 / 100
+                        {
+                            touch.long_pressed = true;
+                            self.enhanced.try_open_context_menu_at(
+                                ctx,
+                                &self.lines,
+                                cur,
+                                to_ui(fs.position),
+                                true,
+                            );
+                        }
+                    }
+                    enhanced::TouchChatGesture::MobileBtn(_)
+                    | enhanced::TouchChatGesture::InputTap
+                    | enhanced::TouchChatGesture::None => {}
+                }
+                self.enhanced.touch = touch;
+            } else {
+                let end_pos = touch.last_pos;
+                let ui_pos = GVec2::new(end_pos.0 * 2.0, end_pos.1 * 2.0);
+                match touch.gesture {
+                    enhanced::TouchChatGesture::MobileBtn(btn) => {
+                        if self
+                            .enhanced
+                            .mobile_btns
+                            .iter()
+                            .any(|&(b, r)| b == btn && hit_rect(r, end_pos))
+                        {
+                            match btn {
+                                enhanced::MobileChatBtn::OpenPicker => {
+                                    self.enhanced.picker.active = true;
+                                    self.enhanced.picker.trigger_key = None;
+                                    self.enhanced.picker.selector_mouse = Default::default();
+                                    self.enhanced.picker.hovered_client_id = -1;
+                                }
+                                enhanced::MobileChatBtn::ToggleMultiSelect => {
+                                    self.enhanced.multi_select_touch =
+                                        !self.enhanced.multi_select_touch;
+                                    if !self.enhanced.multi_select_touch {
+                                        self.enhanced.multi_select.reset();
+                                    }
+                                }
+                                enhanced::MobileChatBtn::OpenMultiActions => {
+                                    self.enhanced.try_open_context_menu_at(
+                                        ctx,
+                                        &self.lines,
+                                        end_pos,
+                                        ui_pos,
+                                        true,
+                                    );
+                                }
+                                enhanced::MobileChatBtn::UndoTranslate => {
+                                    if !self.enhanced.is_pending_visible_input_translate()
+                                        && let Some(orig) =
+                                            self.enhanced.translate_undo_input.take()
+                                    {
+                                        self.input.set(&orig);
+                                        let len = self.input.string().len();
+                                        self.input.set_cursor_offset(len);
+                                        self.input.select_nothing();
+                                    }
+                                }
+                                enhanced::MobileChatBtn::CloseChat => {
+                                    self.close_from_move(ctx);
+                                }
+                            }
+                        }
+                    }
+                    enhanced::TouchChatGesture::CmdPopup { .. } => {
+                        if !touch.moved
+                            && let Some(&(cmd_idx, ..)) = self
+                                .enhanced
+                                .cmd_item_rects
+                                .iter()
+                                .find(|&&(_, x, y, w, h)| hit_rect((x, y, w, h), end_pos))
+                        {
+                            self.sort_server_commands();
+                            if let Some(cmd) = self.server_commands.get(cmd_idx) {
+                                let line = renet_extented::format_chat_command_insertion(
+                                    &cmd.name,
+                                    !cmd.params.is_empty(),
+                                );
+                                self.input.set(&line);
+                                self.input.set_cursor_offset(line.len());
+                                self.completion_chosen = -1;
+                                self.completion_used = false;
+                            }
+                        }
+                    }
+                    enhanced::TouchChatGesture::InputTap => {
+                        let mut sel = self.input.mouse_selection();
+                        sel.selecting = false;
+                        self.input.set_mouse_selection(sel);
+                        if !touch.moved {
+                            use renet_ui::UiInput;
+                            EngineUiInput(&mut *ctx.client.input).ensure_screen_keyboard_shown();
+                        }
+                    }
+                    enhanced::TouchChatGesture::Feed { slot_at_press } => {
+                        if !touch.moved
+                            && !touch.long_pressed
+                            && let Some(slot) = slot_at_press
+                        {
+                            if self.enhanced.multi_select_touch
+                                && ctx.gs.extented.chat_multi_select != 0
+                            {
+                                let next = !self.enhanced.multi_select.contains(slot);
+                                self.enhanced.multi_select.set_slot(slot, next);
+                            } else if ctx.gs.extented.chat_actions != 0 {
+                                self.enhanced.try_open_context_menu_at(
+                                    ctx,
+                                    &self.lines,
+                                    end_pos,
+                                    ui_pos,
+                                    true,
+                                );
+                            }
+                        }
+                    }
+                    enhanced::TouchChatGesture::ScrollbarDrag
+                    | enhanced::TouchChatGesture::None => {}
+                }
+                self.enhanced.touch = enhanced::TouchChatState::default();
+            }
+        } else if let Some(fs) = states.first().copied() {
+            let cur = to_chat(fs.position);
+            let mut gesture = enhanced::TouchChatGesture::None;
+            if let Some(&(btn, _)) = self
+                .enhanced
+                .mobile_btns
+                .iter()
+                .find(|&&(_, r)| hit_rect(r, cur))
+            {
+                gesture = enhanced::TouchChatGesture::MobileBtn(btn);
+            } else if enhanced::inside_opt_rect(self.enhanced.cmd_popup_rect, Some(cur)) {
+                gesture = enhanced::TouchChatGesture::CmdPopup { scroll_accum: 0.0 };
+            } else if ctx.gs.extented.chat_scroll != 0
+                && enhanced::inside_opt_rect(self.enhanced.scroll.scrollbar_rect, Some(cur))
+            {
+                self.enhanced.scroll.set_from_pointer_y(cur.1);
+                gesture = enhanced::TouchChatGesture::ScrollbarDrag;
+            } else if enhanced::inside_opt_rect(self.enhanced.input_clip_rect, Some(cur)) {
+                let mut sel = self.input.mouse_selection();
+                sel.selecting = true;
+                sel.press_mouse = renet_graphics::Vec2::new(cur.0, cur.1);
+                sel.release_mouse = sel.press_mouse;
+                self.input.set_mouse_selection(sel);
+                gesture = enhanced::TouchChatGesture::InputTap;
+            } else if let Some(b) = find_hovered_bubble(&self.enhanced.visible_bubbles, cur.0, cur.1)
+            {
+                gesture = enhanced::TouchChatGesture::Feed {
+                    slot_at_press: Some(b.slot),
+                };
+            } else if enhanced::inside_opt_rect(self.enhanced.scroll.area_rect, Some(cur)) {
+                gesture = enhanced::TouchChatGesture::Feed {
+                    slot_at_press: None,
+                };
+            }
+
+            self.enhanced.touch = enhanced::TouchChatState {
+                active_finger: Some(fs.finger),
+                start_pos: cur,
+                last_pos: cur,
+                press_time_ticks: renet_net::time::time_get(),
+                moved: false,
+                long_pressed: false,
+                gesture,
+                ..enhanced::TouchChatState::default()
+            };
+        }
+        states.clear();
+        true
     }
 
     fn on_cursor_move(&mut self, ctx: &mut Ctx<'_>, x: f32, y: f32, ty: CursorType) -> bool {

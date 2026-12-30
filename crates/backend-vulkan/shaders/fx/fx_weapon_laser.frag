@@ -40,7 +40,7 @@ void main()
 		vec2 p = (texCoord - 0.5) * 2.0;
 		float r = length(p);
 		float th = atan(p.y, p.x);
-		float edgeFade = smoothstep(1.0, 0.35, r);
+		float edgeFade = 1.0 - smoothstep(0.35, 1.0, r);
 
 		float ringR = mix(0.26, 0.72, fract(headTicks * 0.08));
 		float ring = exp(-abs(r - ringR) * 14.0) * 0.75;
@@ -69,8 +69,8 @@ void main()
 
 	vec2 p = vec2((texCoord.x - uHook) * totalLen, (texCoord.y - 0.5) * 2.0 * halfW);
 	float aa = max(length(fwidth(p)), 0.7);
-	float edgeY = smoothstep(halfW, halfW * 0.45, abs(p.y));
-	float endX = smoothstep(-2.0, 5.0, p.x) * smoothstep(dist + 2.0, dist - 5.0, p.x);
+	float edgeY = 1.0 - smoothstep(halfW * 0.45, halfW, abs(p.y));
+	float endX = smoothstep(-2.0, 5.0, p.x) * (1.0 - smoothstep(dist - 5.0, dist + 2.0, p.x));
 
 	vec3 outerCol = vertColor.rgb;
 	if(lMode == 1) // Prism
@@ -90,7 +90,7 @@ void main()
 	float coreW = max(1.6 * fade, 0.35);
 	float aura = exp(-dY / max(bloomW, 1.0)) * 0.58;
 	float inner = exp(-(dY * dY) / max(coreW * coreW * 3.5, 0.8)) * 0.88;
-	float core = smoothstep(coreW + aa, 0.1, dY) * 0.98;
+	float core = (1.0 - smoothstep(0.1, coreW + aa, dY)) * 0.98;
 
 	vec3 rgb = outerCol * aura + innerCol * inner + vec3(1.0) * core;
 	float energy = aura + inner + core;
@@ -102,7 +102,7 @@ void main()
 		{
 			float ph = p.x * (TAU / 40.0) - time * 14.0 + float(c) * PI;
 			float dCoil = abs(p.y - sin(ph) * amp);
-			float coil = (smoothstep(1.25 * fade + aa, 0.1, dCoil) + exp(-dCoil / 2.2) * 0.4) * (0.65 + 0.35 * cos(ph));
+			float coil = ((1.0 - smoothstep(0.1, 1.25 * fade + aa, dCoil)) + exp(-dCoil / 2.2) * 0.4) * (0.65 + 0.35 * cos(ph));
 			rgb += vec3(0.85, 0.98, 1.0) * coil;
 			energy += coil * 0.82;
 		}
@@ -114,8 +114,8 @@ void main()
 		float shimmer = 0.65 + 0.35 * sin(time * 9.0 + floor(p.x / spacing) * 1.85);
 		float nR = (3.5 + 2.0 * shimmer) * fade * normPow;
 		float dDia = abs(px) * 0.62 + abs(p.y) - nR;
-		float facetFade = smoothstep(10.0, 28.0, p.x) * smoothstep(dist - 8.0, dist - 26.0, p.x);
-		float diaMask = (smoothstep(aa, -aa, dDia) + exp(-max(dDia, 0.0) / 2.5) * 0.5) * facetFade;
+		float facetFade = smoothstep(10.0, 28.0, p.x) * (1.0 - smoothstep(dist - 26.0, dist - 8.0, p.x));
+		float diaMask = ((1.0 - smoothstep(-aa, aa, dDia)) + exp(-max(dDia, 0.0) / 2.5) * 0.5) * facetFade;
 		rgb += vec3(1.0) * (diaMask * 1.1);
 		energy += diaMask;
 	}

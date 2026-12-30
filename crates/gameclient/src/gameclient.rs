@@ -1617,37 +1617,39 @@ pub fn on_render(ctx: &mut Ctx<'_>) {
 /// `OnInput(Event)`: the input chain.
 pub fn on_input(ctx: &mut Ctx<'_>, event: &InputEvent) {
     use crate::component::ComponentId;
-    if (event.flags & renet_client::input::FLAG_PRESS) != 0 {
-        let now_ms = renet_net::time::time_get() * 1000 / renet_net::time::time_freq().max(1);
-        if event.key == renet_console::keys::KEY_MOUSE_WHEEL_UP {
-            ctx.gs.keystrokes_state.record_wheel_up(now_ms);
-        } else if event.key == renet_console::keys::KEY_MOUSE_WHEEL_DOWN {
-            ctx.gs.keystrokes_state.record_wheel_down(now_ms);
+    if !cfg!(target_os = "android") {
+        if (event.flags & renet_client::input::FLAG_PRESS) != 0 {
+            let now_ms = renet_net::time::time_get() * 1000 / renet_net::time::time_freq().max(1);
+            if event.key == renet_console::keys::KEY_MOUSE_WHEEL_UP {
+                ctx.gs.keystrokes_state.record_wheel_up(now_ms);
+            } else if event.key == renet_console::keys::KEY_MOUSE_WHEEL_DOWN {
+                ctx.gs.keystrokes_state.record_wheel_down(now_ms);
+            }
         }
-    }
-    {
-        let st = ctx.client.state();
-        let key_ctx = renet_extented::KeySoundContext {
-            in_game: st == ClientState::Online
-                && ctx.gs.snap.game_info_obj.is_some()
-                && !ctx.gs.snap.spec_info.active,
-            in_menu: ctx.comps.menus().is_active(),
-            in_chat: ctx.comps.chat().is_active(),
-            in_console: ctx.comps.game_console().is_active(),
-            in_spec: ctx.gs.snap.spec_info.active,
-            in_demo: st == ClientState::DemoPlayback,
-        };
-        let cfg = ctx.client.config().clone();
-        let ext = ctx.gs.extented.clone();
-        let sound = ctx.media.sound.borrow();
-        ctx.gs.key_sounds.on_input(
-            &sound,
-            &ctx.client.storage,
-            &cfg,
-            &ext,
-            key_ctx,
-            event,
-        );
+        {
+            let st = ctx.client.state();
+            let key_ctx = renet_extented::KeySoundContext {
+                in_game: st == ClientState::Online
+                    && ctx.gs.snap.game_info_obj.is_some()
+                    && !ctx.gs.snap.spec_info.active,
+                in_menu: ctx.comps.menus().is_active(),
+                in_chat: ctx.comps.chat().is_active(),
+                in_console: ctx.comps.game_console().is_active(),
+                in_spec: ctx.gs.snap.spec_info.active,
+                in_demo: st == ClientState::DemoPlayback,
+            };
+            let cfg = ctx.client.config().clone();
+            let ext = ctx.gs.extented.clone();
+            let sound = ctx.media.sound.borrow();
+            ctx.gs.key_sounds.on_input(
+                &sound,
+                &ctx.client.storage,
+                &cfg,
+                &ext,
+                key_ctx,
+                event,
+            );
+        }
     }
 
     let mut overlay_consumed = false;
@@ -1742,10 +1744,14 @@ pub fn on_update(ctx: &mut Ctx<'_>) {
         .map(Into::into)
         .collect();
     for id in crate::component::INPUT_ORDER {
+        let scope = stretch_scope_for_component(id);
+        let aspect = renet_extented::stretch_aspect_for_scope(&ctx.gs.extented, scope);
+        ctx.media.graphics.borrow_mut().set_aspect_override(aspect);
         if ctx.with_component(id, |c, ctx| c.on_touch_state(ctx, &mut touch)) {
             ctx.client.input.state_mut().clear_touch_deltas();
         }
     }
+    ctx.media.graphics.borrow_mut().set_aspect_override(None);
 
     ctx.comps.controls().mouse_on_action = [false; NUM_DUMMIES];
 
@@ -2736,7 +2742,10 @@ fn register_extented_commands(ctx: &mut Ctx<'_>) {
         "Reload banned words from renet_bannedwords.txt",
         |_, _| {
             Some(Box::new(|ctx: &mut Ctx<'_>| {
-                ctx.gs.chat_filter.reload(&ctx.client.storage);
+                ctx.gs.chat_filter.reload_for_platform(
+                    &ctx.client.storage,
+                    &ctx.gs.extented.chat_filter_words,
+                );
             }))
         },
     );
@@ -2997,8 +3006,13 @@ fn apply_extented_console_command(
         return;
     }
     ctx.gs.extented.save(&ctx.client.storage);
-    if name == "re_chat_filter" && ctx.gs.extented.chat_filter != 0 {
-        ctx.gs.chat_filter.reload(&ctx.client.storage);
+    if (name == "re_chat_filter" && ctx.gs.extented.chat_filter != 0)
+        || name == "re_chat_filter_words"
+    {
+        ctx.gs.chat_filter.reload_for_platform(
+            &ctx.client.storage,
+            &ctx.gs.extented.chat_filter_words,
+        );
     }
     if (name == "re_custom_font" || name == "re_font_size")
         && let Some(text) = ctx.media.text.clone()

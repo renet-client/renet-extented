@@ -1,9 +1,14 @@
 package de.shareui.renet_e
 
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.ComponentName
 import android.content.Intent
 import android.content.ServiceConnection
 import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
@@ -14,6 +19,7 @@ import android.util.DisplayMetrics
 import android.view.Display
 import android.view.Surface
 import android.view.WindowManager
+import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -28,6 +34,7 @@ public class ClientActivity : SDLActivity() {
 	private var targetRefreshRate: Int = 0
 	@Volatile
 	private var pendingSurfaceLatch: CountDownLatch? = null
+	private var nextClientNotificationId: Int = CLIENT_NOTIFICATION_ID_BASE
 
 	private val serverServiceMonitor: Any = Any()
 	private var serverServiceMessenger: Messenger? = null
@@ -61,6 +68,8 @@ public class ClientActivity : SDLActivity() {
 		}
 
 		super.onCreate(savedInstanceState)
+		ensureNotificationChannel()
+		requestNotificationPermissionIfNeeded()
 	}
 
 	override fun onResume() {
@@ -404,7 +413,74 @@ public class ClientActivity : SDLActivity() {
 		}
 	}
 
+	public fun showNotification(title: String, message: String) {
+		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+			ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+		) {
+			return
+		}
+		val manager: NotificationManager = getSystemService(NotificationManager::class.java) ?: return
+		ensureNotificationChannel()
+		val openIntent = Intent(this, ClientActivity::class.java).apply {
+			flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+		}
+		val contentIntent = PendingIntent.getActivity(
+			this,
+			0,
+			openIntent,
+			PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+		)
+		val safeTitle = title.ifBlank { getString(R.string.app_name) }
+		val safeMessage = message.ifBlank { safeTitle }
+		val notification = NotificationCompat.Builder(this, CLIENT_NOTIFICATION_CHANNEL_ID)
+			.setSmallIcon(R.mipmap.ic_launcher)
+			.setContentTitle(safeTitle)
+			.setContentText(safeMessage)
+			.setStyle(NotificationCompat.BigTextStyle().bigText(safeMessage))
+			.setPriority(NotificationCompat.PRIORITY_HIGH)
+			.setAutoCancel(true)
+			.setContentIntent(contentIntent)
+			.build()
+		val id = nextClientNotificationId
+		nextClientNotificationId = if (id >= CLIENT_NOTIFICATION_ID_BASE + 31) {
+			CLIENT_NOTIFICATION_ID_BASE
+		} else {
+			id + 1
+		}
+		manager.notify(id, notification)
+	}
+
+	private fun ensureNotificationChannel() {
+		if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+			return
+		}
+		val manager: NotificationManager = getSystemService(NotificationManager::class.java) ?: return
+		if (manager.getNotificationChannel(CLIENT_NOTIFICATION_CHANNEL_ID) != null) {
+			return
+		}
+		val channel = NotificationChannel(
+			CLIENT_NOTIFICATION_CHANNEL_ID,
+			getString(R.string.client_notification_channel_name),
+			NotificationManager.IMPORTANCE_HIGH,
+		).apply {
+			description = getString(R.string.client_notification_channel_description)
+		}
+		manager.createNotificationChannel(channel)
+	}
+
+	private fun requestNotificationPermissionIfNeeded() {
+		if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+			return
+		}
+		if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+			requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS_PERMISSION)
+		}
+	}
+
 	private companion object {
 		private const val COMMAND_RESTART_APP: Int = SDLActivity.COMMAND_USER + 1
+		private const val CLIENT_NOTIFICATION_CHANNEL_ID: String = "renet_client_alerts"
+		private const val CLIENT_NOTIFICATION_ID_BASE: Int = 200
+		private const val REQUEST_NOTIFICATIONS_PERMISSION: Int = 1001
 	}
 }

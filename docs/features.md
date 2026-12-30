@@ -66,7 +66,7 @@ Adds subtle edge frost screen effects, in-world freeze particle animations, and 
 
 ### Menu cursor FX
 
-Displays animated click burst effects around the menu cursor whenever you click in menus (shader-driven pointer effects on Vulkan; legacy cursor effects with an OpenGL notice):
+*(Desktop only)* Displays animated click burst effects around the menu cursor whenever you click in menus (shader-driven pointer effects on Vulkan; legacy cursor effects with an OpenGL notice):
 
 - Choose from 6 visual styles on Vulkan: **Sonar Ping**, **Target Lock**, **Glint Burst**, **Magic circle**, **Aperture Snap**, and **Chromatic Wave** (or legacy styles on OpenGL: **Ripple ring**, **Shockwave Nova**, **Sparkle burst**, **Magic circle**, **Star burst**, and **New Year**).
 - Pick **Color mode** (**Solid** custom color, **Tee color**, or **RGB**) and customize **Size** (`40–220%`), **Opacity** (`10–100%`), and **Duration** (`120–1500 ms`), or toggle **Legacy effects** on Vulkan to restore the older menu cursor styles.
@@ -123,15 +123,15 @@ Displays incoming chat mentions and whispers as compact stacked on-screen bubble
 
 ### Keystrokes
 
-Displays real-time keyboard and mouse input overlays on the HUD (including tracked spectator and demo players):
+*(Desktop only)* Displays real-time keyboard and mouse input overlays on the HUD (including tracked spectator and demo players):
 
 - **Keyboard**: choose between **Minimal** (`Q W E / Shift A S D / Ctrl Space`), **Full** (adds `Tab`, `R`, `F`), and **Micro** (`A S D / Space`) presets.
-- **Mouse**: display mouse buttons, scroll wheel activity, and aim direction indicator using **Arrow**, **Dot**, or **Plain** styles.
+- **Mouse**: display mouse buttons, scroll wheel activity, and aim direction indicator using **Dot** (default), **Arrow**, or **Plain** styles.
 - Customize **Scale** (`25–300%`) and screen **Position X** / **Position Y** (with an option to automatically keep the mouse overlay **Next to keyboard**).
 
 ### Key sounds
 
-Plays overlapping mechanical switch sounds (NK Cream) on physical keyboard presses without repeat spam:
+*(Desktop only)* Plays overlapping mechanical switch sounds (NK Cream) on physical keyboard presses without repeat spam:
 
 - Adjust **Volume** (`10–500%`).
 - Choose independently where key sounds are active: **In game**, **In menu**, **In chat**, **In console**, **In spectator**, and **In demo**.
@@ -323,7 +323,7 @@ Stretches the viewport aspect ratio while keeping your native display resolution
 ### Misc
 
 - **Hide join info**: hides the automatic MOTD popup when joining a server (you can still view server info from the menu).
-- **Always show cursor in TAB**: automatically unlocks the cursor whenever you open the scoreboard.
+- **Always show cursor in TAB** *(desktop only)*: automatically unlocks the cursor whenever you open the scoreboard.
 - **Select hammer on connect**: automatically switches to Hammer when connecting to a server.
 - **Hide my chatting status**: hides your outgoing chatting status flag from other players while keeping local chat input controls active, with an optional **Only when typing /c or /w** sub-option to keep your normal chatting status visible until `/c` or `/w` is entered in the chat input line.
 - **Unpause/unspec on position change**: automatically leaves pause or spectator mode when your tee's server coordinates change (for example, when pushed or moved by others), with an optional **Only if player is frozen** filter.
@@ -347,7 +347,7 @@ Stretches the viewport aspect ratio while keeping your native display resolution
 
 ### Desktop notifications
 
-Displays operating-system desktop notifications when the game window is inactive:
+Displays operating-system notifications (on desktop and Android) when the game window is inactive or in the background:
 
 - Separate toggles for the standard triggers (all enabled by default): **Chat mention / highlight**, **Vote started (RCON)**, and **Server & mod alerts**.
 - Optional event triggers (off by default): **Tee hooked** (another player hooks your tee), **Position changed** (your server coordinates change in any state while the window is inactive), **Local finish** (your tee finishes a run), **Friend joined** (works independently of the in-game notification center), and **Tee froze alone on screen** (a tee visible on screen falls into freeze and no other unfrozen tees remain on screen).
@@ -362,9 +362,9 @@ Automatically replies in chat (tagging the sender, or whispering back on incomin
 
 ### Chat filter
 
-Censors words loaded from `renet_bannedwords.txt` inside your user configuration directory (where your client settings are stored, not next to the binary):
+Censors banned words in incoming messages (on desktop, words are loaded from `renet_bannedwords.txt` inside your user configuration directory; on Android, enter comma-separated words directly in the **Banned words** field):
 
-- Create `renet_bannedwords.txt` in the user config folder (the exact path and **Open folder** / **Reload** buttons are shown directly in the **Chat filter** section) and list banned words separated by commas (for example: `word1, word2, word3`).
+- On desktop, create `renet_bannedwords.txt` in the user config folder (the exact path and **Open folder** / **Reload** buttons are shown directly in the **Chat filter** section) and list banned words separated by commas (for example: `word1, word2, word3`). On Android, type comma-separated words directly into **Banned words**.
 - Matching words are replaced character-by-character using either `*` or `#`.
 - Configure **Whole words only** (enabled by default), **Filter console**, **Filter server messages**, and **Filter sender names**.
 
@@ -401,15 +401,15 @@ Configurable chat improvements with individual switches for every option:
 - **Hide client IDs in chat**: hides client ID prefixes inside the chat feed without affecting IDs in the scoreboard, spectator menu, or info panel.
 - **Message-type colored bar on left**: draws a thin rounded vertical accent bar along the left edge of each message bubble matching its message type color (system, client, highlight, team, or regular chat), leaving the outer top-left and bottom-left rounded corners visible while merging consecutive messages of the same color into one continuous bar.
 - **Gap between bubbles**, **Bubble rounding** & **Bubble opacity**: separates consecutive chat lines into distinct bubbles (`0–6 px` gap), lets you adjust corner rounding (`0–100%`), and lets you override chat bubble background opacity (`0–100%`).
-- **Right-click message actions**: unlocks the mouse cursor while chat is open, highlights the hovered/selected bubble, and lets you right-click any bubble for **Copy**, **Translate** (placeholder for upcoming translation), or **Mute** / **Unmute**.
-- **Select chat text (`Ctrl+C`)**: drag across chat bubbles with Left Mouse Button to select message text (including player names and IDs) and copy it via `Ctrl+C`, or drag across text inside the chat input line (`Ctrl+C`, `Ctrl+V`, `Ctrl+X`).
-- **Multi-select messages**: holding its bound key while chat is open lets you toggle or drag-select multiple bubbles and right-click to run **Copy**, **Translate**, or **Mute** across all selected messages.
-- **Player mention picker**: while chat is open, holding your bound key opens a spectator-style player grid showing teams and skins; hovering a player and releasing the key (or clicking) inserts their name into the chat input.
-- **Command suggestions on `/`**: typing `/` or `/prefix` opens a navigable list of server commands above the input line that you can browse with **Up**/**Down** arrows, scroll/hover/click with the mouse, or insert via **Tab** / **Enter**, plus shows parameter and description hints while typing arguments.
+- **Right-click message actions** (or **Message actions (tap/hold)** on Android): unlocks the mouse cursor while chat is open, highlights the hovered/selected bubble, and lets you right-click (or tap/hold on mobile) any bubble for **Copy**, **Translate**, or **Mute** / **Unmute**.
+- **Select chat text (`Ctrl+C`)** (desktop): drag across chat bubbles with Left Mouse Button to select message text (including player names and IDs) and copy it via `Ctrl+C`, or drag across text inside the chat input line (`Ctrl+C`, `Ctrl+V`, `Ctrl+X`).
+- **Multi-select messages**: holding its bound key while chat is open (or toggling the multi-select button in the mobile chat bar) lets you select multiple bubbles and open **Copy**, **Translate**, or **Mute** across all selected messages.
+- **Player mention picker**: while chat is open, holding your bound key (or tapping `@` in the mobile chat bar) opens a spectator-style player grid showing teams and skins; hovering/tapping a player inserts their name into the chat input.
+- **Command suggestions on `/`**: typing `/` or `/prefix` opens a navigable list of server commands above the input line that you can browse with **Up**/**Down** arrows, scroll/swipe, hover/tap, or insert via **Tab** / **Enter**, plus shows parameter and description hints while typing arguments.
 - **Fix wrong layout in `/commands`**: automatically converts a `/command` typed in the wrong keyboard layout (such as `/еуфь 86` -> `/team 86`) when it matches a server command, leaving command arguments and ordinary chat messages untouched, and shows matching suggestions while typing.
-- **Show active keyboard layout**: displays a live layout code badge (such as `EN`, `RU`, `DE`) to the left of the chat prefix (`All:` / `Team:`) and shifts the input line slightly right, updating automatically when you switch OS layouts.
+- **Show active keyboard layout** *(desktop only)*: displays a live layout code badge (such as `EN`, `RU`, `DE`) to the left of the chat prefix (`All:` / `Team:`) and shifts the input line slightly right, updating automatically when you switch OS layouts.
 - **Save chat draft**: preserves unfinished message text when closing chat and restores it the next time you open chat until the message is sent; includes **Share between all and team chat** to carry one shared draft across both modes, a **Reset draft after** timer (`0–3600 s`, defaulting to `300 s` / 5 minutes, `0` disables auto-reset), and optional **Notify when draft saved** and **Notify when draft reset** toggles for the notification center.
-- **Chat scroll** & **Scrollbar position**: lets you hover over open chat and scroll through the full current server session history with the mouse wheel or by dragging/clicking the scrollbar, and lets you place the scrollbar on the **Left** or **Right**. Session history is stored temporarily only for your active server connection and deleted when you disconnect or exit the game.
+- **Chat scroll** & **Scrollbar position**: lets you hover over open chat and scroll (or swipe/drag on mobile) through the full current server session history, and lets you place the scrollbar on the **Left** or **Right**. Session history is stored temporarily only for your active server connection and deleted when you disconnect or exit the game.
 - **Smooth chat animations**: separate toggles to animate opening/closing/expanding the chat, incoming and shifted chat feed messages, per-character typing and erasing transitions in the input line, and smooth cursor movement.
 
 ### Enhanced chat: Translation
@@ -504,8 +504,8 @@ A customizable radial command wheel with highlighted target sectors, opening ani
 
 ### Behavior
 
-- **Activation mode**: switch between **Hold** (hold key and release on a sector, or left-click to run early) and **Toggle** (press to open, left-click to run, right-click / `Esc` / re-press to cancel).
-- **Reset position of mouse when opening bindwheel**: recenter the wheel cursor on open.
+- **Activation mode**: switch between **Hold** (hold key and release on a sector, or left-click / touch drag and release to run) and **Toggle** (press to open, left-click or tap a sector to run, right-click / `Esc` / re-press / tap outside to cancel). On touch screens, touch buttons temporarily yield to the wheel so you can slide straight from an open button into a sector or select with another finger.
+- **Reset position of mouse when opening bindwheel** *(desktop only)*: recenter the wheel cursor on open.
 - **Show command in center**: display the hovered console command underneath its name in the center ring.
 
 ### Appearance & Animations

@@ -164,7 +164,7 @@ pub trait ExtentedUiHost {
         (false, 0)
     }
     fn open_save_dir(&self) {}
-    fn reload_banned_words(&mut self) {}
+    fn reload_banned_words(&mut self, _words: &str) {}
     fn bind_key_reader(
         &mut self,
         _ui: &mut UiCtx<'_>,

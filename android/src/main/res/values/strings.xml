@@ -8,6 +8,8 @@
 	<string name="server_notification_action_stop">Stop</string>
 	<string name="server_notification_action_run_command">Run command</string>
 	<string name="server_notification_channel_description">Notification to control the local DDNet-Server while it\'s running.</string>
+	<string name="client_notification_channel_name">Game alerts</string>
+	<string name="client_notification_channel_description">Notifications for mentions, votes, and game events when the app is in the background.</string>
 	<string name="server_error_external_files_inaccessible">Error starting DDNet-Server: could not access external files directory.</string>
 	<string name="server_error_exit_code">DDNet-Server stopped with error code \'%1$d\'.</string>
 	<string name="asset_import_picker_error">Failed to open file picker.</string>

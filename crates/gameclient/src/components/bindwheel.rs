@@ -20,7 +20,8 @@ pub struct BindWheel {
     selector_mouse: Vec2,
     selected_bind: Option<usize>,
     touch_pressed_outside: bool,
-    touch_state: renet_ui::TouchState,
+    touch_open_outside_finger: Option<renet_client::input::TouchFinger>,
+    touch_active_finger: Option<renet_client::input::TouchFinger>,
     anim: renet_extented::BindWheelAnimator,
 }
 
@@ -35,8 +36,9 @@ impl BindWheel {
         self.active_is_toggle = None;
         self.ignore_release_exec = false;
         self.selected_bind = None;
-        self.touch_state = renet_ui::TouchState::default();
         self.touch_pressed_outside = false;
+        self.touch_open_outside_finger = None;
+        self.touch_active_finger = None;
         self.anim.reset();
     }
 
@@ -307,35 +309,92 @@ impl Component for BindWheel {
             self.was_active = false;
             self.active_is_toggle = None;
             self.ignore_release_exec = false;
+            self.touch_open_outside_finger = None;
+            self.touch_active_finger = None;
         } else {
             if crate::components::scoreboard::is_active(ctx) || ctx.comps.emoticon().is_active() {
                 self.cancel_close();
                 return;
             }
+            let first_open_frame = !self.was_active;
             self.was_active = true;
 
-            let was_touch_pressed = self.touch_state.any_pressed;
-            if let Some(text) = ctx.media.text.clone() {
-                let ui_client = crate::ui_glue::EngineUiClient::from_client(ctx.client);
-                let mut ui = ctx.media.ui.borrow_mut();
-                let mut gfx = gfx_rc.borrow_mut();
-                let mut text = text.borrow_mut();
-                let mut ui_input = crate::ui_glue::EngineUiInput(&mut *ctx.client.input);
-                ui.ctx(&mut gfx, &mut text, &mut ui_input, &ui_client)
-                    .update_touch_state(&mut self.touch_state);
-            }
-            if self.touch_state.any_pressed {
-                let p = self.touch_state.primary_position;
-                let s = screen.size();
-                let touch_pos = Vec2::new((p.x - 0.5) * s.x, (p.y - 0.5) * s.y);
-                let touch_dist = length(touch_pos);
-                if touch_dist <= mouse_limit {
-                    self.selector_mouse = touch_pos;
-                } else if touch_dist > outer_r + 24.0 {
-                    self.touch_pressed_outside = true;
+            let fingers = ctx.client.input.state().touch_finger_states().to_vec();
+            let s = screen.size();
+            let to_wheel_pos = |p: (f32, f32)| Vec2::new((p.0 - 0.5) * s.x, (p.1 - 0.5) * s.y);
+
+            if first_open_frame {
+                self.touch_open_outside_finger = None;
+                self.touch_active_finger = None;
+                self.touch_pressed_outside = false;
+                if let Some(open_f) = fingers
+                    .iter()
+                    .find(|f| length(to_wheel_pos(f.position)) > outer_r + 24.0)
+                {
+                    self.touch_open_outside_finger = Some(open_f.finger);
                 }
-            } else if was_touch_pressed {
-                self.active = false;
+            }
+
+            if let Some(open_finger) = self.touch_open_outside_finger {
+                if let Some(f) = fingers.iter().find(|f| f.finger == open_finger) {
+                    let pos = to_wheel_pos(f.position);
+                    if length(pos) <= mouse_limit {
+                        self.touch_active_finger = Some(open_finger);
+                        self.touch_open_outside_finger = None;
+                        self.selector_mouse = pos;
+                    }
+                } else {
+                    self.touch_open_outside_finger = None;
+                    if self.active_is_toggle != Some(true)
+                        && self.touch_active_finger.is_none()
+                        && fingers.is_empty()
+                    {
+                        self.active = false;
+                        return;
+                    }
+                }
+            }
+
+            if self.touch_active_finger.is_none() {
+                for f in &fingers {
+                    if Some(f.finger) == self.touch_open_outside_finger {
+                        continue;
+                    }
+                    let pos = to_wheel_pos(f.position);
+                    if length(pos) <= mouse_limit {
+                        self.touch_active_finger = Some(f.finger);
+                        self.touch_pressed_outside = false;
+                        self.selector_mouse = pos;
+                        break;
+                    } else if length(pos) > outer_r + 24.0 {
+                        self.touch_pressed_outside = true;
+                    }
+                }
+            }
+
+            if let Some(active_finger) = self.touch_active_finger {
+                if let Some(f) = fingers.iter().find(|f| f.finger == active_finger) {
+                    let pos = to_wheel_pos(f.position);
+                    if length(pos) <= mouse_limit {
+                        self.selector_mouse = pos;
+                        self.touch_pressed_outside = false;
+                    } else if length(pos) > outer_r + 24.0 {
+                        self.selector_mouse = normalize(pos) * mouse_limit;
+                        self.touch_pressed_outside = true;
+                    }
+                } else {
+                    self.touch_active_finger = None;
+                    if self.touch_pressed_outside {
+                        self.cancel_close();
+                    } else if self.selected_bind.is_some() {
+                        self.confirm_close(ctx);
+                    } else {
+                        self.cancel_close();
+                    }
+                    return;
+                }
+            } else if self.touch_pressed_outside && fingers.is_empty() {
+                self.cancel_close();
                 return;
             }
 

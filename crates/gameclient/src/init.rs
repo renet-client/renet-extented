@@ -46,7 +46,9 @@ pub fn on_init(gc: &mut GameClient, client: &mut Client) {
         }
 
         ctx.gs.extented = renet_extented::ExtentedConfig::load(&ctx.client.storage);
-        ctx.gs.chat_filter.reload(&ctx.client.storage);
+        ctx.gs
+            .chat_filter
+            .reload_for_platform(&ctx.client.storage, &ctx.gs.extented.chat_filter_words);
         if ctx.gs.extented.vulkan_notice_shown == 0 {
             ctx.gs.extented.vulkan_notice_shown = 1;
             ctx.gs.extented.save(&ctx.client.storage);

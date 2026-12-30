@@ -1649,8 +1649,11 @@ Based on DDRace by the DDRace developers,";
                 }
             }
 
-            fn reload_banned_words(&mut self) {
-                self.ctx.gs.chat_filter.reload(&self.ctx.client.storage);
+            fn reload_banned_words(&mut self, words: &str) {
+                self.ctx
+                    .gs
+                    .chat_filter
+                    .reload_for_platform(&self.ctx.client.storage, words);
             }
 
             fn bind_key_reader(

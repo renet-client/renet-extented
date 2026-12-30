@@ -95,8 +95,9 @@ pub fn render_custom_weapon_laser(
         } else {
             ColorRgba::new(0.90, 0.98, 1.0, 1.0)
         };
-        draw_outer = with_alpha(blend_col(outer_color, outer_tint, 0.75), outer_color.a);
-        draw_inner = with_alpha(blend_col(inner_color, inner_tint, 0.75), inner_color.a);
+        let crystal_mix = if packed_color != 0 { 0.40 } else { 0.75 };
+        draw_outer = with_alpha(blend_col(draw_outer, outer_tint, crystal_mix), outer_color.a);
+        draw_inner = with_alpha(blend_col(draw_inner, inner_tint, crystal_mix), inner_color.a);
     }
 
     let ms = ticks_body * 1000.0 / tick_speed.max(1.0);

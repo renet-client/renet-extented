@@ -4,7 +4,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use renet_client::input::{FLAG_PRESS, FLAG_RELEASE, InputEvent};
+use renet_client::input::{FLAG_PRESS, FLAG_RELEASE, InputEvent, TouchFinger};
 use renet_console::ColorHSLA;
 use renet_console::keys::{KEY_ESCAPE, KEY_FIRST, KEY_LAST, KEY_MOUSE_1, KEY_Z};
 use renet_engine::http::{HttpLog, HttpRequest, HttpState, Timeout};
@@ -21,12 +21,12 @@ use renet_game::vmath::Vec2;
 use renet_graphics::{ColorRgba, Corners, Graphics, QuadItem, Vec2 as GVec2};
 use renet_protocol::game::{EMOTE_NORMAL, GAMEFLAG_FLAGS, TEAM_SPECTATORS};
 use renet_text::{
-    CursorMode, DEFAULT_TEXT_COLOR, DEFAULT_TEXT_OUTLINE_COLOR, TEXTALIGN_MC,
+    CursorMode, DEFAULT_TEXT_COLOR, DEFAULT_TEXT_OUTLINE_COLOR, FontPreset, TEXTALIGN_MC,
     TEXTFLAG_ELLIPSIS_AT_END, TextColorSplit, TextCursor, TextRender,
 };
 use renet_ui::{
     BUTTONFLAG_LEFT, ButtonContainer, PopupMenu, PopupMenuProperties, PopupResult, UiCtx, UiId,
-    UiRect,
+    UiRect, font_icon,
 };
 
 use crate::component::{Ctx, CursorType};
@@ -40,6 +40,54 @@ pub(super) enum CommandInputAction {
     NotHandled,
     Consumed,
     Insert(String),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum MobileChatBtn {
+    OpenPicker,
+    ToggleMultiSelect,
+    OpenMultiActions,
+    UndoTranslate,
+    CloseChat,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum TouchChatGesture {
+    None,
+    ScrollbarDrag,
+    CmdPopup { scroll_accum: f32 },
+    MobileBtn(MobileChatBtn),
+    InputTap,
+    Feed { slot_at_press: Option<usize> },
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct TouchChatState {
+    pub active_finger: Option<TouchFinger>,
+    pub start_pos: (f32, f32),
+    pub last_pos: (f32, f32),
+    pub press_time_ticks: i64,
+    pub moved: bool,
+    pub long_pressed: bool,
+    pub gesture: TouchChatGesture,
+    pub picker_finger: Option<TouchFinger>,
+    pub picker_inside: bool,
+}
+
+impl Default for TouchChatState {
+    fn default() -> Self {
+        Self {
+            active_finger: None,
+            start_pos: (0.0, 0.0),
+            last_pos: (0.0, 0.0),
+            press_time_ticks: 0,
+            moved: false,
+            long_pressed: false,
+            gesture: TouchChatGesture::None,
+            picker_finger: None,
+            picker_inside: false,
+        }
+    }
 }
 
 pub(super) enum ChatPopupAction {
@@ -642,6 +690,9 @@ pub(super) struct ChatEnhancedState {
     pub input_translate_job: Option<PendingInputTranslateJob>,
     pub translate_undo_input: Option<String>,
     pub drafts: renet_extented::ChatDraftStore,
+    pub multi_select_touch: bool,
+    pub mobile_btns: Vec<(MobileChatBtn, (f32, f32, f32, f32))>,
+    pub touch: TouchChatState,
 }
 
 pub(super) struct PendingInputTranslateJob {
@@ -703,6 +754,9 @@ impl Default for ChatEnhancedState {
             input_translate_job: None,
             translate_undo_input: None,
             drafts: renet_extented::ChatDraftStore::default(),
+            multi_select_touch: false,
+            mobile_btns: Vec::new(),
+            touch: TouchChatState::default(),
         }
     }
 }
@@ -731,6 +785,9 @@ impl ChatEnhancedState {
         }
         self.translate_undo_input = None;
         self.drafts.reset();
+        self.multi_select_touch = false;
+        self.mobile_btns.clear();
+        self.touch = TouchChatState::default();
     }
 
     pub fn clear_older_lines(&mut self, gfx: &mut Graphics, mut text: Option<&mut TextRender>) {
@@ -1010,10 +1067,22 @@ impl ChatEnhancedState {
         let Some(ui_pos) = mouse_ui else {
             return false;
         };
+        self.try_open_context_menu_at(ctx, lines, (mx, my), ui_pos, false)
+    }
 
+    pub fn try_open_context_menu_at(
+        &mut self,
+        ctx: &mut Ctx<'_>,
+        lines: &[super::ChatLine],
+        chat_pos: (f32, f32),
+        ui_pos: GVec2,
+        touch_mode: bool,
+    ) -> bool {
+        let (mx, my) = chat_pos;
         let hovered = find_hovered_bubble(&self.visible_bubbles, mx, my).cloned();
         let use_multi = !self.multi_select.selected_slots.is_empty()
             && (self.multi_select.is_holding()
+                || self.multi_select_touch
                 || hovered
                     .as_ref()
                     .is_some_and(|b| self.multi_select.contains(b.slot)));
@@ -1123,22 +1192,33 @@ impl ChatEnhancedState {
         }
         self.menu_target_slot = target_slot;
         let popup_id = self.popup.borrow().id;
-        let popup_h = if has_mute { 74.0 } else { 52.0 };
+        let popup_h = if touch_mode {
+            if has_mute { 98.0 } else { 66.0 }
+        } else if has_mute {
+            74.0
+        } else {
+            52.0
+        };
         let popup_w = if let Some(text_rc) = ctx.media.text.clone() {
             let mut text_r = text_rc.borrow_mut();
             let mut gfx = ctx.media.graphics.borrow_mut();
             text_r.set_font_preset(renet_text::FontPreset::DefaultFont);
             let w = text_r.text_width(&mut gfx, 12.0, &translate_label, None, -1.0, 0);
-            148.0f32.max(w + 26.0)
+            (if touch_mode { 164.0f32 } else { 148.0f32 }).max(w + 26.0)
+        } else if touch_mode {
+            164.0
         } else {
             148.0
         };
         let popup_rc = self.popup.clone();
         crate::ui_glue::with_ui(ctx, |ui, _| {
+            let screen = ui.screen();
+            let px = ui_pos.x.clamp(4.0, (screen.w - popup_w - 4.0).max(4.0));
+            let py = ui_pos.y.clamp(4.0, (screen.h - popup_h - 4.0).max(4.0));
             ui.do_popup_menu(
                 popup_id,
-                ui_pos.x,
-                ui_pos.y,
+                px,
+                py,
                 popup_w,
                 popup_h,
                 popup_rc,
@@ -1148,16 +1228,153 @@ impl ChatEnhancedState {
         true
     }
 
+    pub fn render_mobile_toolbar(
+        &mut self,
+        gfx: &mut Graphics,
+        text: &mut TextRender,
+        ctx: &Ctx<'_>,
+        width: f32,
+        input_y: f32,
+        scaled_font_size: f32,
+        open_factor: f32,
+    ) {
+        self.mobile_btns.clear();
+        let show = cfg!(target_os = "android") || ctx.config().cl_touch_controls != 0;
+        if !show || open_factor <= 0.05 {
+            return;
+        }
+        let h = (scaled_font_size * 1.7).clamp(11.0, 17.0);
+        let y = (input_y - (h - scaled_font_size) * 0.4).clamp(4.0, 300.0 - h - 2.0);
+        let gap = 3.0;
+        let mut cursor_x = width - 5.0;
+
+        let mut push_btn = |kind: MobileChatBtn, icon: &str, active: bool, is_icon_font: bool, w: f32| {
+            let bx = cursor_x - w;
+            if bx < width - 186.0 {
+                return;
+            }
+            cursor_x = bx - gap;
+            self.mobile_btns.push((kind, (bx, y, w, h)));
+            let bg = if active {
+                ColorRgba::new(0.24, 0.56, 0.92, 0.78 * open_factor)
+            } else {
+                ColorRgba::new(0.08, 0.10, 0.14, 0.68 * open_factor)
+            };
+            gfx.texture_clear();
+            gfx.draw_rect(bx, y, w, h, bg, Corners::ALL, 2.4);
+            let fs = (h * 0.62).clamp(6.0, 10.5);
+            text.set_font_preset(if is_icon_font {
+                FontPreset::IconFont
+            } else {
+                FontPreset::DefaultFont
+            });
+            text.set_text_color(ColorRgba::new(1.0, 1.0, 1.0, 0.95 * open_factor));
+            let tw = text.text_width(gfx, fs, icon, None, -1.0, 0);
+            let tx = bx + (w - tw) * 0.5;
+            let ty = y + (h - fs) * 0.36;
+            text.text(gfx, tx, ty, fs, icon, -1.0);
+        };
+
+        push_btn(MobileChatBtn::CloseChat, font_icon::XMARK, false, true, h);
+        if self.translate_undo_input.is_some() {
+            push_btn(
+                MobileChatBtn::UndoTranslate,
+                font_icon::ARROW_ROTATE_LEFT,
+                false,
+                true,
+                h,
+            );
+        }
+        if ctx.gs.extented.chat_multi_select != 0 {
+            if self.multi_select_touch && !self.multi_select.selected_slots.is_empty() && ctx.gs.extented.chat_actions != 0 {
+                let lbl = format!("{} {}", font_icon::ELLIPSIS, self.multi_select.selected_slots.len());
+                push_btn(MobileChatBtn::OpenMultiActions, &lbl, true, true, h * 1.9);
+            }
+            push_btn(
+                MobileChatBtn::ToggleMultiSelect,
+                font_icon::LIST_UL,
+                self.multi_select_touch,
+                true,
+                h,
+            );
+        }
+        if ctx.gs.extented.chat_player_picker != 0 {
+            push_btn(MobileChatBtn::OpenPicker, "@", self.picker.active, false, h);
+        }
+        text.set_font_preset(FontPreset::DefaultFont);
+        text.set_text_color(DEFAULT_TEXT_COLOR);
+    }
+
+    pub fn handle_picker_touch(
+        &mut self,
+        ctx: &mut Ctx<'_>,
+        states: &[crate::component::TouchFingerState],
+    ) -> Option<i32> {
+        let height = 400.0 * 3.0;
+        let aspect = ctx.media.graphics.borrow().screen_aspect();
+        let width = height * aspect;
+        let players = collect_picker_players(ctx);
+        let layout = PickerLayout::for_count(players.len(), width, height);
+        let panel_rect = UiRect::new(
+            width / 2.0 - layout.obj_width,
+            height / 2.0 - 300.0,
+            layout.obj_width * 2.0,
+            600.0,
+        );
+        let to_picker = |p: renet_game::vmath::Vec2| (p.x * width, p.y * height);
+
+        if let Some(finger) = self.touch.picker_finger {
+            if let Some(fs) = states.iter().find(|s| s.finger == finger) {
+                let (px, py) = to_picker(fs.position);
+                let inside = px >= panel_rect.x
+                    && px <= panel_rect.x + panel_rect.w
+                    && py >= panel_rect.y
+                    && py <= panel_rect.y + panel_rect.h;
+                self.touch.picker_inside = inside;
+                if inside {
+                    self.picker.selector_mouse = Vec2::new(px - width * 0.5, py - height * 0.5);
+                }
+                return None;
+            }
+            self.touch.picker_finger = None;
+            let picked = if self.touch.picker_inside && self.picker.hovered_client_id >= 0 {
+                Some(self.picker.hovered_client_id)
+            } else {
+                None
+            };
+            self.touch.picker_inside = false;
+            self.picker.reset();
+            return picked;
+        }
+
+        if let Some(fs) = states.first() {
+            let (px, py) = to_picker(fs.position);
+            let inside = px >= panel_rect.x
+                && px <= panel_rect.x + panel_rect.w
+                && py >= panel_rect.y
+                && py <= panel_rect.y + panel_rect.h;
+            self.touch.picker_finger = Some(fs.finger);
+            self.touch.picker_inside = inside;
+            if inside {
+                self.picker.selector_mouse = Vec2::new(px - width * 0.5, py - height * 0.5);
+            }
+        }
+        None
+    }
+
     pub fn handle_popup_and_cursor(&mut self, ctx: &mut Ctx<'_>, chat_active: bool) -> Vec<usize> {
         let mut translate_slots = Vec::new();
         if !chat_active || ctx.comps.menus().is_active() || self.picker.active {
             return translate_slots;
         }
+        let popup_open = self.popup.borrow().rendered_this_frame;
         let need_cursor = ctx.gs.extented.chat_actions != 0
             || ctx.gs.extented.chat_text_select != 0
             || ctx.gs.extented.chat_scroll != 0
-            || (ctx.gs.extented.chat_multi_select != 0 && self.multi_select.is_holding())
-            || self.cmd_suggest.visible;
+            || (ctx.gs.extented.chat_multi_select != 0
+                && (self.multi_select.is_holding() || self.multi_select_touch))
+            || self.cmd_suggest.visible
+            || popup_open;
         if !need_cursor {
             self.sync_mouse_cursor(ctx, false);
             return translate_slots;

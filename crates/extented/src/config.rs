@@ -535,6 +535,7 @@ pub struct ExtentedConfig {
     pub chat_filter_console: i32,
     pub chat_filter_server: i32,
     pub chat_filter_names: i32,
+    pub chat_filter_words: String,
     pub bindwheel_mode: i32,
     pub bindwheel_reset_mouse: i32,
     pub bindwheel_anim_mode: i32,
@@ -1219,7 +1220,7 @@ impl Default for ExtentedConfig {
             keystrokes_keyboard: 0,
             keystrokes_keyboard_preset: 0,
             keystrokes_mouse: 0,
-            keystrokes_mouse_preset: 0,
+            keystrokes_mouse_preset: 1,
             keystrokes_scale: 100,
             keystrokes_x: 0,
             keystrokes_y: 51,
@@ -1255,6 +1256,7 @@ impl Default for ExtentedConfig {
             chat_filter_console: 0,
             chat_filter_server: 0,
             chat_filter_names: 0,
+            chat_filter_words: String::new(),
             bindwheel_mode: 0,
             bindwheel_reset_mouse: 0,
             bindwheel_anim_mode: 0,
@@ -3032,6 +3034,7 @@ impl ExtentedConfig {
             "re_chat_filter_console" => self.chat_filter_console,
             "re_chat_filter_server" => self.chat_filter_server,
             "re_chat_filter_names" => self.chat_filter_names,
+            "re_chat_filter_words" => return Some(self.chat_filter_words.clone()),
             "re_bindwheel_mode" => self.bindwheel_mode,
             "re_bindwheel_reset_mouse" => self.bindwheel_reset_mouse,
             "re_bindwheel_anim_mode" => self.bindwheel_anim_mode,
@@ -3770,6 +3773,7 @@ re_chat_filter_whole_words {}\n\
 re_chat_filter_console {}\n\
 re_chat_filter_server {}\n\
 re_chat_filter_names {}\n\
+re_chat_filter_words \"{}\"\n\
 re_bindwheel_mode {}\n\
 re_bindwheel_reset_mouse {}\n\
 re_bindwheel_anim_mode {}\n\
@@ -4498,6 +4502,7 @@ re_editor_backup_count {}\n",
             i32::from(self.chat_filter_console != 0),
             i32::from(self.chat_filter_server != 0),
             i32::from(self.chat_filter_names != 0),
+            escape_quotes(&self.chat_filter_words),
             self.bindwheel_mode.clamp(0, 1),
             i32::from(self.bindwheel_reset_mouse != 0),
             self.bindwheel_anim_mode.clamp(0, 3),
@@ -4828,6 +4833,7 @@ re_editor_backup_count {}\n",
             "re_pet_skin" => Some(&mut self.pet_skin),
             "re_identity_hide_alias" => Some(&mut self.identity_hide_alias),
             "re_auto_vote_far_text" => Some(&mut self.auto_vote_far_text),
+            "re_chat_filter_words" => Some(&mut self.chat_filter_words),
             _ => None,
         }
     }
@@ -5769,6 +5775,7 @@ mod tests {
             chat_filter_console: 1,
             chat_filter_server: 1,
             chat_filter_names: 1,
+            chat_filter_words: "spam, badword".to_owned(),
             bindwheel_mode: 1,
             bindwheel_reset_mouse: 1,
             bindwheel_anim_mode: 2,

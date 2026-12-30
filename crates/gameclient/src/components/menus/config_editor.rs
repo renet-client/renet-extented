@@ -312,8 +312,10 @@ fn apply_extented_side_effects(
     cfg: &renet_extented::ExtentedConfig,
     name: &str,
 ) -> bool {
-    if name == "re_chat_filter" && cfg.chat_filter != 0 {
-        ctx.gs.chat_filter.reload(&ctx.client.storage);
+    if (name == "re_chat_filter" && cfg.chat_filter != 0) || name == "re_chat_filter_words" {
+        ctx.gs
+            .chat_filter
+            .reload_for_platform(&ctx.client.storage, &cfg.chat_filter_words);
     } else if name == "re_resh" {
         ctx.gs
             .reshell_enabled_flag

@@ -665,12 +665,13 @@ fn render_behavior_box(
     cfg: &mut ExtentedConfig,
     host: &mut dyn ExtentedUiHost,
 ) -> bool {
+    let show_reset_mouse = !cfg!(target_os = "android");
     let (mut area, clipped) = begin_section_box(
         ui,
         scroll,
         col,
         &host.localize("Behavior"),
-        3,
+        2 + usize::from(show_reset_mouse),
         SectionBoxOptions::default(),
         host,
     );
@@ -695,17 +696,19 @@ fn render_behavior_box(
         &CMD_BINDWHEEL_MODE,
     );
 
-    let r2 = next_row(&mut area);
-    changed |= ext_checkbox(
-        ui,
-        host,
-        st.reset_mouse_id,
-        &host.localize("Reset position of mouse when opening bindwheel"),
-        &mut cfg.bindwheel_reset_mouse,
-        &r2,
-        ROW_HEIGHT,
-        &CMD_BINDWHEEL_RESET_MOUSE,
-    );
+    if show_reset_mouse {
+        let r2 = next_row(&mut area);
+        changed |= ext_checkbox(
+            ui,
+            host,
+            st.reset_mouse_id,
+            &host.localize("Reset position of mouse when opening bindwheel"),
+            &mut cfg.bindwheel_reset_mouse,
+            &r2,
+            ROW_HEIGHT,
+            &CMD_BINDWHEEL_RESET_MOUSE,
+        );
+    }
 
     let r3 = next_row(&mut area);
     changed |= ext_checkbox(

@@ -704,8 +704,15 @@ mod tests {
     }
 
     #[test]
-    fn mouse_aim_rotates_arrow_and_shows_active_buttons() {
+    fn mouse_preset_defaults_to_dot() {
         let cfg = ExtentedConfig::default();
+        assert_eq!(cfg.keystrokes_mouse_preset, 1);
+    }
+
+    #[test]
+    fn mouse_aim_rotates_arrow_and_shows_active_buttons() {
+        let mut cfg = ExtentedConfig::default();
+        cfg.keystrokes_mouse_preset = 0;
         let is_pressed = |k: i32| k == KEY_MOUSE_1;
         let src = KeystrokeInputSource::Local {
             is_key_pressed: &is_pressed,

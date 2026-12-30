@@ -3184,7 +3184,10 @@ impl Hud {
             return;
         };
         let ext = ctx.gs.extented.clone();
-        let active = ctx.comps.binds().shared.borrow().active_bindings();
+        let mut active = ctx.comps.binds().shared.borrow().active_bindings();
+        if ctx.config().cl_touch_controls != 0 {
+            active.extend(ctx.comps.touch_controls().active_bind_feed_entries());
+        }
         let gfx_rc = ctx.media.graphics.clone();
         let mut tracker = std::mem::take(&mut ctx.gs.bind_feed);
         tracker.sync_held(&active);
@@ -3204,6 +3207,9 @@ impl Hud {
     }
 
     fn render_extented_keystrokes(&mut self, ctx: &mut Ctx<'_>) {
+        if cfg!(target_os = "android") {
+            return;
+        }
         let ext = ctx.gs.extented.clone();
         if ext.keystrokes_keyboard == 0 && ext.keystrokes_mouse == 0 {
             return;

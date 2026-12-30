@@ -377,7 +377,7 @@ def packTzstMax(stageDir, outFile):
 def buildTarget(triple, osName, version, env, cargoArgs, includeServer):
     print(f"\n=== Building {triple} ({version}) ===")
     targetEnv = env.copy()
-    artifactBase = f"ReNet-{triple}-{version}"
+    artifactBase = f"ReNet-Extented-{triple}-{version}"
     if osName == "android":
         outDir = rootDir / "build/output"
         outDir.mkdir(parents=True, exist_ok=True)

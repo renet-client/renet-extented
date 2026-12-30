@@ -3560,6 +3560,12 @@ pub const CMD_CHAT_FILTER_NAMES: ExtCommandSpec = ExtCommandSpec {
     kind: CommandValueKind::Bool,
     help: "Also apply chat word filter to sender nicknames in chat",
 };
+pub const CMD_CHAT_FILTER_WORDS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_chat_filter_words",
+    legacy_name: "re_chat_filter_words",
+    kind: CommandValueKind::Text,
+    help: "Comma-separated banned words for the chat word filter (used on Android)",
+};
 pub const CMD_BINDWHEEL_MODE: ExtCommandSpec = ExtCommandSpec {
     name: "re_bindwheel_mode",
     legacy_name: "re_bindwheel_mode",
@@ -6025,6 +6031,7 @@ pub const EXTENTED_COMMANDS: &[ExtCommandSpec] = &[
     CMD_CHAT_FILTER_CONSOLE,
     CMD_CHAT_FILTER_SERVER,
     CMD_CHAT_FILTER_NAMES,
+    CMD_CHAT_FILTER_WORDS,
     CMD_BINDWHEEL_MODE,
     CMD_BINDWHEEL_RESET_MOUSE,
     CMD_BINDWHEEL_ANIM_MODE,
