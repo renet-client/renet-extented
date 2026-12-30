@@ -123,12 +123,13 @@ In addition to `ddnet-resources`, Cargo builds static C/C++ dependencies directl
 - **Merge staging:** `crates/gameclient/build.rs`, `scripts/release.py`, and `scripts/androidBuild.py` merge `data/fonts/`, `data/skins/`, `data/audio/`, and `data/assets/` on top of `build/ddnet-resources/data/` (keeping `index.json` and the default DDNet assets) into `target/<profile>/data/`, release archives, and Android APK `asset_integrity_files/data/`.
 
 ### 3.3 Vulkan Backend Shaders & C++ Fragment (`crates/backend-vulkan/`)
-- **`crates/backend-vulkan/shaders/`** (17 GLSL shader files):
-  - `color_lut.frag`, `prim.vert`, `prim.frag`, `prim3d.vert`, `prim3d.frag`, `primex.vert`, `primex.frag`, `quad.vert`, `quad.frag`, `spritemulti.vert`, `spritemulti.frag`, `text.vert`, `text.frag`, `tile.vert`, `tile.frag`, `tile_border.vert`, `tile_border.frag`
-  - Compiled at build time into 39 `.spv` SPIR-V variants (`glslangValidator` / `glslang`, plus `spirv-opt` when present) and embedded into the crate via `$OUT_DIR/shaders_embed.rs`.
+- **`crates/backend-vulkan/shaders/`** (30 GLSL shader files):
+  - `color_lut.frag`, `prim.vert`, `prim.frag`, `prim3d.vert`, `prim3d.frag`, `primex.vert`, `primex.frag`, `quad.vert`, `quad.frag`, `spritemulti.vert`, `spritemulti.frag`, `text.vert`, `text.frag`, `tile.vert`, `tile.frag`, `tile_border.vert`, `tile_border.frag`, and custom FX shaders under `shaders/fx/` (`fx_base_glow.frag`, `fx_hook_magic_tip.frag`, `fx_hook_magic_rope.frag`, `fx_hook_wind.frag`, `fx_hook_rainbow.frag`, `fx_hook_lightning.frag`, `fx_hook_tether.frag`, `fx_hook_burst.frag`, `fx_hook_glow.frag`, `fx_spawn_fx.frag`, `fx_hammer_hit.frag`, `fx_tee_tail.frag`, `fx_weapon_laser.frag`, `fx_cursor_trail.frag`, `fx_cursor_click.frag`)
+  - Compiled at build time into 52 `.spv` SPIR-V variants (`glslangValidator` / `glslang`, plus `spirv-opt` when present) and embedded into the crate via `$OUT_DIR/shaders_embed.rs`.
 - **`crates/backend-vulkan/cpp/`**:
   - `engine/client/backend/backend_base.h`, `engine/client/backend/backend_base.cpp`
   - `engine/client/backend/vulkan/backend_vulkan.h`, `engine/client/backend/vulkan/backend_vulkan.cpp`
+  - `vulkan_fx.h`, `vulkan_fx.inl` (isolated Vulkan custom FX pipeline table and `RenderFxQuad` executor)
   - `shim.cpp` (Rust FFI bridge)
 
 ### 3.4 Other Checked-In Assets, Codegen Outputs & Build Scripts

@@ -2280,6 +2280,7 @@ fn caps(quad_container: bool, text_buffering: bool, triangles: bool) -> BackendC
         quad_container_buffering: quad_container,
         uses_2d_texture_arrays: false,
         texture_arrays_support: true,
+        vulkan_fx_shaders: false,
     }
 }
 

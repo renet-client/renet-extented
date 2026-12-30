@@ -74,6 +74,7 @@ pub struct PistolFxTracker {
     casings: Vec<ShellCasing>,
     last_attack_ticks: Vec<i32>,
     last_weapons: Vec<i32>,
+    confirmed_pistol_attack_ticks: Vec<i32>,
     shot_seq: u32,
 }
 
@@ -85,6 +86,7 @@ impl Default for PistolFxTracker {
             casings: Vec::new(),
             last_attack_ticks: vec![-1; count],
             last_weapons: vec![-1; count],
+            confirmed_pistol_attack_ticks: vec![-1; count],
             shot_seq: 0,
         }
     }
@@ -96,6 +98,7 @@ impl PistolFxTracker {
         self.casings.clear();
         self.last_attack_ticks.fill(-1);
         self.last_weapons.fill(-1);
+        self.confirmed_pistol_attack_ticks.fill(-1);
         self.shot_seq = 0;
     }
 
@@ -106,6 +109,31 @@ impl PistolFxTracker {
         if let Some(slot) = self.last_weapons.get_mut(client_id) {
             *slot = -1;
         }
+        if let Some(slot) = self.confirmed_pistol_attack_ticks.get_mut(client_id) {
+            *slot = -1;
+        }
+    }
+
+    /// Returns pistol visual recoil only when `attack_tick` originated from a genuine pistol shot.
+    pub fn recoil_for_client(
+        &self,
+        client_id: i32,
+        attack_tick: i32,
+        ext: &ExtentedConfig,
+        attack_ticks_passed: f32,
+    ) -> (f32, f32, f32, bool) {
+        if ext.pistol_recoil == 0 {
+            return (0.0, 0.0, 0.0, false);
+        }
+        let is_confirmed = usize::try_from(client_id)
+            .ok()
+            .and_then(|i| self.confirmed_pistol_attack_ticks.get(i))
+            .is_some_and(|&t| t >= 0 && t == attack_tick);
+        if !is_confirmed {
+            // Suppress both enhanced recoil and vanilla gun recoil so hammer attacks in Gores never kick the pistol.
+            return (0.0, 0.0, 0.0, true);
+        }
+        pistol_visual_recoil(ext, attack_ticks_passed)
     }
 
     /// Detects real pistol fire while tracking every weapon to avoid hammer carry-over in Gores.
@@ -121,6 +149,7 @@ impl PistolFxTracker {
         aim_dir: Vec2,
         alpha: f32,
         cfg: &ExtentedConfig,
+        suppress_pistol: bool,
     ) {
         if client_id >= self.last_attack_ticks.len() {
             return;
@@ -129,10 +158,17 @@ impl PistolFxTracker {
         let prev_weapon = self.last_weapons[client_id];
         self.last_attack_ticks[client_id] = attack_tick;
         self.last_weapons[client_id] = weapon;
-        if weapon != WEAPON_GUN || prev_weapon != WEAPON_GUN || alpha <= 0.01 {
+        if suppress_pistol || weapon != WEAPON_GUN || prev_weapon != WEAPON_GUN {
+            if attack_tick != prev_tick || weapon != WEAPON_GUN {
+                self.confirmed_pistol_attack_ticks[client_id] = -1;
+            }
             return;
         }
-        if prev_tick < 0 || attack_tick <= prev_tick || !(0.0..=3.2).contains(&attack_ticks_passed) {
+        if prev_tick < 0 || attack_tick <= prev_tick {
+            return;
+        }
+        self.confirmed_pistol_attack_ticks[client_id] = attack_tick;
+        if alpha <= 0.01 || !(0.0..=3.2).contains(&attack_ticks_passed) {
             return;
         }
         if cfg.pistol_smoke != 0 {
@@ -330,20 +366,27 @@ mod tests {
     }
 
     #[test]
-    fn gores_hammer_swap_does_not_spawn_pistol_fx() {
+    fn gores_hammer_swap_does_not_spawn_pistol_fx_or_recoil() {
         let mut tracker = PistolFxTracker::default();
         let mut ext = ExtentedConfig::default();
         ext.pistol_smoke = 1;
         ext.pistol_casings = 1;
+        ext.pistol_recoil = 1;
         let grid = OutlineMapGrid::default();
 
-        tracker.observe_pistol_shot(0, WEAPON_GUN, 10, 8.0, Vec2::default(), Vec2::default(), Vec2::new(1.0, 0.0), 1.0, &ext);
-        tracker.observe_pistol_shot(0, WEAPON_HAMMER, 25, 0.5, Vec2::default(), Vec2::default(), Vec2::new(1.0, 0.0), 1.0, &ext);
-        tracker.observe_pistol_shot(0, WEAPON_GUN, 25, 1.2, Vec2::default(), Vec2::default(), Vec2::new(1.0, 0.0), 1.0, &ext);
+        tracker.observe_pistol_shot(0, WEAPON_GUN, 10, 8.0, Vec2::default(), Vec2::default(), Vec2::new(1.0, 0.0), 1.0, &ext, false);
+        tracker.observe_pistol_shot(0, WEAPON_HAMMER, 25, 0.5, Vec2::default(), Vec2::default(), Vec2::new(1.0, 0.0), 1.0, &ext, true);
+        tracker.observe_pistol_shot(0, WEAPON_GUN, 25, 1.2, Vec2::default(), Vec2::default(), Vec2::new(1.0, 0.0), 1.0, &ext, true);
         assert_eq!(tracker.counts(), (0, 0));
+        let (kick_sup, _, _, over_sup) = tracker.recoil_for_client(0, 25, &ext, 1.2);
+        assert!(over_sup);
+        assert_eq!(kick_sup, 0.0);
 
-        tracker.observe_pistol_shot(0, WEAPON_GUN, 40, 0.5, Vec2::new(30.0, 0.0), Vec2::new(12.0, 0.0), Vec2::new(1.0, 0.0), 1.0, &ext);
+        tracker.observe_pistol_shot(0, WEAPON_GUN, 40, 0.5, Vec2::new(30.0, 0.0), Vec2::new(12.0, 0.0), Vec2::new(1.0, 0.0), 1.0, &ext, false);
         assert_eq!(tracker.counts(), (5, 1));
+        let (kick_real, _, _, over_real) = tracker.recoil_for_client(0, 40, &ext, 1.0);
+        assert!(over_real);
+        assert!(kick_real > 12.0);
 
         for _ in 0..35 {
             tracker.step(0.05, &grid);

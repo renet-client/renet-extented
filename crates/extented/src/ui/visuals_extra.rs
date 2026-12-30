@@ -8,8 +8,9 @@ use renet_ui::{
 
 use super::widgets::{
     ExtColorPickerState, ExtDropDownState, ExtEditBoxState, ExtSliderState, ROW_HEIGHT,
-    SectionBoxHelp, SectionBoxOptions, begin_section_box, ext_checkbox, ext_color_picker,
-    ext_color_picker_alpha, ext_dropdown, ext_edit_box, ext_slider, next_row,
+    SectionBoxHelp, SectionBoxOptions, begin_opengl_warn_section_box, begin_section_box,
+    ext_checkbox, ext_color_picker, ext_color_picker_alpha, ext_dropdown, ext_edit_box, ext_slider,
+    next_row,
 };
 use super::{ExtentedUiHost, ExtentedUiState};
 use crate::commands::{
@@ -17,7 +18,8 @@ use crate::commands::{
     CMD_BG_DRAW_WIDTH, CMD_DETAILED_VOTES_BAR, CMD_DETAILED_VOTES_COUNTS, CMD_FROZEN_TEES,
     CMD_FROZEN_TEES_LAYOUT, CMD_FROZEN_TEES_MAX_ROWS, CMD_FROZEN_TEES_SIZE,
     CMD_FROZEN_TEES_SKINS, CMD_FROZEN_TEES_TEAM_ONLY, CMD_FROZEN_TEES_TEXT, CMD_HAMMER_HIT,
-    CMD_HAMMER_HIT_COLOR, CMD_HAMMER_HIT_COLOR_MODE, CMD_HAMMER_HIT_SIZE, CMD_HAMMER_HIT_STYLE,
+    CMD_HAMMER_HIT_COLOR, CMD_HAMMER_HIT_COLOR_MODE, CMD_HAMMER_HIT_GLOW,
+    CMD_HAMMER_HIT_LEGACY_FX, CMD_HAMMER_HIT_SIZE, CMD_HAMMER_HIT_STYLE,
     CMD_IDENTITY_HIDE, CMD_IDENTITY_HIDE_ALIAS, CMD_IDENTITY_HIDE_DUMMY,
     CMD_IDENTITY_HIDE_EXTRAS, CMD_IDENTITY_HIDE_MESSAGES, CMD_IDENTITY_HIDE_NAME,
     CMD_IDENTITY_HIDE_SKIN, CMD_OUTLINE, CMD_OUTLINE_COLOR_FREEZE, CMD_OUTLINE_COLOR_KILL,
@@ -34,7 +36,8 @@ use crate::commands::{
     CMD_PLAYER_INDICATOR_TEES, CMD_PLAYER_INDICATOR_TRAIL, CMD_PLAYER_INDICATOR_VAR_DIST,
     CMD_RGB_HOOK, CMD_RGB_MODE, CMD_RGB_OTHERS, CMD_RGB_SPEED, CMD_RGB_TEES, CMD_RGB_WEAPONS,
     CMD_TEE_TAIL, CMD_TEE_TAIL_ALPHA, CMD_TEE_TAIL_COLOR, CMD_TEE_TAIL_COLOR_MODE,
-    CMD_TEE_TAIL_FADE, CMD_TEE_TAIL_HELIX_COUNT, CMD_TEE_TAIL_LENGTH, CMD_TEE_TAIL_OTHERS,
+    CMD_TEE_TAIL_FADE, CMD_TEE_TAIL_HELIX_COUNT, CMD_TEE_TAIL_LEGACY_FX, CMD_TEE_TAIL_LENGTH,
+    CMD_TEE_TAIL_OTHERS,
     CMD_TEE_TAIL_SPARKLE_DENSITY, CMD_TEE_TAIL_SPARKLE_SIZE, CMD_TEE_TAIL_SPARKLE_SPEED,
     CMD_TEE_TAIL_SPARKLE_SPREAD, CMD_TEE_TAIL_STYLE, CMD_TEE_TAIL_TAPER, CMD_TEE_TAIL_WIDTH,
     ExtCommandSpec,
@@ -85,6 +88,8 @@ pub(super) struct VisualsExtraUiState {
     pub rgb_mode: ExtDropDownState,
     pub rgb_speed: ExtSliderState,
     pub tee_tail_id: UiId,
+    pub tee_tail_legacy_id: UiId,
+    pub tee_tail_help_button: ButtonContainer,
     pub tee_tail_others_id: UiId,
     pub tee_tail_fade_id: UiId,
     pub tee_tail_taper_id: UiId,
@@ -123,10 +128,13 @@ pub(super) struct VisualsExtraUiState {
     pub player_indicator_freeze_color: ExtColorPickerState,
     pub player_indicator_saved_color: ExtColorPickerState,
     pub hammer_hit_id: UiId,
+    pub hammer_hit_legacy_id: UiId,
+    pub hammer_hit_help_button: ButtonContainer,
     pub hammer_hit_style: ExtDropDownState,
     pub hammer_hit_color_mode: ExtDropDownState,
     pub hammer_hit_color: ExtColorPickerState,
     pub hammer_hit_size: ExtSliderState,
+    pub hammer_hit_glow: ExtSliderState,
     pub detailed_votes_counts_id: UiId,
     pub detailed_votes_bar_id: UiId,
     pub pet_show_id: UiId,
@@ -162,6 +170,8 @@ impl Default for VisualsExtraUiState {
             rgb_mode: ExtDropDownState::default(),
             rgb_speed: ExtSliderState::default(),
             tee_tail_id: UiId::new_unique(),
+            tee_tail_legacy_id: UiId::new_unique(),
+            tee_tail_help_button: ButtonContainer::new(),
             tee_tail_others_id: UiId::new_unique(),
             tee_tail_fade_id: UiId::new_unique(),
             tee_tail_taper_id: UiId::new_unique(),
@@ -200,10 +210,13 @@ impl Default for VisualsExtraUiState {
             player_indicator_freeze_color: ExtColorPickerState::default(),
             player_indicator_saved_color: ExtColorPickerState::default(),
             hammer_hit_id: UiId::new_unique(),
+            hammer_hit_legacy_id: UiId::new_unique(),
+            hammer_hit_help_button: ButtonContainer::new(),
             hammer_hit_style: ExtDropDownState::default(),
             hammer_hit_color_mode: ExtDropDownState::default(),
             hammer_hit_color: ExtColorPickerState::default(),
             hammer_hit_size: ExtSliderState::default(),
+            hammer_hit_glow: ExtSliderState::default(),
             detailed_votes_counts_id: UiId::new_unique(),
             detailed_votes_bar_id: UiId::new_unique(),
             pet_show_id: UiId::new_unique(),
@@ -697,6 +710,7 @@ pub(super) fn render_tee_tail_box(
     host: &mut dyn ExtentedUiHost,
 ) -> bool {
     let enabled = cfg.tee_tail != 0;
+    let show_legacy = enabled && ui.gfx.supports_vulkan_fx();
     let show_color = enabled && cfg.tee_tail_color_mode == TEE_TAIL_COLOR_SOLID;
     let style_rows = if !enabled {
         0
@@ -713,15 +727,15 @@ pub(super) fn render_tee_tail_box(
     let num_rows = if !enabled {
         1
     } else {
-        9 + usize::from(show_color) + style_rows
+        9 + usize::from(show_color) + style_rows + usize::from(show_legacy)
     };
-    let (mut area, clipped) = begin_section_box(
+    let (mut area, clipped) = begin_opengl_warn_section_box(
         ui,
         scroll,
         col,
         &host.localize("Tee tail"),
         num_rows,
-        SectionBoxOptions::default(),
+        &state.visuals_extra.tee_tail_help_button,
         host,
     );
     if clipped {
@@ -741,6 +755,20 @@ pub(super) fn render_tee_tail_box(
     );
     if !enabled {
         return changed;
+    }
+
+    if show_legacy {
+        let r_leg = next_row(&mut area);
+        changed |= ext_checkbox(
+            ui,
+            host,
+            state.visuals_extra.tee_tail_legacy_id,
+            &host.localize("Legacy effects"),
+            &mut cfg.tee_tail_legacy_fx,
+            &r_leg,
+            ROW_HEIGHT,
+            &CMD_TEE_TAIL_LEGACY_FX,
+        );
     }
 
     changed |= render_tee_tail_toggles(ui, &mut area, state, cfg, host);
@@ -1381,21 +1409,21 @@ pub(super) fn render_hammer_hit_box(
     host: &mut dyn ExtentedUiHost,
 ) -> bool {
     let enabled = cfg.hammer_hit != 0;
+    let show_legacy = enabled && ui.gfx.supports_vulkan_fx();
+    let show_glow = enabled && ui.gfx.supports_vulkan_fx() && cfg.hammer_hit_legacy_fx == 0;
     let show_custom_color = enabled && cfg.hammer_hit_color_mode == HAMMER_HIT_COLOR_CUSTOM;
     let rows = if !enabled {
         1
-    } else if show_custom_color {
-        5
     } else {
-        4
+        4 + usize::from(show_custom_color) + usize::from(show_legacy) + usize::from(show_glow)
     };
-    let (mut area, clipped) = begin_section_box(
+    let (mut area, clipped) = begin_opengl_warn_section_box(
         ui,
         scroll,
         col,
         &host.localize("Hammer hit"),
         rows,
-        SectionBoxOptions::default(),
+        &state.visuals_extra.hammer_hit_help_button,
         host,
     );
     if clipped {
@@ -1415,6 +1443,20 @@ pub(super) fn render_hammer_hit_box(
     );
     if !enabled {
         return changed;
+    }
+
+    if show_legacy {
+        let r_leg = next_row(&mut area);
+        changed |= ext_checkbox(
+            ui,
+            host,
+            state.visuals_extra.hammer_hit_legacy_id,
+            &host.localize("Legacy effects"),
+            &mut cfg.hammer_hit_legacy_fx,
+            &r_leg,
+            ROW_HEIGHT,
+            &CMD_HAMMER_HIT_LEGACY_FX,
+        );
     }
 
     let style_strs = [
@@ -1496,6 +1538,22 @@ pub(super) fn render_hammer_hit_box(
         "%",
         &CMD_HAMMER_HIT_SIZE,
     );
+    if show_glow {
+        let r5 = next_row(&mut area);
+        changed |= ext_slider(
+            ui,
+            host,
+            &state.visuals_extra.hammer_hit_glow,
+            &mut cfg.hammer_hit_glow,
+            &r5,
+            &host.localize("Glow brightness"),
+            25,
+            250,
+            0,
+            "%",
+            &CMD_HAMMER_HIT_GLOW,
+        );
+    }
     changed
 }
 

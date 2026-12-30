@@ -251,6 +251,30 @@ pub(super) fn render_qol_tab(
         cfg,
         host,
     );
+    changed |= super::qol_hud::render_tee_hitboxes_box(
+        ui,
+        scroll,
+        &mut left,
+        &mut state.qol_hud,
+        cfg,
+        host,
+    );
+    changed |= super::qol_hud::render_screen_center_box(
+        ui,
+        scroll,
+        &mut left,
+        &mut state.qol_hud,
+        cfg,
+        host,
+    );
+    changed |= super::qol_hud::render_bind_feed_box(
+        ui,
+        scroll,
+        &mut left,
+        &mut state.qol_hud,
+        cfg,
+        host,
+    );
     changed
 }
 

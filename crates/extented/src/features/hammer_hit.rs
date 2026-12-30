@@ -4,7 +4,7 @@ use std::collections::VecDeque;
 use std::f32::consts::{PI, TAU};
 
 use renet_game::vmath::Vec2;
-use renet_graphics::{ColorRgba, FreeformItem, Graphics};
+use renet_graphics::{ColorRgba, FreeformItem, FxShaderId, Graphics, QuadItem};
 
 use super::info_panel::unpack_hsla_color;
 use super::vector_fx::{
@@ -118,18 +118,198 @@ impl HammerHitFxTracker {
                 rgb_override.unwrap_or(hit.color)
             };
             let col = ColorRgba::new(base.r, base.g, base.b, hit.alpha);
-            match hit.style {
-                HAMMER_HIT_STYLE_MAGIC_CIRCLE => render_magic_circle(gfx, hit, t, scale, col),
-                HAMMER_HIT_STYLE_PARTICLES => render_particle_burst(gfx, hit, t, scale, col),
-                HAMMER_HIT_STYLE_BLACKHOLE => render_blackhole(gfx, hit, t, scale, col),
-                HAMMER_HIT_STYLE_SLASH => render_directional_slash(gfx, hit, t, scale, col),
-                HAMMER_HIT_STYLE_NEW_YEAR => render_new_year(gfx, hit, t, scale, col),
-                _ => render_nova(gfx, hit, t, scale, col),
+            if gfx.supports_vulkan_fx() && cfg.hammer_hit_legacy_fx == 0 {
+                let glow_mul = cfg.hammer_hit_glow.clamp(25, 250) as f32 / 100.0;
+                render_hammer_hit_vulkan(gfx, hit, t, scale, col, glow_mul);
+            } else {
+                match hit.style {
+                    HAMMER_HIT_STYLE_MAGIC_CIRCLE => render_magic_circle(gfx, hit, t, scale, col),
+                    HAMMER_HIT_STYLE_PARTICLES => render_particle_burst(gfx, hit, t, scale, col),
+                    HAMMER_HIT_STYLE_BLACKHOLE => render_blackhole(gfx, hit, t, scale, col),
+                    HAMMER_HIT_STYLE_SLASH => render_directional_slash(gfx, hit, t, scale, col),
+                    HAMMER_HIT_STYLE_NEW_YEAR => render_new_year(gfx, hit, t, scale, col),
+                    _ => render_nova(gfx, hit, t, scale, col),
+                }
             }
         }
         gfx.blend_normal();
         gfx.set_color_rgba(1.0, 1.0, 1.0, 1.0);
     }
+}
+
+fn render_hammer_hit_vulkan(
+    gfx: &mut Graphics,
+    hit: &ActiveHammerHit,
+    t: f32,
+    scale: f32,
+    col: ColorRgba,
+    glow_mul: f32,
+) {
+    let quad_ratio = 2.0f32;
+    let sz = scale * quad_ratio * 2.0;
+    let ease = 1.0 - (1.0 - t).powi(3);
+    let fade = (1.0 - t).powf(1.45);
+    let seed_norm = hash01(hit.seed);
+
+    gfx.blend_additive();
+    let mut hit_params = [0.0f32; 16];
+    hit_params[0] = t;
+    hit_params[1] = hit.style as f32;
+    hit_params[2] = hit.angle;
+    hit_params[3] = quad_ratio;
+    hit_params[4] = seed_norm;
+    hit_params[5] = glow_mul;
+    gfx.draw_fx_quad(
+        FxShaderId::HammerHit,
+        QuadItem::new(hit.pos.x, hit.pos.y, sz, sz),
+        0.0,
+        col,
+        hit_params,
+    );
+
+    let mut glow_p = [0.0f32; 16];
+    glow_p[0] = 2.5;
+    glow_p[1] = 1.25 * glow_mul;
+    glow_p[2] = 3.2;
+
+    match hit.style {
+        HAMMER_HIT_STYLE_MAGIC_CIRCLE => {
+            // Luminous orbital embers & inner bloom supporting the enhanced magic circle
+            let m_fade = if t < 0.7 { 1.0 } else { 1.0 - ((t - 0.7) / 0.3).powi(2) };
+            for i in 0..8u32 {
+                let s = hit.seed ^ i.wrapping_mul(37_199);
+                let ang = hash01(s) * TAU + t * 2.2;
+                let dist = scale * (0.28 + 0.72 * hash01(s ^ 0x4321)) * (0.35 + 0.65 * ease);
+                let pos = hit.pos + Vec2::new(ang.cos(), ang.sin()) * dist;
+                let p_sz = (scale * 0.14 * m_fade).max(4.0);
+                gfx.draw_fx_quad(
+                    FxShaderId::BaseGlow,
+                    QuadItem::new(pos.x, pos.y, p_sz, p_sz),
+                    0.0,
+                    mix_white(col, 0.26, 0.85 * m_fade * hit.alpha),
+                    glow_p,
+                );
+            }
+        }
+        HAMMER_HIT_STYLE_PARTICLES => {
+            for k in 0..28u32 {
+                let s = hit.seed ^ k.wrapping_mul(73_856_093);
+                let h0 = hash01(s ^ 0x1111_AAAA);
+                let h1 = hash01(s ^ 0x2222_BBBB);
+                let h2 = hash01(s ^ 0x3333_CCCC);
+                let ang = h0 * TAU + (h1 - 0.5) * 0.35 * t;
+                let speed = 0.35 + h1 * 1.15;
+                let gravity_drop = scale * 0.28 * t * t * (0.5 + h2);
+                let dist = scale * speed * ease;
+                let pos = Vec2::new(
+                    hit.pos.x + ang.cos() * dist,
+                    hit.pos.y + ang.sin() * dist + gravity_drop,
+                );
+                let p_fade = (1.0 - t * (0.75 + 0.35 * h2)).clamp(0.0, 1.0) * hit.alpha;
+                let p_sz = (scale * (0.11 + 0.14 * h2) * (0.35 + 0.65 * p_fade)).max(4.0);
+                gfx.draw_fx_quad(
+                    FxShaderId::BaseGlow,
+                    QuadItem::new(pos.x, pos.y, p_sz * 1.8, p_sz),
+                    ang,
+                    mix_white(col, 0.28 * h2, 0.92 * p_fade),
+                    glow_p,
+                );
+            }
+        }
+        HAMMER_HIT_STYLE_BLACKHOLE => {
+            let split = 0.30;
+            if t < split {
+                let p = t / split;
+                for k in 0..12u32 {
+                    let s = hit.seed ^ k.wrapping_mul(48_271);
+                    let ang = hash01(s) * TAU + p * 2.2;
+                    let dist = scale * (0.2 + 0.75 * hash01(s ^ 0xABCD)) * (1.0 - p * 0.85);
+                    let pos = hit.pos + Vec2::new(ang.cos(), ang.sin()) * dist;
+                    let p_sz = (scale * 0.13 * (0.5 + 0.5 * p)).max(4.0);
+                    gfx.draw_fx_quad(
+                        FxShaderId::BaseGlow,
+                        QuadItem::new(pos.x, pos.y, p_sz * 1.8, p_sz * 0.8),
+                        ang,
+                        mix_white(col, 0.25, (0.35 + 0.65 * p) * hit.alpha),
+                        glow_p,
+                    );
+                }
+            } else {
+                let p = (t - split) / (1.0 - split);
+                let e_out = 1.0 - (1.0 - p).powi(3);
+                let f_out = (1.0 - p).powf(1.5) * hit.alpha;
+                for k in 0..12u32 {
+                    let s = hit.seed ^ k.wrapping_mul(48_271);
+                    let ang = hash01(s) * TAU + 1.8 - e_out * 1.1;
+                    let dist = scale * (0.15 + 1.05 * e_out) * (0.65 + 0.4 * hash01(s ^ 0xABCD));
+                    let pos = hit.pos + Vec2::new(ang.cos(), ang.sin()) * dist;
+                    let p_sz = (scale * 0.16 * f_out).max(3.5);
+                    gfx.draw_fx_quad(
+                        FxShaderId::BaseGlow,
+                        QuadItem::new(pos.x, pos.y, p_sz * 1.8, p_sz * 0.8),
+                        ang,
+                        mix_white(col, 0.30, f_out),
+                        glow_p,
+                    );
+                }
+            }
+        }
+        HAMMER_HIT_STYLE_SLASH => {
+            for k in 0..10u32 {
+                let s = hit.seed ^ k.wrapping_mul(65_537);
+                let ang = hit.angle + (hash01(s) - 0.5) * 1.7;
+                let dist = scale * (0.20 + 0.95 * ease) * (0.6 + 0.5 * hash01(s ^ 0xBEEF));
+                let pos = hit.pos + Vec2::new(ang.cos(), ang.sin()) * dist;
+                let p_sz = (scale * 0.18 * fade).max(4.0);
+                gfx.draw_fx_quad(
+                    FxShaderId::BaseGlow,
+                    QuadItem::new(pos.x, pos.y, p_sz * 1.9, p_sz * 0.75),
+                    ang,
+                    mix_white(col, 0.30, fade * hit.alpha),
+                    glow_p,
+                );
+            }
+        }
+        HAMMER_HIT_STYLE_NEW_YEAR => {
+            let pop = if t < 0.14 { t / 0.14 } else { 1.0 };
+            gfx.texture_clear();
+            gfx.quads_begin();
+            for i in 0..10usize {
+                let seed = hit.seed.wrapping_add((i as u32).wrapping_mul(16_645_251));
+                let h0 = hash01(seed ^ 0xA3C5_9AC3);
+                let h1 = hash01(seed ^ 0x1F2E_3D4C);
+                let h2 = hash01(seed ^ 0x7711_2233);
+                let ang = hit.angle + ((i as f32 + h0 * 0.65) / 10.0) * TAU;
+                let speed = scale * (0.58 + 0.78 * h1);
+                let gravity = Vec2::new(0.0, scale * 0.28 * t * t);
+                let center = hit.pos + Vec2::new(ang.cos(), ang.sin()) * (speed * ease) + gravity;
+                let radius = scale * (0.12 + 0.13 * h2) * pop * (0.35 + 0.65 * fade);
+                let rot = h1 * TAU + (h0 - 0.5) * 4.5 * t;
+                let stroke_w = (radius * 0.16).clamp(1.0, 2.4);
+                let glow = mix_white(col, 0.55, fade * 0.36 * hit.alpha);
+                let core = mix_white(col, 0.88, fade * 0.92 * hit.alpha);
+                draw_vector_snowflake(gfx, center, radius, rot, stroke_w, glow, core);
+            }
+            gfx.quads_end();
+        }
+        _ => {
+            for k in 0..12u32 {
+                let s = hit.seed ^ k.wrapping_mul(83_492_791);
+                let ang = hash01(s) * TAU;
+                let speed = 0.55 + hash01(s ^ 0x1111_2222) * 0.75;
+                let pos = hit.pos + Vec2::new(ang.cos(), ang.sin()) * (scale * speed * ease);
+                let p_sz = (scale * 0.18 * fade).max(4.0);
+                gfx.draw_fx_quad(
+                    FxShaderId::BaseGlow,
+                    QuadItem::new(pos.x, pos.y, p_sz * 1.9, p_sz * 0.75),
+                    ang,
+                    mix_white(col, 0.25, fade * hit.alpha),
+                    glow_p,
+                );
+            }
+        }
+    }
+    gfx.blend_normal();
 }
 
 fn render_nova(gfx: &mut Graphics, hit: &ActiveHammerHit, t: f32, scale: f32, col: ColorRgba) {

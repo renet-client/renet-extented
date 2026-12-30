@@ -17,10 +17,10 @@ use crate::backend::{Backend, BackendCaps, BackendInit, error_code, init_flag};
 use crate::command::{
     BUFFER_OBJECT_CREATE_FLAGS_ONE_TIME_USE_BIT, BlendMode, BufferAttribute,
     CMD_BUFFER_CMD_BUFFER_SIZE, CMD_BUFFER_DATA_BUFFER_SIZE, CPP_ATTRIBUTE_SIZE,
-    CPP_TILE_DRAW_SIZE, Color8, ColorF, Command, CommandBuffer, GRAPHICS_MAX_QUADS_RENDER_COUNT,
-    MAX_TEXTURES, MAX_VERTICES, PrimitiveType, QuadRenderInfo, QuadVertex, RenderSpriteInfo,
-    Semaphore, State, Vertex, VertexTex3D, VertexTex3DStream, WrapMode, graphics_type,
-    texture_flag,
+    CPP_TILE_DRAW_SIZE, Color8, ColorF, Command, CommandBuffer, FxShaderId,
+    GRAPHICS_MAX_QUADS_RENDER_COUNT, MAX_TEXTURES, MAX_VERTICES, PrimitiveType, QuadRenderInfo,
+    QuadVertex, RenderSpriteInfo, Semaphore, State, Vertex, VertexTex3D, VertexTex3DStream,
+    WrapMode, graphics_type, texture_flag,
 };
 use crate::config::GfxConfig;
 use crate::math::{IVec2, PI, Vec2};
@@ -642,6 +642,17 @@ impl Graphics {
 
     pub fn is_config_modern_api(&self) -> bool {
         self.backend.is_config_modern_api()
+    }
+
+    pub fn caps(&self) -> BackendCaps {
+        self.caps
+    }
+
+    pub fn supports_vulkan_fx(&self) -> bool {
+        self.caps.vulkan_fx_shaders
+    }
+    pub fn supports_vulkan_device(&self) -> bool {
+        self.caps.vulkan_supported
     }
     pub fn is_tile_buffering_enabled(&self) -> bool {
         self.caps.tile_buffering
@@ -1685,6 +1696,137 @@ impl Graphics {
                 x += size / 2.0;
             }
         }
+    }
+
+    /// Emits a Vulkan-only custom fragment FX quad centered at `(item.x, item.y)`
+    /// with normalized `0..1` UVs. Returns without queuing anything on OpenGL.
+    pub fn draw_fx_quad(
+        &mut self,
+        shader_id: FxShaderId,
+        mut item: QuadItem,
+        rotation: f32,
+        color: ColorRgba,
+        params: [f32; 16],
+    ) {
+        item.x -= item.width * 0.5;
+        item.y -= item.height * 0.5;
+        self.draw_fx_quad_tl(
+            shader_id,
+            item,
+            Vec2::new(0.0, 0.0),
+            Vec2::new(1.0, 1.0),
+            rotation,
+            color,
+            params,
+        );
+    }
+
+    /// Emits a Vulkan-only custom fragment FX quad given by its top-left corner.
+    /// Returns without queuing anything when `vulkan_fx_shaders` is unavailable.
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw_fx_quad_tl(
+        &mut self,
+        shader_id: FxShaderId,
+        item: QuadItem,
+        uv_tl: Vec2,
+        uv_br: Vec2,
+        rotation: f32,
+        color: ColorRgba,
+        params: [f32; 16],
+    ) {
+        if !self.supports_vulkan_fx() {
+            return;
+        }
+        let color8 = normalize_color(color);
+        let uvs = [
+            Vec2::new(uv_tl.x, uv_tl.y),
+            Vec2::new(uv_br.x, uv_tl.y),
+            Vec2::new(uv_br.x, uv_br.y),
+            Vec2::new(uv_tl.x, uv_br.y),
+        ];
+        let mut vertices = [
+            Vertex {
+                pos: Vec2::new(item.x, item.y),
+                tex: uvs[0],
+                color: color8,
+            },
+            Vertex {
+                pos: Vec2::new(item.x + item.width, item.y),
+                tex: uvs[1],
+                color: color8,
+            },
+            Vertex {
+                pos: Vec2::new(item.x + item.width, item.y + item.height),
+                tex: uvs[2],
+                color: color8,
+            },
+            Vertex {
+                pos: Vec2::new(item.x, item.y + item.height),
+                tex: uvs[3],
+                color: color8,
+            },
+        ];
+        if rotation != 0.0 {
+            let center = Vec2::new(item.x + item.width * 0.5, item.y + item.height * 0.5);
+            rotate(rotation, center, &mut vertices);
+        }
+        let size = size_of::<Vertex>() * 4;
+        self.alloc_command_buffer_data(size);
+        let cmd = Command::RenderFxQuad {
+            state: self.state,
+            shader_id,
+            params,
+            vertices,
+        };
+        self.add_cmd(cmd, Some(size));
+        self.cmd().add_render_calls(1);
+    }
+
+    /// Emits a Vulkan-only custom fragment FX quad from 4 arbitrary corner vertices
+    /// ordered `[top_left, top_right, bottom_right, bottom_left]` with per-corner UVs and colors.
+    pub fn draw_fx_freeform(
+        &mut self,
+        shader_id: FxShaderId,
+        points: [Vec2; 4],
+        uvs: [Vec2; 4],
+        colors: [ColorRgba; 4],
+        params: [f32; 16],
+    ) {
+        if !self.supports_vulkan_fx() {
+            return;
+        }
+        let vertices = [
+            Vertex {
+                pos: points[0],
+                tex: uvs[0],
+                color: normalize_color(colors[0]),
+            },
+            Vertex {
+                pos: points[1],
+                tex: uvs[1],
+                color: normalize_color(colors[1]),
+            },
+            Vertex {
+                pos: points[2],
+                tex: uvs[2],
+                color: normalize_color(colors[2]),
+            },
+            Vertex {
+                pos: points[3],
+                tex: uvs[3],
+                color: normalize_color(colors[3]),
+            },
+        ];
+        let size = size_of::<Vertex>() * 4;
+        self.alloc_command_buffer_data(size);
+        let cmd = Command::RenderFxQuad {
+            state: self.state,
+            shader_id,
+            params,
+            vertices,
+        };
+        self.add_cmd(cmd, Some(size));
+        self.cmd().add_render_calls(1);
     }
 
     /// `DrawRectExt`: a rectangle with rounded `corners` inside a quads
@@ -3593,4 +3735,170 @@ pub fn is_image_format_rgba(context_name: &str, image: &ImageInfo) -> (bool, Opt
         );
     }
     (true, None)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::graphics::VideoMode;
+
+    struct FxTestBackend {
+        vulkan_fx: bool,
+        commands: Vec<String>,
+    }
+
+    impl Backend for FxTestBackend {
+        fn init(&mut self, init: &mut BackendInit) -> i32 {
+            init.current_width = 1280;
+            init.current_height = 720;
+            0
+        }
+        fn shutdown(&mut self) -> i32 {
+            0
+        }
+        fn texture_memory_usage(&self) -> u64 {
+            0
+        }
+        fn buffer_memory_usage(&self) -> u64 {
+            0
+        }
+        fn streamed_memory_usage(&self) -> u64 {
+            0
+        }
+        fn staging_memory_usage(&self) -> u64 {
+            0
+        }
+        fn video_modes(&mut self, _: usize, _: f32, _: i32, _: i32, _: i32) -> Vec<VideoMode> {
+            Vec::new()
+        }
+        fn current_video_mode(&mut self, _: f32, _: i32, _: i32, _: i32) -> VideoMode {
+            VideoMode::default()
+        }
+        fn num_screens(&self) -> i32 {
+            1
+        }
+        fn screen_name(&self, _: i32) -> String {
+            String::new()
+        }
+        fn minimize(&mut self) {}
+        fn set_window_params(&mut self, _: i32, _: bool) {}
+        fn set_window_screen(&mut self, _: i32, _: bool, _: &mut (i32, i32)) -> bool {
+            false
+        }
+        fn update_display_mode(&mut self, _: i32, _: &mut (i32, i32)) -> bool {
+            false
+        }
+        fn window_screen(&mut self) -> i32 {
+            0
+        }
+        fn window_active(&mut self) -> i32 {
+            1
+        }
+        fn window_open(&mut self) -> i32 {
+            1
+        }
+        fn set_window_grab(&mut self, _: bool) {}
+        fn resize_window(&mut self, _: i32, _: i32, _: i32) -> bool {
+            false
+        }
+        fn viewport_size(&mut self) -> (i32, i32) {
+            (1280, 720)
+        }
+        fn display_cutout_insets(&mut self) -> (i32, i32) {
+            (0, 0)
+        }
+        fn notify_window(&mut self) {}
+        fn is_screen_keyboard_shown(&mut self) -> bool {
+            false
+        }
+        fn window_destroy_ntf(&mut self, _: u32) {}
+        fn window_create_ntf(&mut self, _: u32) {}
+        fn run_buffer(&mut self, buffer: &mut CommandBuffer) {
+            for cmd in &buffer.commands {
+                if let Command::RenderFxQuad { shader_id, .. } = cmd {
+                    self.commands.push(format!("fx:{}", shader_id.as_u32()));
+                }
+            }
+        }
+        fn is_idle(&self) -> bool {
+            true
+        }
+        fn wait_for_idle(&mut self) {}
+        fn caps(&self) -> BackendCaps {
+            BackendCaps {
+                vulkan_fx_shaders: self.vulkan_fx,
+                ..BackendCaps::default()
+            }
+        }
+        fn vendor_string(&self) -> String {
+            String::new()
+        }
+        fn version_string(&self) -> String {
+            String::new()
+        }
+        fn renderer_string(&self) -> String {
+            String::new()
+        }
+        fn fatal_error(&self) -> String {
+            String::new()
+        }
+        fn take_warnings(&mut self) -> Option<Vec<String>> {
+            None
+        }
+    }
+
+    #[test]
+    fn draw_fx_quad_respects_vulkan_fx_capability() {
+        let mut gl_gfx = Graphics::new(
+            GfxConfig::default(),
+            Box::new(FxTestBackend {
+                vulkan_fx: false,
+                commands: Vec::new(),
+            }),
+            None,
+        );
+        assert_eq!(gl_gfx.init(), 0);
+        gl_gfx.swap();
+        assert!(!gl_gfx.supports_vulkan_fx());
+        let before_gl = gl_gfx.command_buffer.as_ref().unwrap().commands.len();
+        gl_gfx.draw_fx_quad(
+            FxShaderId::BaseGlow,
+            QuadItem::new(100.0, 100.0, 64.0, 64.0),
+            0.0,
+            ColorRgba::new(1.0, 1.0, 1.0, 1.0),
+            [0.0; 16],
+        );
+        let after_gl = gl_gfx.command_buffer.as_ref().unwrap().commands.len();
+        assert_eq!(before_gl, after_gl);
+        assert!(!gl_gfx.backend().caps().vulkan_fx_shaders);
+
+        let mut vk_gfx = Graphics::new(
+            GfxConfig::default(),
+            Box::new(FxTestBackend {
+                vulkan_fx: true,
+                commands: Vec::new(),
+            }),
+            None,
+        );
+        assert_eq!(vk_gfx.init(), 0);
+        vk_gfx.swap();
+        assert!(vk_gfx.supports_vulkan_fx());
+        let before_vk = vk_gfx.command_buffer.as_ref().unwrap().commands.len();
+        vk_gfx.draw_fx_quad(
+            FxShaderId::BaseGlow,
+            QuadItem::new(100.0, 100.0, 64.0, 64.0),
+            0.0,
+            ColorRgba::new(0.2, 0.8, 1.0, 1.0),
+            [1.0; 16],
+        );
+        let cmds = &vk_gfx.command_buffer.as_ref().unwrap().commands;
+        assert_eq!(cmds.len(), before_vk + 1);
+        assert!(matches!(
+            cmds.last(),
+            Some(Command::RenderFxQuad {
+                shader_id: FxShaderId::BaseGlow,
+                ..
+            })
+        ));
+    }
 }

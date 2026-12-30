@@ -77,6 +77,7 @@ pub struct Camera {
 
     drift: renet_extented::CameraDriftState,
     dynamic_fov: renet_extented::DynamicFovZoom,
+    freeze_fov: renet_extented::FreezeFovZoom,
     freeview_smoothing: renet_extented::FreeviewCameraSmoothing,
     spectator_transition: renet_extented::SpectatorTransitionState,
     death_transition: renet_extented::DeathTransitionState,
@@ -134,6 +135,7 @@ impl Default for Camera {
             dyncam_smoothing_speed_bias: 0.5,
             drift: renet_extented::CameraDriftState::default(),
             dynamic_fov: renet_extented::DynamicFovZoom::default(),
+            freeze_fov: renet_extented::FreezeFovZoom::default(),
             freeview_smoothing: renet_extented::FreeviewCameraSmoothing::default(),
             spectator_transition: renet_extented::SpectatorTransitionState::default(),
             death_transition: renet_extented::DeathTransitionState::default(),
@@ -195,6 +197,7 @@ pub struct CameraEnv {
     pub demo_speed: f32,
     pub demo_tick: i32,
     pub tick_speed: i32,
+    pub freeze_frost_level: f32,
 }
 
 impl CameraEnv {
@@ -267,6 +270,7 @@ impl CameraEnv {
             demo_speed: demo_info.1,
             demo_tick: demo_info.2,
             tick_speed: ctx.client.game_tick_speed(),
+            freeze_frost_level: ctx.gs.freeze_frost.frost_level,
         }
     }
 }
@@ -281,12 +285,14 @@ impl Camera {
     pub fn cam_type(&self) -> i32 {
         self.cam_type
     }
-    /// Underlying zoom level excluding temporary dynamic speed FOV scaling.
+    /// Underlying zoom level excluding temporary dynamic speed and freeze FOV scaling.
     pub fn base_zoom(&self) -> f32 {
-        self.dynamic_fov.base_zoom(self.zoom)
+        self.dynamic_fov
+            .base_zoom(self.freeze_fov.base_zoom(self.zoom))
     }
 
     fn remove_dynamic_fov_zoom(&mut self) {
+        self.zoom = self.freeze_fov.remove(self.zoom);
         self.zoom = self.dynamic_fov.remove(self.zoom);
     }
     /// `SpectatingPlayer()`.
@@ -595,6 +601,12 @@ impl Camera {
                 false,
                 Vec2::default(),
             );
+            self.zoom = self.freeze_fov.apply(
+                self.zoom,
+                env.freeze_frost_level,
+                ext.freeze_frost_fov,
+                ext.freeze_frost != 0 && env.spec_id >= 0,
+            );
             return;
         }
 
@@ -720,6 +732,12 @@ impl Camera {
             ext.dynamic_fov_smoothness,
             can_apply_effects,
             local_vel,
+        );
+        self.zoom = self.freeze_fov.apply(
+            self.zoom,
+            env.freeze_frost_level,
+            ext.freeze_frost_fov,
+            ext.freeze_frost != 0 && (can_apply_effects || (env.spec_active && env.spec_id >= 0)),
         );
     }
 
@@ -1002,6 +1020,7 @@ impl Camera {
         self.camera_smoothing = false;
         self.drift.reset();
         self.dynamic_fov.reset();
+        self.freeze_fov.reset();
         self.freeview_smoothing.reset();
         self.spectator_transition.reset();
         self.death_transition.reset();
@@ -1272,6 +1291,7 @@ impl Component for Camera {
         self.dummy_transition.reset();
         self.drift.reset();
         self.dynamic_fov.reset();
+        self.freeze_fov.reset();
     }
 
     fn on_reset(&mut self, ctx: &mut Ctx<'_>) {

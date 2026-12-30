@@ -13,6 +13,7 @@ use super::{ExtentedUiHost, ExtentedUiState};
 use crate::commands::{
     CMD_CUSTOM_FONT, CMD_EMOTE_WHEEL_ANIM_MODE, CMD_EMOTE_WHEEL_ANIM_MS,
     CMD_EMOTE_WHEEL_HOVER_ANIM_MS, CMD_EMOTE_WHEEL_HOVER_SCALE, CMD_FONT_SIZE, CMD_HAMMER_MODE,
+    CMD_HAMMER_SWING_ANIM, CMD_HAMMER_SWING_TARGET,
     CMD_HUD_LAST_NOTIFY, CMD_HUD_LAST_NOTIFY_BG_ALPHA, CMD_HUD_LAST_NOTIFY_BG_COLOR,
     CMD_HUD_LAST_NOTIFY_IGNORE_DUMMY, CMD_HUD_LAST_NOTIFY_OFFSET_X,
     CMD_HUD_LAST_NOTIFY_OFFSET_Y, CMD_HUD_LAST_NOTIFY_OTHERS,
@@ -54,8 +55,30 @@ pub(super) fn render_visuals_tab(
         super::visuals_bc::render_weapon_lasers_box(ui, scroll, &mut left, &mut state.visuals_bc, cfg, host);
     changed |=
         super::visuals_fx::render_pistol_fx_box(ui, scroll, &mut left, &mut state.visuals_fx, cfg, host);
-    changed |=
-        super::visuals_fx::render_tee_elastic_box(ui, scroll, &mut left, &mut state.visuals_fx, cfg, host);
+    changed |= super::visuals_anim::render_weapon_anim_box(
+        ui,
+        scroll,
+        &mut left,
+        &mut state.visuals_anim,
+        cfg,
+        host,
+    );
+    changed |= super::visuals_anim::render_death_spawn_box(
+        ui,
+        scroll,
+        &mut left,
+        &mut state.visuals_anim,
+        cfg,
+        host,
+    );
+    changed |= super::visuals_fx::render_tee_elastic_box(
+        ui,
+        scroll,
+        &mut left,
+        &mut state.visuals_fx,
+        cfg,
+        host,
+    );
     changed |= super::visuals_fx::render_jump_shockwave_box(
         ui,
         scroll,
@@ -66,6 +89,14 @@ pub(super) fn render_visuals_tab(
     );
     changed |= super::visuals_extra::render_hammer_hit_box(ui, scroll, &mut left, state, cfg, host);
     changed |= super::jump_height::render_jump_height_box(ui, scroll, &mut left, state, cfg, host);
+    changed |= super::visuals_freeze::render_freeze_frost_box(
+        ui,
+        scroll,
+        &mut left,
+        &mut state.visuals_freeze,
+        cfg,
+        host,
+    );
     changed |=
         super::visuals_extra::render_frozen_tees_box(ui, scroll, &mut left, state, cfg, host);
     changed |= super::visuals_extra::render_rgb_box(ui, scroll, &mut left, state, cfg, host);
@@ -82,6 +113,14 @@ pub(super) fn render_visuals_tab(
     );
     changed |=
         super::visuals_fx::render_hook_glow_box(ui, scroll, &mut right, &mut state.visuals_fx, cfg, host);
+    changed |= super::visuals_anim::render_custom_hook_box(
+        ui,
+        scroll,
+        &mut right,
+        &mut state.visuals_anim,
+        cfg,
+        host,
+    );
     changed |= super::visuals_fx::render_screen_stretch_box(
         ui,
         scroll,
@@ -309,7 +348,8 @@ fn render_tee_hammer_box(
     cfg: &mut ExtentedConfig,
     host: &mut dyn ExtentedUiHost,
 ) -> bool {
-    let rows = 2 + super::freeze_hook::tee_hammer_extra_rows(cfg);
+    let swing_on = cfg.hammer_swing_anim != 0;
+    let rows = 3 + usize::from(swing_on) + super::freeze_hook::tee_hammer_extra_rows(cfg);
     let (mut box_area, clipped) = begin_section_box(
         ui,
         scroll,
@@ -345,6 +385,46 @@ fn render_tee_hammer_box(
     if next != cur {
         cfg.hammer_mode = next.clamp(0, 2);
         changed = true;
+    }
+
+    let swing_labels = [
+        host.localize("Off"),
+        host.localize("Spin"),
+        host.localize("Heavy slam"),
+        host.localize("Double slash"),
+    ];
+    let swing_refs: Vec<&str> = swing_labels.iter().map(String::as_str).collect();
+    let swing_row = next_row(&mut box_area);
+    let cur_swing = cfg.hammer_swing_anim.clamp(0, 3);
+    let next_swing = ext_dropdown(
+        ui,
+        host,
+        &mut state.hammer_swing_drop_down,
+        &swing_row,
+        &host.localize("Hammer hit animation"),
+        cur_swing,
+        &swing_refs,
+        &CMD_HAMMER_SWING_ANIM,
+    );
+    if next_swing != cur_swing {
+        cfg.hammer_swing_anim = next_swing.clamp(0, 3);
+        changed = true;
+    }
+    if swing_on {
+        let own = host.localize("Own");
+        let all = host.localize("All");
+        let r = next_row(&mut box_area);
+        changed |= ext_toggle_selector(
+            ui,
+            host,
+            &mut state.hammer_swing_target,
+            &r,
+            &host.localize("Swing animation target"),
+            &mut cfg.hammer_swing_target,
+            [own.as_str(), all.as_str()],
+            ToggleSelectorLayout::default(),
+            &CMD_HAMMER_SWING_TARGET,
+        );
     }
 
     let feet_row = next_row(&mut box_area);

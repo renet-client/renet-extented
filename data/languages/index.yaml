@@ -339,3 +339,5 @@ languages:
   "Stretches the image without lowering render resolution, keeping picture sharpness and detail intact (unlike stretching via a lower screen resolution).": ""
   "Pistol FX": ""
   "Glow intensity": ""
+  "Unavailable on OpenGL, select Vulkan in graphics settings.": ""
+  "With OpenGL enabled, this effect has reduced visual quality compared to Vulkan. Select Vulkan in graphics settings for full shader effects.": ""

@@ -449,6 +449,8 @@ impl<W: Window> Backend for GlBackend<W> {
             quad_container_buffering: c.quad_container_buffering,
             uses_2d_texture_arrays: c.textures_2d_array,
             texture_arrays_support: c.textures_2d_array || c.textures_3d,
+            vulkan_fx_shaders: false,
+            vulkan_supported: false,
         }
     }
     fn error_string(&self) -> Option<String> {

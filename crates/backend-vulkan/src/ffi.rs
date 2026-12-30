@@ -40,6 +40,7 @@ pub struct VkCapsPod {
     pub quad_container_buffering: u8,
     pub uses_2d_texture_arrays: u8,
     pub texture_arrays_support: u8,
+    pub vulkan_fx_shaders: u8,
     pub context_major: i32,
     pub context_minor: i32,
     pub context_patch: i32,
@@ -137,6 +138,13 @@ unsafe extern "C" {
         state: *const VkStatePod,
         prim_type: u32,
         prim_count: usize,
+        vertices: *const c_void,
+    );
+    pub fn renet_vk_cmd_render_fx_quad(
+        ctx: *mut VkShimContext,
+        state: *const VkStatePod,
+        shader_id: u32,
+        params: *const f32,
         vertices: *const c_void,
     );
     pub fn renet_vk_cmd_create_buffer_object(
@@ -364,4 +372,5 @@ unsafe extern "C" {
         name: *mut *const c_char,
         gpu_type: *mut i32,
     );
+    pub fn renet_vk_probe_supported() -> i32;
 }

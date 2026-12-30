@@ -18,10 +18,13 @@ mod network_input_latency;
 mod notifications;
 mod other;
 mod qol;
+mod qol_hud;
 mod visuals;
+mod visuals_anim;
 mod visuals_bc;
 mod visuals_color;
 mod visuals_extra;
+mod visuals_freeze;
 mod visuals_fx;
 mod widgets;
 
@@ -38,10 +41,13 @@ use keystrokes_keysounds::KeystrokesKeysoundsUiState;
 use network_input::NetworkInputUiState;
 use notifications::NotificationCenterUiState;
 use other::OtherUiState;
+use qol_hud::QolHudUiState;
 use qol::{AccidentalPressUiState, ChatTranslationUiState, EnhancedChatUiState};
+use visuals_anim::VisualsAnimUiState;
 use visuals_bc::VisualsBcUiState;
 use visuals_color::VisualsColorUiState;
 use visuals_extra::VisualsExtraUiState;
+use visuals_freeze::VisualsFreezeUiState;
 use visuals_fx::VisualsFxUiState;
 
 use renet_graphics::{ColorRgba, Corners};
@@ -224,6 +230,8 @@ pub struct ExtentedUiState {
     pub(super) font_dir_btn: ButtonContainer,
     pub(super) font_size: ExtSliderState,
     pub(super) hammer_drop_down: ExtDropDownState,
+    pub(super) hammer_swing_drop_down: ExtDropDownState,
+    pub(super) hammer_swing_target: ExtToggleSelectorState,
     pub(super) white_feet_id: UiId,
     pub(super) jump_height_id: UiId,
     pub(super) jump_height_help_button: ButtonContainer,
@@ -267,8 +275,10 @@ pub struct ExtentedUiState {
     pub(super) hud_last_notify_offset_x: ExtSliderState,
     pub(super) hud_last_notify_offset_y: ExtSliderState,
     visuals_extra: VisualsExtraUiState,
+    visuals_anim: VisualsAnimUiState,
     visuals_bc: VisualsBcUiState,
     visuals_color: VisualsColorUiState,
+    visuals_freeze: VisualsFreezeUiState,
     visuals_fx: VisualsFxUiState,
     cursor_fx: CursorFxUiState,
     floating_chat: FloatingChatUiState,
@@ -302,6 +312,7 @@ pub struct ExtentedUiState {
     info_panel: InfoPanelUiState,
     notifications: NotificationCenterUiState,
     qol_extra: QolExtraUiState,
+    qol_hud: QolHudUiState,
     chat_filter: ChatFilterUiState,
     bind_wheel: BindWheelUiState,
     pub(super) gores_mode_id: UiId,
@@ -326,6 +337,8 @@ impl Default for ExtentedUiState {
             font_dir_btn: ButtonContainer::new(),
             font_size: ExtSliderState::default(),
             hammer_drop_down: ExtDropDownState::default(),
+            hammer_swing_drop_down: ExtDropDownState::default(),
+            hammer_swing_target: ExtToggleSelectorState::default(),
             white_feet_id: UiId::new_unique(),
             jump_height_id: UiId::new_unique(),
             jump_height_help_button: ButtonContainer::new(),
@@ -373,8 +386,10 @@ impl Default for ExtentedUiState {
             hud_last_notify_offset_x: ExtSliderState::default(),
             hud_last_notify_offset_y: ExtSliderState::default(),
             visuals_extra: VisualsExtraUiState::default(),
+            visuals_anim: VisualsAnimUiState::default(),
             visuals_bc: VisualsBcUiState::default(),
             visuals_color: VisualsColorUiState::default(),
+            visuals_freeze: VisualsFreezeUiState::default(),
             visuals_fx: VisualsFxUiState::default(),
             cursor_fx: CursorFxUiState::default(),
             floating_chat: FloatingChatUiState::default(),
@@ -408,6 +423,7 @@ impl Default for ExtentedUiState {
             info_panel: InfoPanelUiState::default(),
             notifications: NotificationCenterUiState::default(),
             qol_extra: QolExtraUiState::default(),
+            qol_hud: QolHudUiState::default(),
             chat_filter: ChatFilterUiState::default(),
             bind_wheel: BindWheelUiState::default(),
             gores_mode_id: UiId::new_unique(),

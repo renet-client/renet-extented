@@ -1820,6 +1820,7 @@ void main()\n\
                 prim_count,
                 vertices,
             } => self.cmd_render_tex3d(state, *prim_type, *prim_count as u32, vertices),
+            Command::RenderFxQuad { .. } => {}
             Command::TrySwapAndReadPixel {
                 position, color, ..
             } => {

@@ -3,33 +3,35 @@
 use renet_graphics::{ColorRgba, Corners, LineItem};
 use renet_text::{TEXTALIGN_MC, TEXTALIGN_ML};
 use renet_ui::{
-    BUTTONFLAG_LEFT, BUTTONFLAG_NONE, LabelProperties, ScrollRegion, UiCtx, UiId, UiRect,
+    BUTTONFLAG_LEFT, BUTTONFLAG_NONE, ButtonContainer, LabelProperties, ScrollRegion, UiCtx, UiId,
+    UiRect,
 };
 
 use super::ExtentedUiHost;
 use super::widgets::{
-    ExtColorPickerState, ExtDropDownState, ExtSliderState, ROW_HEIGHT, SectionBoxOptions,
-    begin_section_box, ext_checkbox, ext_color_picker, ext_dropdown, ext_slider, next_row,
-    next_rows,
+    ExtColorPickerState, ExtDropDownState, ExtSliderState, OPENGL_CURSOR_LEGACY_WARNING,
+    ROW_HEIGHT, begin_opengl_warn_section_box_with, ext_checkbox, ext_color_picker, ext_dropdown,
+    ext_slider, next_row, next_rows,
 };
 use crate::commands::{
     CMD_CURSOR_CENTER_X, CMD_CURSOR_CENTER_Y, CMD_CURSOR_CLICK_ALPHA, CMD_CURSOR_CLICK_COLOR,
     CMD_CURSOR_CLICK_COLOR_MODE, CMD_CURSOR_CLICK_DURATION_MS, CMD_CURSOR_CLICK_FX,
-    CMD_CURSOR_CLICK_SIZE, CMD_CURSOR_CLICK_STYLE, CMD_CURSOR_TRAIL, CMD_CURSOR_TRAIL_ALPHA,
-    CMD_CURSOR_TRAIL_COLOR, CMD_CURSOR_TRAIL_COLOR_MODE, CMD_CURSOR_TRAIL_FADE,
-    CMD_CURSOR_TRAIL_HELIX_COUNT, CMD_CURSOR_TRAIL_LENGTH, CMD_CURSOR_TRAIL_SPARKLE_DENSITY,
-    CMD_CURSOR_TRAIL_SPARKLE_SIZE, CMD_CURSOR_TRAIL_SPARKLE_SPEED,
-    CMD_CURSOR_TRAIL_SPARKLE_SPREAD, CMD_CURSOR_TRAIL_STYLE, CMD_CURSOR_TRAIL_TAPER,
-    CMD_CURSOR_TRAIL_WIDTH, CMD_MENU_CURSOR_CENTER_X, CMD_MENU_CURSOR_CENTER_Y,
-    CMD_MENU_CURSOR_CLICK_ALPHA, CMD_MENU_CURSOR_CLICK_COLOR, CMD_MENU_CURSOR_CLICK_COLOR_MODE,
-    CMD_MENU_CURSOR_CLICK_DURATION_MS, CMD_MENU_CURSOR_CLICK_FX, CMD_MENU_CURSOR_CLICK_SIZE,
-    CMD_MENU_CURSOR_CLICK_STYLE, ExtCommandSpec, format_command_tooltip,
+    CMD_CURSOR_CLICK_SIZE, CMD_CURSOR_CLICK_STYLE, CMD_CURSOR_FX_LEGACY_FX, CMD_CURSOR_TRAIL,
+    CMD_CURSOR_TRAIL_ALPHA, CMD_CURSOR_TRAIL_COLOR, CMD_CURSOR_TRAIL_COLOR_MODE,
+    CMD_CURSOR_TRAIL_FADE, CMD_CURSOR_TRAIL_HELIX_COUNT, CMD_CURSOR_TRAIL_LENGTH,
+    CMD_CURSOR_TRAIL_SPARKLE_DENSITY, CMD_CURSOR_TRAIL_SPARKLE_SIZE,
+    CMD_CURSOR_TRAIL_SPARKLE_SPEED, CMD_CURSOR_TRAIL_SPARKLE_SPREAD, CMD_CURSOR_TRAIL_STYLE,
+    CMD_CURSOR_TRAIL_TAPER, CMD_CURSOR_TRAIL_WIDTH, CMD_MENU_CURSOR_CENTER_X,
+    CMD_MENU_CURSOR_CENTER_Y, CMD_MENU_CURSOR_CLICK_ALPHA, CMD_MENU_CURSOR_CLICK_COLOR,
+    CMD_MENU_CURSOR_CLICK_COLOR_MODE, CMD_MENU_CURSOR_CLICK_DURATION_MS,
+    CMD_MENU_CURSOR_CLICK_FX, CMD_MENU_CURSOR_CLICK_SIZE, CMD_MENU_CURSOR_CLICK_STYLE,
+    CMD_MENU_CURSOR_FX_LEGACY_FX, ExtCommandSpec, format_command_tooltip,
 };
 use crate::config::ExtentedConfig;
 use crate::features::{
     CURSOR_CLICK_COLOR_SOLID, DEFAULT_CURSOR_FX_COLOR, TEE_TAIL_COLOR_SOLID,
     TEE_TAIL_STYLE_CONSTELLATION, TEE_TAIL_STYLE_HELIX, TEE_TAIL_STYLE_NEW_YEAR,
-    TEE_TAIL_STYLE_SPARKLE_PIXELS, unpack_hsla_color,
+    TEE_TAIL_STYLE_PLASMA_ORBS, TEE_TAIL_STYLE_SPARKLE_PIXELS, unpack_hsla_color,
 };
 
 struct CursorClickGroupUiState {
@@ -74,6 +76,10 @@ impl Default for CenterCalibrationUiState {
 
 /// Persistent widget IDs and control states for game and menu cursor effects.
 pub(super) struct CursorFxUiState {
+    game_help_button: ButtonContainer,
+    menu_help_button: ButtonContainer,
+    game_legacy_id: UiId,
+    menu_legacy_id: UiId,
     trail_id: UiId,
     trail_fade_id: UiId,
     trail_taper_id: UiId,
@@ -97,6 +103,10 @@ pub(super) struct CursorFxUiState {
 impl Default for CursorFxUiState {
     fn default() -> Self {
         Self {
+            game_help_button: ButtonContainer::default(),
+            menu_help_button: ButtonContainer::default(),
+            game_legacy_id: UiId::new_unique(),
+            menu_legacy_id: UiId::new_unique(),
             trail_id: UiId::new_unique(),
             trail_fade_id: UiId::new_unique(),
             trail_taper_id: UiId::new_unique(),
@@ -157,6 +167,25 @@ fn click_group_rows(enabled: bool, color_mode: i32) -> usize {
     }
 }
 
+fn trail_style_extra_rows(style: i32, vulkan_fx: bool) -> usize {
+    if !vulkan_fx {
+        return match style {
+            TEE_TAIL_STYLE_SPARKLE_PIXELS
+            | TEE_TAIL_STYLE_NEW_YEAR
+            | TEE_TAIL_STYLE_CONSTELLATION => 4,
+            TEE_TAIL_STYLE_HELIX => 1,
+            _ => 0,
+        };
+    }
+    match style {
+        TEE_TAIL_STYLE_SPARKLE_PIXELS | TEE_TAIL_STYLE_CONSTELLATION => 4,
+        TEE_TAIL_STYLE_NEW_YEAR => 3,
+        TEE_TAIL_STYLE_PLASMA_ORBS => 2,
+        TEE_TAIL_STYLE_HELIX => 1,
+        _ => 0,
+    }
+}
+
 pub(super) fn render_game_cursor_fx_box(
     ui: &mut UiCtx<'_>,
     scroll: &mut ScrollRegion,
@@ -165,17 +194,12 @@ pub(super) fn render_game_cursor_fx_box(
     cfg: &mut ExtentedConfig,
     host: &mut dyn ExtentedUiHost,
 ) -> bool {
+    let supports_vk = ui.gfx.supports_vulkan_fx();
+    let use_new_vk = supports_vk && cfg.cursor_fx_legacy_fx == 0;
     let trail_on = cfg.cursor_trail != 0;
     let show_trail_color = trail_on && cfg.cursor_trail_color_mode == TEE_TAIL_COLOR_SOLID;
-    let trail_style_rows = if !trail_on {
-        0
-    } else if matches!(
-        cfg.cursor_trail_style,
-        TEE_TAIL_STYLE_SPARKLE_PIXELS | TEE_TAIL_STYLE_NEW_YEAR | TEE_TAIL_STYLE_CONSTELLATION
-    ) {
-        4
-    } else if cfg.cursor_trail_style == TEE_TAIL_STYLE_HELIX {
-        1
+    let trail_style_rows = if trail_on {
+        trail_style_extra_rows(cfg.cursor_trail_style, use_new_vk)
     } else {
         0
     };
@@ -186,15 +210,17 @@ pub(super) fn render_game_cursor_fx_box(
     };
     let click_rows = click_group_rows(cfg.cursor_click_fx != 0, cfg.cursor_click_color_mode);
     let show_calibration = trail_on || cfg.cursor_click_fx != 0;
+    let show_legacy = supports_vk && show_calibration;
     let cal_rows = if show_calibration { 3 } else { 0 };
 
-    let (mut area, clipped) = begin_section_box(
+    let (mut area, clipped) = begin_opengl_warn_section_box_with(
         ui,
         scroll,
         col,
         &host.localize("Game cursor FX"),
-        trail_rows + click_rows + cal_rows,
-        SectionBoxOptions::default(),
+        trail_rows + click_rows + cal_rows + usize::from(show_legacy),
+        &state.game_help_button,
+        OPENGL_CURSOR_LEGACY_WARNING,
         host,
     );
     if clipped {
@@ -202,6 +228,19 @@ pub(super) fn render_game_cursor_fx_box(
     }
 
     let mut changed = false;
+    if show_legacy {
+        let leg_row = next_row(&mut area);
+        changed |= ext_checkbox(
+            ui,
+            host,
+            state.game_legacy_id,
+            &host.localize("Legacy effects"),
+            &mut cfg.cursor_fx_legacy_fx,
+            &leg_row,
+            ROW_HEIGHT,
+            &CMD_CURSOR_FX_LEGACY_FX,
+        );
+    }
     let trail_row = next_row(&mut area);
     changed |= ext_checkbox(
         ui,
@@ -214,7 +253,15 @@ pub(super) fn render_game_cursor_fx_box(
         &CMD_CURSOR_TRAIL,
     );
     if trail_on {
-        changed |= render_cursor_trail_options(ui, &mut area, state, cfg, show_trail_color, host);
+        changed |= render_cursor_trail_options(
+            ui,
+            &mut area,
+            state,
+            cfg,
+            show_trail_color,
+            use_new_vk,
+            host,
+        );
     }
 
     changed |= render_cursor_click_group(
@@ -230,6 +277,7 @@ pub(super) fn render_game_cursor_fx_box(
         &mut cfg.cursor_click_alpha,
         &mut cfg.cursor_click_duration_ms,
         &GAME_CLICK_CMDS,
+        use_new_vk,
         host,
     );
     if show_calibration {
@@ -263,25 +311,44 @@ pub(super) fn render_menu_cursor_fx_box(
     cfg: &mut ExtentedConfig,
     host: &mut dyn ExtentedUiHost,
 ) -> bool {
+    let supports_vk = ui.gfx.supports_vulkan_fx();
+    let use_new_vk = supports_vk && cfg.menu_cursor_fx_legacy_fx == 0;
     let show_calibration = cfg.menu_cursor_click_fx != 0;
+    let show_legacy = supports_vk && show_calibration;
     let rows = click_group_rows(
         cfg.menu_cursor_click_fx != 0,
         cfg.menu_cursor_click_color_mode,
-    ) + if show_calibration { 3 } else { 0 };
-    let (mut area, clipped) = begin_section_box(
+    ) + if show_calibration { 3 } else { 0 }
+        + usize::from(show_legacy);
+    let (mut area, clipped) = begin_opengl_warn_section_box_with(
         ui,
         scroll,
         col,
         &host.localize("Menu cursor FX"),
         rows,
-        SectionBoxOptions::default(),
+        &state.menu_help_button,
+        OPENGL_CURSOR_LEGACY_WARNING,
         host,
     );
     if clipped {
         return false;
     }
 
-    let mut changed = render_cursor_click_group(
+    let mut changed = false;
+    if show_legacy {
+        let leg_row = next_row(&mut area);
+        changed |= ext_checkbox(
+            ui,
+            host,
+            state.menu_legacy_id,
+            &host.localize("Legacy effects"),
+            &mut cfg.menu_cursor_fx_legacy_fx,
+            &leg_row,
+            ROW_HEIGHT,
+            &CMD_MENU_CURSOR_FX_LEGACY_FX,
+        );
+    }
+    changed |= render_cursor_click_group(
         ui,
         &mut area,
         &mut state.menu_click,
@@ -294,6 +361,7 @@ pub(super) fn render_menu_cursor_fx_box(
         &mut cfg.menu_cursor_click_alpha,
         &mut cfg.menu_cursor_click_duration_ms,
         &MENU_CLICK_CMDS,
+        use_new_vk,
         host,
     );
     if show_calibration {
@@ -325,6 +393,7 @@ fn render_cursor_trail_options(
     state: &mut CursorFxUiState,
     cfg: &mut ExtentedConfig,
     show_color: bool,
+    vulkan_fx: bool,
     host: &mut dyn ExtentedUiHost,
 ) -> bool {
     let mut changed = false;
@@ -352,15 +421,27 @@ fn render_cursor_trail_options(
         &CMD_CURSOR_TRAIL_TAPER,
     );
 
-    let style_options = [
-        host.localize("Simple"),
-        host.localize("Sparkle pixels"),
-        host.localize("Neon glow"),
-        host.localize("Helix"),
-        host.localize("Plasma orbs"),
-        host.localize("New Year"),
-        host.localize("Constellation"),
-    ];
+    let style_options = if vulkan_fx {
+        [
+            host.localize("Laser Trace"),
+            host.localize("Pixel Dust"),
+            host.localize("Comet Streak"),
+            host.localize("Orbital Stream"),
+            host.localize("Photon Pulse"),
+            host.localize("Cyber Trace"),
+            host.localize("Constellation"),
+        ]
+    } else {
+        [
+            host.localize("Simple"),
+            host.localize("Sparkle pixels"),
+            host.localize("Neon glow"),
+            host.localize("Helix"),
+            host.localize("Plasma orbs"),
+            host.localize("New Year"),
+            host.localize("Constellation"),
+        ]
+    };
     let style_refs: Vec<&str> = style_options.iter().map(String::as_str).collect();
     let style_row = next_row(area);
     let cur_style = cfg.cursor_trail_style.clamp(0, 6);
@@ -379,72 +460,96 @@ fn render_cursor_trail_options(
         changed = true;
     }
 
-    if matches!(
-        cfg.cursor_trail_style,
+    let style = cfg.cursor_trail_style;
+    let show_density = matches!(
+        style,
         TEE_TAIL_STYLE_SPARKLE_PIXELS | TEE_TAIL_STYLE_NEW_YEAR | TEE_TAIL_STYLE_CONSTELLATION
-    ) {
-        for (slider_state, val, label, min, max, unit, cmd) in [
-            (
-                &state.trail_sparkle_density,
-                &mut cfg.cursor_trail_sparkle_density,
-                "Particle density",
-                1,
-                8,
-                "",
-                &CMD_CURSOR_TRAIL_SPARKLE_DENSITY,
-            ),
-            (
-                &state.trail_sparkle_size,
-                &mut cfg.cursor_trail_sparkle_size,
-                "Particle size",
-                50,
-                250,
-                "%",
-                &CMD_CURSOR_TRAIL_SPARKLE_SIZE,
-            ),
-            (
-                &state.trail_sparkle_spread,
-                &mut cfg.cursor_trail_sparkle_spread,
-                "Particle spread",
-                20,
-                250,
-                "%",
-                &CMD_CURSOR_TRAIL_SPARKLE_SPREAD,
-            ),
-            (
-                &state.trail_sparkle_speed,
-                &mut cfg.cursor_trail_sparkle_speed,
-                "Animation speed",
-                0,
-                300,
-                "%",
-                &CMD_CURSOR_TRAIL_SPARKLE_SPEED,
-            ),
-        ] {
-            let row = next_row(area);
-            changed |= ext_slider(
-                ui,
-                host,
-                slider_state,
-                val,
-                &row,
-                &host.localize(label),
-                min,
-                max,
-                0,
-                unit,
-                cmd,
-            );
+    );
+    let show_size = show_density || (vulkan_fx && style == TEE_TAIL_STYLE_PLASMA_ORBS);
+    let show_spread = if vulkan_fx {
+        matches!(
+            style,
+            TEE_TAIL_STYLE_SPARKLE_PIXELS | TEE_TAIL_STYLE_CONSTELLATION
+        )
+    } else {
+        show_density
+    };
+    let show_speed = show_size;
+
+    for (enabled, slider_state, val, label, min, max, unit, cmd) in [
+        (
+            show_density,
+            &state.trail_sparkle_density,
+            &mut cfg.cursor_trail_sparkle_density,
+            "Particle density",
+            1,
+            8,
+            "",
+            &CMD_CURSOR_TRAIL_SPARKLE_DENSITY,
+        ),
+        (
+            show_size,
+            &state.trail_sparkle_size,
+            &mut cfg.cursor_trail_sparkle_size,
+            "Particle size",
+            50,
+            250,
+            "%",
+            &CMD_CURSOR_TRAIL_SPARKLE_SIZE,
+        ),
+        (
+            show_spread,
+            &state.trail_sparkle_spread,
+            &mut cfg.cursor_trail_sparkle_spread,
+            "Particle spread",
+            20,
+            250,
+            "%",
+            &CMD_CURSOR_TRAIL_SPARKLE_SPREAD,
+        ),
+        (
+            show_speed,
+            &state.trail_sparkle_speed,
+            &mut cfg.cursor_trail_sparkle_speed,
+            "Animation speed",
+            0,
+            300,
+            "%",
+            &CMD_CURSOR_TRAIL_SPARKLE_SPEED,
+        ),
+    ] {
+        if !enabled {
+            continue;
         }
-    } else if cfg.cursor_trail_style == TEE_TAIL_STYLE_HELIX {
+        let row = next_row(area);
+        changed |= ext_slider(
+            ui,
+            host,
+            slider_state,
+            val,
+            &row,
+            &host.localize(label),
+            min,
+            max,
+            0,
+            unit,
+            cmd,
+        );
+    }
+    if style == TEE_TAIL_STYLE_HELIX {
         let row = next_row(area);
         let cur = cfg.cursor_trail_helix_count.clamp(2, 4) - 2;
+        let label = if vulkan_fx {
+            "Orbital strands"
+        } else {
+            "Helix strands"
+        };
         let next = ext_dropdown(
             ui,
             host,
             &mut state.trail_helix_count,
             &row,
-            &host.localize("Helix strands"),
+            &host.localize(label),
             cur,
             &["2", "3", "4"],
             &CMD_CURSOR_TRAIL_HELIX_COUNT,
@@ -556,6 +661,7 @@ fn render_cursor_click_group(
     alpha: &mut i32,
     duration_ms: &mut i32,
     cmds: &ClickGroupCmds,
+    vulkan_fx: bool,
     host: &mut dyn ExtentedUiHost,
 ) -> bool {
     let mut changed = false;
@@ -574,14 +680,25 @@ fn render_cursor_click_group(
         return changed;
     }
 
-    let style_options = [
-        host.localize("Ripple ring"),
-        host.localize("Shockwave Nova"),
-        host.localize("Sparkle burst"),
-        host.localize("Magic circle"),
-        host.localize("Star burst"),
-        host.localize("New Year"),
-    ];
+    let style_options = if vulkan_fx {
+        [
+            host.localize("Sonar Ping"),
+            host.localize("Target Lock"),
+            host.localize("Glint Burst"),
+            host.localize("Magic circle"),
+            host.localize("Aperture Snap"),
+            host.localize("Chromatic Wave"),
+        ]
+    } else {
+        [
+            host.localize("Ripple ring"),
+            host.localize("Shockwave Nova"),
+            host.localize("Sparkle burst"),
+            host.localize("Magic circle"),
+            host.localize("Star burst"),
+            host.localize("New Year"),
+        ]
+    };
     let style_refs: Vec<&str> = style_options.iter().map(String::as_str).collect();
     let style_row = next_row(area);
     let cur_style = (*style).clamp(0, 5);

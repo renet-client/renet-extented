@@ -250,6 +250,35 @@ impl Semaphore {
     }
 }
 
+/// Built-in custom Vulkan FX fragment shader identifiers (`shaders/fx/*.frag`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[repr(u32)]
+pub enum FxShaderId {
+    BaseGlow = 0,
+    HookMagicTip = 1,
+    HookMagicRope = 2,
+    HookWind = 3,
+    HookRainbow = 4,
+    HookLightning = 5,
+    HookTether = 6,
+    HookBurst = 7,
+    HookGlow = 8,
+    SpawnFx = 9,
+    HammerHit = 10,
+    TeeTrail = 11,
+    WeaponLaser = 12,
+    CursorTrail = 13,
+    CursorClick = 14,
+    FrostOverlay = 15,
+    IceBlock = 16,
+}
+
+impl FxShaderId {
+    pub const fn as_u32(self) -> u32 {
+        self as u32
+    }
+}
+
 /// An out-parameter a backend fills in while processing a command (the C++
 /// commands carry raw pointers to the caller's stack for these).
 pub type Reply<T> = Arc<Mutex<T>>;
@@ -304,6 +333,13 @@ pub enum Command {
         prim_type: PrimitiveType,
         prim_count: usize,
         vertices: Vec<VertexTex3DStream>,
+    },
+    /// Vulkan-only custom fragment FX quad. Ignored on OpenGL backends.
+    RenderFxQuad {
+        state: State,
+        shader_id: FxShaderId,
+        params: [f32; 16],
+        vertices: [Vertex; 4],
     },
     CreateBufferObject {
         buffer_index: i32,
@@ -465,6 +501,7 @@ impl Command {
             Command::Clear { .. } => 40,
             Command::Render { .. } => 80,
             Command::RenderTex3D { .. } => 80,
+            Command::RenderFxQuad { .. } => 144,
             Command::CreateBufferObject { .. } => 48,
             Command::RecreateBufferObject { .. } => 48,
             Command::UpdateBufferObject { .. } => 48,

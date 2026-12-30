@@ -5,6 +5,7 @@ pub mod anti_latency;
 pub mod antiping_smoothing;
 pub mod auto_margin;
 pub mod auto_reply;
+pub mod bind_feed;
 pub mod bind_wheel;
 pub mod camera;
 pub mod chat_filter;
@@ -13,6 +14,7 @@ pub mod chat_translate;
 pub mod config_editor;
 pub mod cursor_draw;
 pub mod cursor_fx;
+pub mod death_spawn_fx;
 pub mod desktop_notify;
 pub mod detailed_votes;
 pub mod emote_wheel;
@@ -21,8 +23,10 @@ pub mod enhanced_console;
 pub mod fast_input;
 pub mod floating_chat;
 pub mod fonts;
+pub mod freeze_frost;
 pub mod freeze_kill;
 pub mod freeze_timer;
+pub mod freeze_world_fx;
 pub mod frozen_hammer;
 pub mod frozen_tees;
 pub mod gores;
@@ -30,6 +34,7 @@ mod gores_prediction;
 pub mod gradient;
 pub mod hammer;
 pub mod hammer_hit;
+pub mod hook_fx;
 pub mod hook_wheel;
 pub mod hud_weapon_anim;
 pub mod identity_hide;
@@ -184,6 +189,24 @@ pub use hammer_hit::{
     HAMMER_HIT_STYLE_BLACKHOLE, HAMMER_HIT_STYLE_MAGIC_CIRCLE, HAMMER_HIT_STYLE_NEW_YEAR,
     HAMMER_HIT_STYLE_NOVA, HAMMER_HIT_STYLE_PARTICLES, HAMMER_HIT_STYLE_SLASH, HammerHitFxTracker,
 };
+pub use death_spawn_fx::{
+    ANIM_TARGET_ALL, ANIM_TARGET_OWN, CapturedTeeLayer, CapturedTeePose, DEATH_ANIM_DISSOLVE,
+    DEATH_ANIM_OFF, DEATH_ANIM_SHATTER, DEFAULT_SPAWN_ANIM_COLOR, DeathSpawnFxTracker,
+    MaterializeState, SPAWN_ANIM_DIVINE_BEAM, SPAWN_ANIM_OFF, SPAWN_ANIM_WHITE_FLASH,
+    SpawnTeeVisual, should_hide_vanilla_death_particles, should_hide_vanilla_spawn_particles,
+};
+pub use hook_fx::{
+    DEFAULT_HOOK_BOLT_COLOR, DEFAULT_HOOK_MAGIC_COLOR, DEFAULT_HOOK_WIND_COLOR,
+    HOOK_STYLE_LIGHTNING, HOOK_STYLE_MAGIC, HOOK_STYLE_OFF, HOOK_STYLE_RAINBOW,
+    HOOK_STYLE_WHIRLWIND, HOOK_TARGET_ALL, HOOK_TARGET_OWN, HookClientSample, HookFxTracker,
+    should_apply_hook_fx,
+};
+pub use weapon_anim::{
+    DEFAULT_WEAPON_IDLE_DELAY_S, HAMMER_SWING_DOUBLE_SLASH, HAMMER_SWING_HEAVY_SLAM,
+    HAMMER_SWING_OFF, HAMMER_SWING_SPIN, WEAPON_IDLE_DELAY_MAX_S, WEAPON_IDLE_DELAY_MIN_S,
+    WEAPON_SWAP_BRIEF, WEAPON_SWAP_FULL, WEAPON_SWAP_NORMAL, WEAPON_SWAP_OFF, WEAPON_TARGET_ALL,
+    WEAPON_TARGET_OWN, WeaponAnimObserveInput, WeaponAnimPose, WeaponAnimTracker,
+};
 pub use info_panel::{
     ALL_INFO_PANEL_ITEMS, DEFAULT_INFO_PANEL_ACCENT_COLOR, DEFAULT_INFO_PANEL_BG_COLOR,
     DEFAULT_INFO_PANEL_BG_RGBA, DEFAULT_INFO_PANEL_LABEL_COLOR, DEFAULT_INFO_PANEL_ORDER,
@@ -314,11 +337,29 @@ pub use voting_ext::{
     find_vote_caller_id, format_auto_vote_far_message, is_map_change_vote,
     is_option_change_vote, parse_server_vote_chat,
 };
+pub mod screen_center;
 pub mod screen_stretch;
 pub mod shockwave;
 pub mod tee_elastic;
+pub mod tee_hitboxes;
+pub mod weapon_anim;
 pub mod weapon_fx;
 pub mod world_glow;
+pub use bind_feed::{BindFeedEntry, BindFeedTracker, render_bind_feed, wrap_bind_text};
+pub use freeze_frost::{FreezeFovZoom, FreezeFrostState, render_freeze_frost_overlay};
+pub use freeze_world_fx::{
+    DEFAULT_ICE_BLOCK_COLOR, FREEZE_ANIM_CRYSTALS, FREEZE_ANIM_FROST_NOVA, FREEZE_ANIM_OFF,
+    FREEZE_ANIM_SNOWFLAKES, FREEZE_TARGET_ALL, FREEZE_TARGET_OWN, FreezeWorldFxTracker,
+    render_frozen_ice_block, should_hide_vanilla_freeze_flakes,
+};
+pub use screen_center::{
+    DEFAULT_SCREEN_CENTER_COLOR, SCREEN_CENTER_MODE_GAME, SCREEN_CENTER_MODE_SCREEN,
+    compute_crosshair_segments, render_screen_center_lines,
+};
+pub use tee_hitboxes::{
+    TEE_COLLISION_RADIUS, TEE_HITBOX_TARGET_ALL, TEE_HITBOX_TARGET_OWN, TEE_HOOK_RADIUS,
+    TEE_SOLID_HALF, render_tee_hitboxes, should_hide_tee_model, should_render_tee_hitboxes,
+};
 pub use screen_stretch::{
     SCREEN_STRETCH_1_1, SCREEN_STRETCH_16_9, SCREEN_STRETCH_16_10, SCREEN_STRETCH_21_9,
     SCREEN_STRETCH_4_3, SCREEN_STRETCH_5_4, SCREEN_STRETCH_CUSTOM, SCREEN_STRETCH_OFF, StretchScope,

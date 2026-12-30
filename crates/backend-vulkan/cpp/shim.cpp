@@ -6,6 +6,7 @@
 
 #include <engine/client/backend/backend_base.h>
 #include <engine/client/backend/vulkan/backend_vulkan.h>
+#include <vulkan_fx.h>
 #include <engine/client/backend_sdl.h>
 #include <engine/client/graphics_threaded.h>
 #include <engine/graphics.h>
@@ -13,6 +14,8 @@
 #include <engine/storage.h>
 
 #include <SDL_video.h>
+#include <vulkan/vk_platform.h>
+#include <vulkan/vulkan_core.h>
 
 #include <algorithm>
 #include <atomic>
@@ -272,6 +275,7 @@ struct VkCapsPod
 	uint8_t quad_container_buffering;
 	uint8_t uses_2d_texture_arrays;
 	uint8_t texture_arrays_support;
+	uint8_t vulkan_fx_shaders;
 	int32_t context_major;
 	int32_t context_minor;
 	int32_t context_patch;
@@ -419,6 +423,7 @@ int32_t renet_vk_init(
 	pCapsOut->quad_container_buffering = Caps.m_QuadContainerBuffering ? 1 : 0;
 	pCapsOut->uses_2d_texture_arrays = Caps.m_2DArrayTextures ? 1 : 0;
 	pCapsOut->texture_arrays_support = (Caps.m_2DArrayTextures || Caps.m_2DArrayTexturesAsExtension) ? 1 : 0;
+	pCapsOut->vulkan_fx_shaders = 1;
 	pCapsOut->context_major = Caps.m_ContextMajor;
 	pCapsOut->context_minor = Caps.m_ContextMinor;
 	pCapsOut->context_patch = Caps.m_ContextPatch;
@@ -585,6 +590,23 @@ void renet_vk_cmd_render_tex3d(
 	pCmd->m_PrimType = MakePrim(PrimType);
 	pCmd->m_PrimCount = (unsigned)PrimCount;
 	pCmd->m_pVertices = (CCommandBuffer::SVertexTex3DStream *)const_cast<void *>(pVertices);
+	RunSingleCommand(pCtx, pCmd);
+}
+
+void renet_vk_cmd_render_fx_quad(
+	VkShimContext *pCtx,
+	const VkStatePod *pState,
+	uint32_t ShaderId,
+	const float *pParams,
+	const void *pVertices)
+{
+	auto *pCmd = pCtx->m_Arena.Alloc<SCommand_RenderFxQuad>();
+	pCmd->m_State = ToState(pState);
+	pCmd->m_ShaderId = ShaderId;
+	if(pParams)
+		memcpy(pCmd->m_aParams, pParams, sizeof(pCmd->m_aParams));
+	if(pVertices)
+		memcpy(pCmd->m_aVertices, pVertices, sizeof(pCmd->m_aVertices));
 	RunSingleCommand(pCtx, pCmd);
 }
 
@@ -1139,6 +1161,72 @@ void renet_vk_auto_gpu(const VkShimContext *pCtx, const char **ppName, int32_t *
 {
 	*ppName = pCtx->m_GpuList.m_AutoGpu.m_aName;
 	*pType = (int32_t)pCtx->m_GpuList.m_AutoGpu.m_GpuType;
+}
+
+int32_t renet_vk_probe_supported()
+{
+	uint32_t ExtCount = 0;
+	bool HasPortability = false;
+	if(vkEnumerateInstanceExtensionProperties(nullptr, &ExtCount, nullptr) == VK_SUCCESS && ExtCount > 0)
+	{
+		std::vector<VkExtensionProperties> vExts(ExtCount);
+		if(vkEnumerateInstanceExtensionProperties(nullptr, &ExtCount, vExts.data()) == VK_SUCCESS)
+		{
+			for(const auto &Ext : vExts)
+			{
+				if(std::strcmp(Ext.extensionName, "VK_KHR_portability_enumeration") == 0)
+				{
+					HasPortability = true;
+					break;
+				}
+			}
+		}
+	}
+
+	VkApplicationInfo AppInfo = {};
+	AppInfo.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
+	AppInfo.pApplicationName = "ReNet Extented";
+	AppInfo.applicationVersion = 1;
+	AppInfo.pEngineName = "DDNet-Vulkan";
+	AppInfo.engineVersion = 1;
+	AppInfo.apiVersion = VK_API_VERSION_1_1;
+
+	const char *pPortabilityExt = "VK_KHR_portability_enumeration";
+	VkInstanceCreateInfo CreateInfo = {};
+	CreateInfo.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
+	CreateInfo.pApplicationInfo = &AppInfo;
+	if(HasPortability)
+	{
+		CreateInfo.flags = 0x00000001u; // VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR
+		CreateInfo.enabledExtensionCount = 1;
+		CreateInfo.ppEnabledExtensionNames = &pPortabilityExt;
+	}
+
+	VkInstance Instance = VK_NULL_HANDLE;
+	if(vkCreateInstance(&CreateInfo, nullptr, &Instance) != VK_SUCCESS || Instance == VK_NULL_HANDLE)
+		return 0;
+
+	int32_t Supported = 0;
+	uint32_t DevCount = 0;
+	if(vkEnumeratePhysicalDevices(Instance, &DevCount, nullptr) == VK_SUCCESS && DevCount > 0)
+	{
+		std::vector<VkPhysicalDevice> vDevs(DevCount);
+		if(vkEnumeratePhysicalDevices(Instance, &DevCount, vDevs.data()) == VK_SUCCESS)
+		{
+			for(VkPhysicalDevice Dev : vDevs)
+			{
+				VkPhysicalDeviceProperties Props = {};
+				vkGetPhysicalDeviceProperties(Dev, &Props);
+				if(Props.apiVersion >= VK_API_VERSION_1_1)
+				{
+					Supported = 1;
+					break;
+				}
+			}
+		}
+	}
+	vkDestroyInstance(Instance, nullptr);
+	return Supported;
 }
 
 } // extern "C"

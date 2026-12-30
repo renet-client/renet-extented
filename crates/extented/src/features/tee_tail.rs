@@ -3,7 +3,7 @@
 use std::f32::consts::TAU;
 
 use renet_game::vmath::{Vec2, distance, dot, mix, normalize};
-use renet_graphics::{ColorRgba, FreeformItem, Graphics, LineItem};
+use renet_graphics::{ColorRgba, FreeformItem, FxShaderId, Graphics, LineItem, QuadItem};
 use renet_protocol::system::MAX_CLIENTS;
 use renet_ui::color::{ColorHsla, hsl_to_rgb};
 
@@ -79,10 +79,11 @@ pub(crate) struct TrailRenderParams {
     pub min_width_scale: f32,
     pub constellation_min_spacing: f32,
     pub constellation_max_link_dist: f32,
+    pub use_vulkan_fx: bool,
 }
 
 impl TrailRenderParams {
-    pub(crate) fn from_tee_tail(cfg: &ExtentedConfig) -> Self {
+    pub(crate) fn from_tee_tail(cfg: &ExtentedConfig, use_vulkan_fx: bool) -> Self {
         let spread_mul = cfg.tee_tail_sparkle_spread.clamp(20, 250) as f32 / 100.0;
         Self {
             style: cfg.tee_tail_style,
@@ -96,6 +97,7 @@ impl TrailRenderParams {
             min_width_scale: 1.0,
             constellation_min_spacing: 16.0,
             constellation_max_link_dist: (125.0 * spread_mul).clamp(55.0, 260.0),
+            use_vulkan_fx,
         }
     }
 }
@@ -168,7 +170,8 @@ impl TeeTailTracker {
         }
 
         let time_ticks = start_tick as f32 + intra;
-        let params = TrailRenderParams::from_tee_tail(cfg);
+        let use_vk = gfx.supports_vulkan_fx() && cfg.tee_tail_legacy_fx == 0;
+        let params = TrailRenderParams::from_tee_tail(cfg, use_vk);
         render_trail_nodes_with_style(gfx, &params, input.client_id, time_ticks, &mut nodes);
     }
 
@@ -336,7 +339,7 @@ pub(crate) fn render_trail_nodes_with_style(
         }
         _ => {
             compute_simple_ribbon_edges(nodes);
-            draw_simple_trail(gfx, params.width == 0, nodes);
+            draw_simple_trail(gfx, params.width == 0, params.use_vulkan_fx, nodes);
         }
     }
 }
@@ -394,7 +397,7 @@ fn compute_simple_ribbon_edges(nodes: &mut [TrailNode]) {
 }
 
 /// Computes seamless symmetric vertices without bevel flips so additive passes never double-blend at joints.
-fn compute_seamless_edges(
+pub(super) fn compute_seamless_edges(
     nodes: &mut [TrailNode],
     width_scale: f32,
     min_width: f32,
@@ -427,7 +430,7 @@ fn compute_seamless_edges(
     }
 }
 
-fn should_skip_segment(nodes: &[TrailNode], i: usize) -> bool {
+pub(super) fn should_skip_segment(nodes: &[TrailNode], i: usize) -> bool {
     let cur = &nodes[i];
     let next = &nodes[i + 1];
     let dist = distance(cur.unmoved_pos, next.unmoved_pos);
@@ -446,7 +449,18 @@ fn should_skip_segment(nodes: &[TrailNode], i: usize) -> bool {
     false
 }
 
-fn draw_simple_trail(gfx: &mut Graphics, line_mode: bool, nodes: &[TrailNode]) {
+fn draw_simple_trail(
+    gfx: &mut Graphics,
+    line_mode: bool,
+    use_vulkan_fx: bool,
+    nodes: &[TrailNode],
+) {
+    if !line_mode && use_vulkan_fx {
+        let mut vulkan_nodes = nodes.to_vec();
+        gfx.blend_normal();
+        draw_vulkan_ribbon_layer(gfx, &mut vulkan_nodes, 1.0, 1.0, 1.0, 1.0, 0.0, 4.5, 2.2);
+        return;
+    }
     gfx.texture_clear();
     if line_mode {
         gfx.lines_begin();
@@ -481,7 +495,7 @@ fn draw_simple_trail(gfx: &mut Graphics, line_mode: bool, nodes: &[TrailNode]) {
     }
 }
 
-fn draw_seamless_ribbon_layer(
+fn draw_vulkan_ribbon_layer(
     gfx: &mut Graphics,
     nodes: &mut [TrailNode],
     width_scale: f32,
@@ -489,7 +503,90 @@ fn draw_seamless_ribbon_layer(
     soft_taper_pow: f32,
     alpha_scale: f32,
     white_mix: f32,
+    core_sharp: f32,
+    aura_falloff: f32,
 ) {
+    compute_seamless_edges(nodes, width_scale, min_width, soft_taper_pow);
+    let to_gfx = |v: Vec2| renet_graphics::Vec2::new(v.x, v.y);
+    let uvs = [
+        renet_graphics::Vec2::new(0.0, 0.0),
+        renet_graphics::Vec2::new(1.0, 0.0),
+        renet_graphics::Vec2::new(1.0, 1.0),
+        renet_graphics::Vec2::new(0.0, 1.0),
+    ];
+    let params = [
+        core_sharp,
+        aura_falloff,
+        white_mix,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+    ];
+    for i in 0..(nodes.len() - 1) {
+        if should_skip_segment(nodes, i) {
+            continue;
+        }
+        let cur = &nodes[i];
+        let next = &nodes[i + 1];
+        let cross = dot(cur.top - cur.pos, next.top - next.pos);
+        let (ntop, nbot) = if cross < 0.0 {
+            (next.bot, next.top)
+        } else {
+            (next.top, next.bot)
+        };
+        let mut c_cur = cur.col;
+        c_cur.a *= alpha_scale;
+        let mut c_next = next.col;
+        c_next.a *= alpha_scale;
+        gfx.draw_fx_freeform(
+            FxShaderId::TeeTrail,
+            [
+                to_gfx(cur.top),
+                to_gfx(ntop),
+                to_gfx(nbot),
+                to_gfx(cur.bot),
+            ],
+            uvs,
+            [c_cur, c_next, c_next, c_cur],
+            params,
+        );
+    }
+}
+
+fn draw_seamless_ribbon_layer(
+    gfx: &mut Graphics,
+    use_vulkan_fx: bool,
+    nodes: &mut [TrailNode],
+    width_scale: f32,
+    min_width: f32,
+    soft_taper_pow: f32,
+    alpha_scale: f32,
+    white_mix: f32,
+) {
+    if use_vulkan_fx {
+        draw_vulkan_ribbon_layer(
+            gfx,
+            nodes,
+            width_scale,
+            min_width,
+            soft_taper_pow,
+            alpha_scale,
+            white_mix,
+            8.0,
+            2.6,
+        );
+        return;
+    }
     compute_seamless_edges(nodes, width_scale, min_width, soft_taper_pow);
     gfx.quads_begin();
     for i in 0..(nodes.len() - 1) {
@@ -525,7 +622,16 @@ fn draw_sparkle_pixels_trail(
     let mw = params.min_width_scale;
     gfx.texture_clear();
     gfx.blend_additive();
-    draw_seamless_ribbon_layer(gfx, nodes, 0.52, 4.5 * mw, 0.9, 0.24, 0.1);
+    draw_seamless_ribbon_layer(
+        gfx,
+        params.use_vulkan_fx,
+        nodes,
+        0.52,
+        4.5 * mw,
+        0.9,
+        0.24,
+        0.1,
+    );
 
     let density = params.sparkle_density.clamp(1, 8) as u32;
     let size_mul = params.sparkle_size.clamp(50, 250) as f32 / 100.0;
@@ -533,8 +639,16 @@ fn draw_sparkle_pixels_trail(
     let speed_mul = params.sparkle_speed.clamp(0, 300) as f32 / 100.0;
     let base_spread = (params.width.clamp(0, 20) as f32).max(5.0 * mw) * spread_mul;
     let len_f = nodes.len().max(2) as f32;
+    let vk_fx = params.use_vulkan_fx;
 
-    gfx.quads_begin();
+    if !vk_fx {
+        gfx.quads_begin();
+    }
+    let mut vk_star_p = [0.0f32; 16];
+    vk_star_p[0] = 9.0;
+    vk_star_p[1] = 12.0;
+    vk_star_p[2] = 0.78;
+    vk_star_p[3] = 1.0;
     for i in 1..(nodes.len() - 1) {
         if should_skip_segment(nodes, i - 1) {
             continue;
@@ -569,21 +683,35 @@ fn draw_sparkle_pixels_trail(
                 (1.4 + h2 * 2.3) * (0.45 + (base_spread / spread_mul) * 0.04) * size_mul * (0.35 + 0.65 * taper);
             let rot = h1 * TAU + age * (h2 - 0.5) * 0.25;
 
-            let col = mix_to_white_alpha(node.col, twinkle * 0.72, 0.55 + 0.45 * twinkle);
-            gfx.set_color(col);
-            emit_rotated_quad(gfx, center, size, size, rot);
+            if vk_fx {
+                let sz = size * (2.6 + 1.4 * twinkle);
+                let col = mix_to_white_alpha(node.col, twinkle * 0.45, 0.55 + 0.45 * twinkle);
+                gfx.draw_fx_quad(
+                    FxShaderId::TeeTrail,
+                    QuadItem::new(center.x, center.y, sz, sz),
+                    rot,
+                    col,
+                    vk_star_p,
+                );
+            } else {
+                let col = mix_to_white_alpha(node.col, twinkle * 0.72, 0.55 + 0.45 * twinkle);
+                gfx.set_color(col);
+                emit_rotated_quad(gfx, center, size, size, rot);
 
-            if k == 0 || h2 > 0.65 {
-                let star_len = size * (2.2 + 1.3 * twinkle);
-                let star_w = (size * 0.34).max(0.9);
-                let glint = mix_to_white_alpha(node.col, 0.78, 0.45 + 0.55 * twinkle);
-                gfx.set_color(glint);
-                emit_rotated_quad(gfx, center, star_len, star_w, rot);
-                emit_rotated_quad(gfx, center, star_w, star_len, rot);
+                if k == 0 || h2 > 0.65 {
+                    let star_len = size * (2.2 + 1.3 * twinkle);
+                    let star_w = (size * 0.34).max(0.9);
+                    let glint = mix_to_white_alpha(node.col, 0.78, 0.45 + 0.55 * twinkle);
+                    gfx.set_color(glint);
+                    emit_rotated_quad(gfx, center, star_len, star_w, rot);
+                    emit_rotated_quad(gfx, center, star_w, star_len, rot);
+                }
             }
         }
     }
-    gfx.quads_end();
+    if !vk_fx {
+        gfx.quads_end();
+    }
     gfx.blend_normal();
     gfx.set_color_rgba(1.0, 1.0, 1.0, 1.0);
 }
@@ -600,9 +728,36 @@ fn draw_neon_glow_trail(
     gfx.blend_additive();
     // Use proportional taper exponent (0.72 on core) so the inner core fades cleanly to the tip
     // without shrinking prematurely or leaving additive joint seams.
-    draw_seamless_ribbon_layer(gfx, nodes, 2.35, 6.0 * mw, 1.0, 0.18, 0.05);
-    draw_seamless_ribbon_layer(gfx, nodes, 1.0, 5.0 * mw, 0.88, 0.62, 0.18);
-    draw_seamless_ribbon_layer(gfx, nodes, 0.40, 4.0 * mw, 0.72, 0.88, 0.82);
+    draw_seamless_ribbon_layer(
+        gfx,
+        params.use_vulkan_fx,
+        nodes,
+        2.35,
+        6.0 * mw,
+        1.0,
+        0.18,
+        0.05,
+    );
+    draw_seamless_ribbon_layer(
+        gfx,
+        params.use_vulkan_fx,
+        nodes,
+        1.0,
+        5.0 * mw,
+        0.88,
+        0.62,
+        0.18,
+    );
+    draw_seamless_ribbon_layer(
+        gfx,
+        params.use_vulkan_fx,
+        nodes,
+        0.40,
+        4.0 * mw,
+        0.72,
+        0.88,
+        0.82,
+    );
 
     let w_base = (params.width.clamp(0, 20) as f32).max(5.0 * mw);
     gfx.quads_begin();
@@ -652,7 +807,16 @@ fn draw_helix_trail(
 
     gfx.texture_clear();
     gfx.blend_additive();
-    draw_seamless_ribbon_layer(gfx, nodes, 0.34, 3.0 * mw, 1.0, 0.13, 0.25);
+    draw_seamless_ribbon_layer(
+        gfx,
+        params.use_vulkan_fx,
+        nodes,
+        0.34,
+        3.0 * mw,
+        1.0,
+        0.13,
+        0.25,
+    );
 
     let mut strand = Vec::with_capacity(count);
     for s in 0..strands {
@@ -676,8 +840,26 @@ fn draw_helix_trail(
         }
 
         let white_mix = if s == 0 { 0.52 } else { 0.24 };
-        draw_seamless_ribbon_layer(gfx, &mut strand, 1.9, 2.2 * mw, 0.85, 0.24, 0.08);
-        draw_seamless_ribbon_layer(gfx, &mut strand, 0.9, 1.4 * mw, 0.85, 0.86, white_mix);
+        draw_seamless_ribbon_layer(
+            gfx,
+            params.use_vulkan_fx,
+            &mut strand,
+            1.9,
+            2.2 * mw,
+            0.85,
+            0.24,
+            0.08,
+        );
+        draw_seamless_ribbon_layer(
+            gfx,
+            params.use_vulkan_fx,
+            &mut strand,
+            0.9,
+            1.4 * mw,
+            0.85,
+            0.86,
+            white_mix,
+        );
     }
 
     gfx.blend_normal();
@@ -693,11 +875,27 @@ fn draw_plasma_orbs_trail(
     let mw = params.min_width_scale;
     gfx.texture_clear();
     gfx.blend_additive();
-    draw_seamless_ribbon_layer(gfx, nodes, 0.42, 4.0 * mw, 0.9, 0.16, 0.15);
+    draw_seamless_ribbon_layer(
+        gfx,
+        params.use_vulkan_fx,
+        nodes,
+        0.42,
+        4.0 * mw,
+        0.9,
+        0.16,
+        0.15,
+    );
 
     let step = if nodes.len() > 45 { 2 } else { 1 };
     let min_w = (params.width.clamp(0, 20) as f32).max(5.0 * mw) * 0.4;
-    gfx.quads_begin();
+    let vk_fx = params.use_vulkan_fx;
+    let mut orb_p = [0.0f32; 16];
+    orb_p[0] = 2.2;
+    orb_p[1] = 1.25;
+    orb_p[2] = 1.4;
+    if !vk_fx {
+        gfx.quads_begin();
+    }
     let mut i = 1usize;
     while i < nodes.len() - 1 {
         if should_skip_segment(nodes, i - 1) {
@@ -708,18 +906,31 @@ fn draw_plasma_orbs_trail(
         let pulse = 0.82 + 0.24 * (time_ticks * 0.22 + node.tick as f32 * 0.65).sin();
         let radius = node.width.max(min_w * node.taper_scale) * 0.78 * pulse;
 
-        gfx.set_color(mix_to_white_alpha(node.col, 0.0, 0.18));
-        gfx.draw_circle(node.pos.x, node.pos.y, radius * 1.9, 14);
+        if vk_fx {
+            let sz = radius * 3.8;
+            gfx.draw_fx_quad(
+                FxShaderId::BaseGlow,
+                QuadItem::new(node.pos.x, node.pos.y, sz, sz),
+                0.0,
+                mix_to_white_alpha(node.col, 0.25, 0.85),
+                orb_p,
+            );
+        } else {
+            gfx.set_color(mix_to_white_alpha(node.col, 0.0, 0.18));
+            gfx.draw_circle(node.pos.x, node.pos.y, radius * 1.9, 14);
 
-        gfx.set_color(mix_to_white_alpha(node.col, 0.22, 0.56));
-        gfx.draw_circle(node.pos.x, node.pos.y, radius, 14);
+            gfx.set_color(mix_to_white_alpha(node.col, 0.22, 0.56));
+            gfx.draw_circle(node.pos.x, node.pos.y, radius, 14);
 
-        gfx.set_color(mix_to_white_alpha(node.col, 0.82, 0.86));
-        gfx.draw_circle(node.pos.x, node.pos.y, radius * 0.42, 10);
+            gfx.set_color(mix_to_white_alpha(node.col, 0.82, 0.86));
+            gfx.draw_circle(node.pos.x, node.pos.y, radius * 0.42, 10);
+        }
 
         i += step;
     }
-    gfx.quads_end();
+    if !vk_fx {
+        gfx.quads_end();
+    }
     gfx.blend_normal();
     gfx.set_color_rgba(1.0, 1.0, 1.0, 1.0);
 }
@@ -744,7 +955,16 @@ fn draw_new_year_trail(
     let mw = params.min_width_scale;
     gfx.texture_clear();
     gfx.blend_additive();
-    draw_seamless_ribbon_layer(gfx, nodes, 0.36, 3.0 * mw, 0.9, 0.10, 0.60);
+    draw_seamless_ribbon_layer(
+        gfx,
+        params.use_vulkan_fx,
+        nodes,
+        0.36,
+        3.0 * mw,
+        0.9,
+        0.10,
+        0.60,
+    );
 
     let density = params.sparkle_density.clamp(1, 8) as usize;
     let size_mul = params.sparkle_size.clamp(50, 250) as f32 / 100.0;
@@ -1055,7 +1275,7 @@ mod tests {
             tee_tail_sparkle_density: 6,
             ..ExtentedConfig::default()
         };
-        let params = TrailRenderParams::from_tee_tail(&cfg);
+        let params = TrailRenderParams::from_tee_tail(&cfg, true);
         let stars = collect_constellation_stars(&params, 0, 101.0, &nodes);
         assert!(stars.len() >= 3);
         assert!(has_segment_break(&nodes, 0, 15));

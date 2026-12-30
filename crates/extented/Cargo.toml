@@ -11,6 +11,7 @@ renet-console = { path = "../console" }
 renet-engine = { path = "../engine" }
 renet-game = { path = "../game" }
 renet-graphics = { path = "../graphics" }
+renet-image = { path = "../image" }
 renet-map = { path = "../map" }
 renet-net = { path = "../net" }
 renet-protocol = { path = "../protocol" }

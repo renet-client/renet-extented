@@ -940,6 +940,7 @@ impl Backend for SdlBackend {
                 }
                 Err(_) => {
                     log::warn!(target: "gfx", "Vulkan initialization failed, falling back to OpenGL 3.3");
+                    self.pending_warnings = None;
                     init.gl_major = 3;
                     init.gl_minor = 3;
                     init.gl_patch = 0;
@@ -1183,7 +1184,11 @@ impl Backend for SdlBackend {
     }
     fn caps(&self) -> BackendCaps {
         match &self.active {
-            Some(ActiveBackend::Gl(b)) => b.caps(),
+            Some(ActiveBackend::Gl(b)) => {
+                let mut caps = b.caps();
+                caps.vulkan_supported = renet_backend_vulkan::probe_vulkan_supported();
+                caps
+            }
             Some(ActiveBackend::Vulkan { vk, .. }) => vk.caps(),
             None => BackendCaps::default(),
         }

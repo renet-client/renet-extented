@@ -1468,6 +1468,7 @@ fn caps(tile: bool, quad: bool, arrays: bool, triangles: bool) -> BackendCaps {
         quad_container_buffering: quad,
         uses_2d_texture_arrays: false,
         texture_arrays_support: arrays,
+        vulkan_fx_shaders: false,
     }
 }
 

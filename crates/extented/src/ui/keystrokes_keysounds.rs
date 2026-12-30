@@ -326,12 +326,12 @@ pub(super) fn render_key_sounds_box(
         &vol_row,
         &host.localize("Volume"),
         10,
-        200,
+        500,
         0,
         "%",
         &CMD_KEY_SOUNDS_VOLUME,
     ) {
-        cfg.key_sounds_volume = cfg.key_sounds_volume.clamp(10, 200);
+        cfg.key_sounds_volume = cfg.key_sounds_volume.clamp(10, 500);
         changed = true;
     }
 

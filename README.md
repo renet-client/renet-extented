@@ -2,7 +2,9 @@
 
 > In active devlopement [Unfinished]
 
-An extended, feature-rich DDNet-compatible client written in Rust and built on top of **ReNet**. ReNet Extented combines original features with popular ideas from other clients for everyday gameplay across Linux, Windows, macOS, and Android.
+An extended, feature-rich DDNet-compatible client written in Rust and built on top of **ReNet**. ReNet Extented combines original features with popular ideas from other clients for everyday gameplay across Linux, Windows, macOS, and Android. 
+
+[Join the ReNet Discord server](https://discord.gg/NcYVANTs8P).
 
 ## Features
 
@@ -43,10 +45,6 @@ Special thanks to the projects and communities that inspired and shaped ReNet Ex
 - **T-Client**
 - **QmClient**
 - **ReNet**, **DDNet**, **DDRace**, and **Teeworlds**
-
-## Community
-
-- **Discord:** [Join the ReNet Discord server](https://discord.gg/NcYVANTs8P)
 
 ## License
 

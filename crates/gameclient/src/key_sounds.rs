@@ -59,7 +59,7 @@ const EMBEDDED_SAMPLES: [(KeySoundSample, &[u8]); KEY_SOUND_SAMPLE_COUNT] = [
 #[derive(Debug)]
 pub struct KeySounds {
     samples: [i32; KEY_SOUND_SAMPLE_COUNT],
-    channel_ready: bool,
+    last_channel_gain: f32,
     tracker: KeySoundsTracker,
 }
 
@@ -73,7 +73,7 @@ impl KeySounds {
     pub fn new() -> Self {
         Self {
             samples: [-1; KEY_SOUND_SAMPLE_COUNT],
-            channel_ready: false,
+            last_channel_gain: -1.0,
             tracker: KeySoundsTracker::default(),
         }
     }
@@ -124,15 +124,17 @@ impl KeySounds {
             return;
         }
 
-        if !self.channel_ready {
-            sound.set_channel(CHN_KEYS, 1.0, 0.0);
-            self.channel_ready = true;
+        let total_gain = (BASE_VOLUME * (ext.key_sounds_volume.clamp(10, 500) as f32 / 100.0))
+            .clamp(0.05, 2.5);
+        let channel_gain = total_gain.max(1.0);
+        if (channel_gain - self.last_channel_gain).abs() > 0.001 {
+            sound.set_channel(CHN_KEYS, channel_gain, 0.0);
+            self.last_channel_gain = channel_gain;
         }
         let sample_id = self.ensure_sample(sound, storage, sample);
         if sample_id != -1 {
-            let vol = (BASE_VOLUME * (ext.key_sounds_volume.clamp(10, 200) as f32 / 100.0))
-                .clamp(0.05, 1.0);
-            sound.play(CHN_KEYS, sample_id, 0, vol);
+            let voice_vol = (total_gain / channel_gain).clamp(0.05, 1.0);
+            sound.play(CHN_KEYS, sample_id, 0, voice_vol);
         }
     }
 }

@@ -1837,6 +1837,16 @@ pub const CMD_HAMMER_HIT_SIZE: ExtCommandSpec = ExtCommandSpec {
     },
     help: "Scale percentage of procedural hammer hit effects",
 };
+pub const CMD_HAMMER_HIT_GLOW: ExtCommandSpec = ExtCommandSpec {
+    name: "re_hammer_hit_glow",
+    legacy_name: "re_hammer_hit_glow",
+    kind: CommandValueKind::Int {
+        min: 25,
+        max: 250,
+        unit: "%",
+    },
+    help: "Glow brightness percentage of Vulkan hammer hit shader effects",
+};
 pub const CMD_DETAILED_VOTES_COUNTS: ExtCommandSpec = ExtCommandSpec {
     name: "re_detailed_votes_counts",
     legacy_name: "re_detailed_votes_counts",
@@ -2455,15 +2465,15 @@ pub const CMD_MENU_CURSOR_CLICK_STYLE: ExtCommandSpec = ExtCommandSpec {
     legacy_name: "re_menu_cursor_click_style",
     kind: CommandValueKind::Choice {
         choices: &[
-            "Ripple ring",
-            "Shockwave Nova",
-            "Sparkle burst",
+            "Sonar Ping",
+            "Target Lock",
+            "Glint Burst",
             "Magic circle",
-            "Star burst",
-            "New Year",
+            "Aperture Snap",
+            "Chromatic Wave",
         ],
     },
-    help: "Menu cursor click effect style",
+    help: "Menu cursor click effect style (OpenGL uses legacy styles)",
 };
 pub const CMD_MENU_CURSOR_CLICK_COLOR_MODE: ExtCommandSpec = ExtCommandSpec {
     name: "re_menu_cursor_click_color_mode",
@@ -2540,16 +2550,16 @@ pub const CMD_CURSOR_TRAIL_STYLE: ExtCommandSpec = ExtCommandSpec {
     legacy_name: "re_cursor_trail_style",
     kind: CommandValueKind::Choice {
         choices: &[
-            "Simple",
-            "Sparkle pixels",
-            "Neon glow",
-            "Helix",
-            "Plasma orbs",
-            "New Year",
+            "Laser Trace",
+            "Pixel Dust",
+            "Comet Streak",
+            "Orbital Stream",
+            "Photon Pulse",
+            "Cyber Trace",
             "Constellation",
         ],
     },
-    help: "Visual rendering style of the in-game cursor trail",
+    help: "Visual rendering style of the in-game cursor trail (OpenGL uses legacy styles)",
 };
 pub const CMD_CURSOR_TRAIL_COLOR_MODE: ExtCommandSpec = ExtCommandSpec {
     name: "re_cursor_trail_color_mode",
@@ -2668,15 +2678,15 @@ pub const CMD_CURSOR_CLICK_STYLE: ExtCommandSpec = ExtCommandSpec {
     legacy_name: "re_cursor_click_style",
     kind: CommandValueKind::Choice {
         choices: &[
-            "Ripple ring",
-            "Shockwave Nova",
-            "Sparkle burst",
+            "Sonar Ping",
+            "Target Lock",
+            "Glint Burst",
             "Magic circle",
-            "Star burst",
-            "New Year",
+            "Aperture Snap",
+            "Chromatic Wave",
         ],
     },
-    help: "In-game cursor click effect style",
+    help: "In-game cursor click effect style (OpenGL uses legacy styles)",
 };
 pub const CMD_CURSOR_CLICK_COLOR_MODE: ExtCommandSpec = ExtCommandSpec {
     name: "re_cursor_click_color_mode",
@@ -2925,7 +2935,7 @@ pub const CMD_KEY_SOUNDS_VOLUME: ExtCommandSpec = ExtCommandSpec {
     legacy_name: "re_key_sounds_volume",
     kind: CommandValueKind::Int {
         min: 10,
-        max: 200,
+        max: 500,
         unit: "%",
     },
     help: "Volume of keyboard key sounds",
@@ -4300,6 +4310,190 @@ pub const CMD_MOTION_BLUR_STRENGTH: ExtCommandSpec = ExtCommandSpec {
     },
     help: "Motion blur frame blending strength",
 };
+pub const CMD_VULKAN_NOTICE_SHOWN: ExtCommandSpec = ExtCommandSpec {
+    name: "re_vulkan_notice_shown",
+    legacy_name: "re_vulkan_notice_shown",
+    kind: CommandValueKind::Bool,
+    help: "Tracks whether the first-launch Vulkan recommendation notice has been processed",
+};
+pub const CMD_DEATH_SPAWN_LEGACY_FX: ExtCommandSpec = ExtCommandSpec {
+    name: "re_death_spawn_legacy_fx",
+    legacy_name: "re_death_spawn_legacy_fx",
+    kind: CommandValueKind::Bool,
+    help: "Use legacy non-shader death and respawn effects on Vulkan",
+};
+pub const CMD_HOOK_GLOW_LEGACY_FX: ExtCommandSpec = ExtCommandSpec {
+    name: "re_hook_glow_legacy_fx",
+    legacy_name: "re_hook_glow_legacy_fx",
+    kind: CommandValueKind::Bool,
+    help: "Use legacy non-shader hook glow effect on Vulkan",
+};
+pub const CMD_TEE_TAIL_LEGACY_FX: ExtCommandSpec = ExtCommandSpec {
+    name: "re_tee_tail_legacy_fx",
+    legacy_name: "re_tee_tail_legacy_fx",
+    kind: CommandValueKind::Bool,
+    help: "Use legacy non-shader tee tail effects on Vulkan",
+};
+pub const CMD_HAMMER_HIT_LEGACY_FX: ExtCommandSpec = ExtCommandSpec {
+    name: "re_hammer_hit_legacy_fx",
+    legacy_name: "re_hammer_hit_legacy_fx",
+    kind: CommandValueKind::Bool,
+    help: "Use legacy non-shader hammer hit effects on Vulkan",
+};
+pub const CMD_WEAPON_LASER_LEGACY_FX: ExtCommandSpec = ExtCommandSpec {
+    name: "re_weapon_laser_legacy_fx",
+    legacy_name: "re_weapon_laser_legacy_fx",
+    kind: CommandValueKind::Bool,
+    help: "Use legacy non-shader weapon laser effects on Vulkan",
+};
+pub const CMD_CURSOR_FX_LEGACY_FX: ExtCommandSpec = ExtCommandSpec {
+    name: "re_cursor_fx_legacy_fx",
+    legacy_name: "re_cursor_fx_legacy_fx",
+    kind: CommandValueKind::Bool,
+    help: "Use legacy game cursor trail and click effects on Vulkan",
+};
+pub const CMD_MENU_CURSOR_FX_LEGACY_FX: ExtCommandSpec = ExtCommandSpec {
+    name: "re_menu_cursor_fx_legacy_fx",
+    legacy_name: "re_menu_cursor_fx_legacy_fx",
+    kind: CommandValueKind::Bool,
+    help: "Use legacy menu cursor click effects on Vulkan",
+};
+pub const CMD_TEE_HITBOXES: ExtCommandSpec = ExtCommandSpec {
+    name: "re_tee_hitboxes",
+    legacy_name: "re_tee_hitboxes",
+    kind: CommandValueKind::Bool,
+    help: "Render physics hitboxes for tees (freeze point, solid box, collision, hook)",
+};
+pub const CMD_TEE_HITBOXES_TARGET: ExtCommandSpec = ExtCommandSpec {
+    name: "re_tee_hitboxes_target",
+    legacy_name: "re_tee_hitboxes_target",
+    kind: CommandValueKind::Choice {
+        choices: &["Own", "All"],
+    },
+    help: "Which players show tee hitboxes",
+};
+pub const CMD_TEE_HITBOXES_HIDE_TEE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_tee_hitboxes_hide_tee",
+    legacy_name: "re_tee_hitboxes_hide_tee",
+    kind: CommandValueKind::Bool,
+    help: "Hide tee models and weapons so only hitboxes are displayed",
+};
+pub const CMD_TEE_HITBOXES_FREEZE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_tee_hitboxes_freeze",
+    legacy_name: "re_tee_hitboxes_freeze",
+    kind: CommandValueKind::Bool,
+    help: "Show the tee center freeze tile hitbox marker",
+};
+pub const CMD_TEE_HITBOXES_SOLID: ExtCommandSpec = ExtCommandSpec {
+    name: "re_tee_hitboxes_solid",
+    legacy_name: "re_tee_hitboxes_solid",
+    kind: CommandValueKind::Bool,
+    help: "Show the 28x28 solid wall collision hitbox",
+};
+pub const CMD_TEE_HITBOXES_COLLISION: ExtCommandSpec = ExtCommandSpec {
+    name: "re_tee_hitboxes_collision",
+    legacy_name: "re_tee_hitboxes_collision",
+    kind: CommandValueKind::Bool,
+    help: "Show the tee-to-tee collision circle (radius 17.5 px)",
+};
+pub const CMD_TEE_HITBOXES_HOOK: ExtCommandSpec = ExtCommandSpec {
+    name: "re_tee_hitboxes_hook",
+    legacy_name: "re_tee_hitboxes_hook",
+    kind: CommandValueKind::Bool,
+    help: "Show the hook grab hitbox circle (radius 30 px)",
+};
+pub const CMD_TEE_HITBOXES_ALPHA: ExtCommandSpec = ExtCommandSpec {
+    name: "re_tee_hitboxes_alpha",
+    legacy_name: "re_tee_hitboxes_alpha",
+    kind: CommandValueKind::Int {
+        min: 10,
+        max: 100,
+        unit: "%",
+    },
+    help: "Tee hitbox overlay opacity percentage",
+};
+pub const CMD_SCREEN_CENTER: ExtCommandSpec = ExtCommandSpec {
+    name: "re_screen_center",
+    legacy_name: "re_screen_center",
+    kind: CommandValueKind::Bool,
+    help: "Draw edge-to-edge horizontal and vertical intersecting center lines",
+};
+pub const CMD_SCREEN_CENTER_MODE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_screen_center_mode",
+    legacy_name: "re_screen_center_mode",
+    kind: CommandValueKind::Choice {
+        choices: &["Relative to screen", "Relative to game"],
+    },
+    help: "Anchor mode for intersecting center lines",
+};
+pub const CMD_SCREEN_CENTER_COLOR: ExtCommandSpec = ExtCommandSpec {
+    name: "re_screen_center_color",
+    legacy_name: "re_screen_center_color",
+    kind: CommandValueKind::Color,
+    help: "Color of the screen center lines (packed HSLA)",
+};
+pub const CMD_SCREEN_CENTER_WIDTH: ExtCommandSpec = ExtCommandSpec {
+    name: "re_screen_center_width",
+    legacy_name: "re_screen_center_width",
+    kind: CommandValueKind::Int {
+        min: 1,
+        max: 20,
+        unit: "",
+    },
+    help: "Line thickness of the screen center crosshair",
+};
+pub const CMD_SCREEN_CENTER_ALPHA: ExtCommandSpec = ExtCommandSpec {
+    name: "re_screen_center_alpha",
+    legacy_name: "re_screen_center_alpha",
+    kind: CommandValueKind::Int {
+        min: 5,
+        max: 100,
+        unit: "%",
+    },
+    help: "Opacity percentage of the screen center lines",
+};
+pub const CMD_BIND_FEED: ExtCommandSpec = ExtCommandSpec {
+    name: "re_bind_feed",
+    legacy_name: "re_bind_feed",
+    kind: CommandValueKind::Bool,
+    help: "Display currently held bound commands comma-separated on screen",
+};
+pub const CMD_BIND_FEED_SHOW_KEYS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_bind_feed_show_keys",
+    legacy_name: "re_bind_feed_show_keys",
+    kind: CommandValueKind::Bool,
+    help: "Show the pressed key combination alongside each bind command",
+};
+pub const CMD_BIND_FEED_X: ExtCommandSpec = ExtCommandSpec {
+    name: "re_bind_feed_x",
+    legacy_name: "re_bind_feed_x",
+    kind: CommandValueKind::Int {
+        min: 0,
+        max: 100,
+        unit: "%",
+    },
+    help: "Horizontal screen position percentage for on-screen binds",
+};
+pub const CMD_BIND_FEED_Y: ExtCommandSpec = ExtCommandSpec {
+    name: "re_bind_feed_y",
+    legacy_name: "re_bind_feed_y",
+    kind: CommandValueKind::Int {
+        min: 0,
+        max: 100,
+        unit: "%",
+    },
+    help: "Vertical screen position percentage for on-screen binds",
+};
+pub const CMD_BIND_FEED_SIZE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_bind_feed_size",
+    legacy_name: "re_bind_feed_size",
+    kind: CommandValueKind::Int {
+        min: 3,
+        max: 12,
+        unit: "",
+    },
+    help: "Font size of on-screen bind entries",
+};
 pub const CMD_COLOR_CORRECTION: ExtCommandSpec = ExtCommandSpec {
     name: "re_color_correction",
     legacy_name: "re_color_correction",
@@ -4775,6 +4969,558 @@ pub const CMD_SCREEN_STRETCH_MENUS: ExtCommandSpec = ExtCommandSpec {
     help: "Apply aspect stretch to menus and UI panels",
 };
 
+// Death & respawn animations
+pub const CMD_DEATH_ANIM: ExtCommandSpec = ExtCommandSpec {
+    name: "re_death_anim",
+    legacy_name: "re_death_anim",
+    kind: CommandValueKind::Choice {
+        choices: &["Off", "Shatter", "Dissolve"],
+    },
+    help: "Death visual effect style",
+};
+pub const CMD_DEATH_ANIM_TARGET: ExtCommandSpec = ExtCommandSpec {
+    name: "re_death_anim_target",
+    legacy_name: "re_death_anim_target",
+    kind: CommandValueKind::Choice {
+        choices: &["Own", "All"],
+    },
+    help: "Which tees trigger custom death animations",
+};
+pub const CMD_DEATH_ANIM_DURATION: ExtCommandSpec = ExtCommandSpec {
+    name: "re_death_anim_duration",
+    legacy_name: "re_death_anim_duration",
+    kind: CommandValueKind::Int {
+        min: 200,
+        max: 2000,
+        unit: "ms",
+    },
+    help: "Duration of the death animation",
+};
+pub const CMD_DEATH_ANIM_HIDE_PARTICLES: ExtCommandSpec = ExtCommandSpec {
+    name: "re_death_anim_hide_particles",
+    legacy_name: "re_death_anim_hide_particles",
+    kind: CommandValueKind::Bool,
+    help: "Hide vanilla blood particles when custom death animation triggers",
+};
+pub const CMD_SPAWN_ANIM: ExtCommandSpec = ExtCommandSpec {
+    name: "re_spawn_anim",
+    legacy_name: "re_spawn_anim",
+    kind: CommandValueKind::Choice {
+        choices: &["Off", "Divine beam", "White flash"],
+    },
+    help: "Respawn visual effect style",
+};
+pub const CMD_SPAWN_ANIM_TARGET: ExtCommandSpec = ExtCommandSpec {
+    name: "re_spawn_anim_target",
+    legacy_name: "re_spawn_anim_target",
+    kind: CommandValueKind::Choice {
+        choices: &["Own", "All"],
+    },
+    help: "Which tees trigger custom respawn animations",
+};
+pub const CMD_SPAWN_ANIM_COLOR: ExtCommandSpec = ExtCommandSpec {
+    name: "re_spawn_anim_color",
+    legacy_name: "re_spawn_anim_color",
+    kind: CommandValueKind::Color,
+    help: "Tint color for respawn light beam and flash",
+};
+pub const CMD_SPAWN_ANIM_HIDE_PARTICLES: ExtCommandSpec = ExtCommandSpec {
+    name: "re_spawn_anim_hide_particles",
+    legacy_name: "re_spawn_anim_hide_particles",
+    kind: CommandValueKind::Bool,
+    help: "Hide vanilla spawn particles when custom respawn effect triggers",
+};
+
+// Hook VFX
+pub const CMD_HOOK_STYLE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_hook_style",
+    legacy_name: "re_hook_style",
+    kind: CommandValueKind::Choice {
+        choices: &[
+            "Off",
+            "Whirlwind",
+            "Magic",
+            "Rainbow",
+            "Lightning",
+        ],
+    },
+    help: "Procedural visual style for hooks, world grips, and tee grabs",
+};
+pub const CMD_HOOK_ROPE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_hook_rope",
+    legacy_name: "re_hook_rope",
+    kind: CommandValueKind::Bool,
+    help: "Render the hook chain in the chosen style",
+};
+pub const CMD_HOOK_TIP: ExtCommandSpec = ExtCommandSpec {
+    name: "re_hook_tip",
+    legacy_name: "re_hook_tip",
+    kind: CommandValueKind::Bool,
+    help: "Render the world grip effect at the hook tip",
+};
+pub const CMD_HOOK_TEE_GRAB: ExtCommandSpec = ExtCommandSpec {
+    name: "re_hook_tee_grab",
+    legacy_name: "re_hook_tee_grab",
+    kind: CommandValueKind::Bool,
+    help: "Render tether rings when hooking another tee",
+};
+pub const CMD_HOOK_TEE_GRAB_BOX: ExtCommandSpec = ExtCommandSpec {
+    name: "re_hook_tee_grab_box",
+    legacy_name: "re_hook_tee_grab_box",
+    kind: CommandValueKind::Bool,
+    help: "Render lock-on corner brackets when hooking another tee",
+};
+pub const CMD_HOOK_TARGET: ExtCommandSpec = ExtCommandSpec {
+    name: "re_hook_target",
+    legacy_name: "re_hook_target",
+    kind: CommandValueKind::Choice {
+        choices: &["Own", "All"],
+    },
+    help: "Which players receive hook FX",
+};
+pub const CMD_HOOK_CHARGE_TIME: ExtCommandSpec = ExtCommandSpec {
+    name: "re_hook_charge_time",
+    legacy_name: "re_hook_charge_time",
+    kind: CommandValueKind::Int {
+        min: 200,
+        max: 4000,
+        unit: "ms",
+    },
+    help: "Hold duration until the hook grip effect reaches full charge",
+};
+pub const CMD_HOOK_SIZE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_hook_size",
+    legacy_name: "re_hook_size",
+    kind: CommandValueKind::Int {
+        min: 50,
+        max: 200,
+        unit: "%",
+    },
+    help: "Scale of custom hook effects",
+};
+pub const CMD_HOOK_WIND_COLOR: ExtCommandSpec = ExtCommandSpec {
+    name: "re_hook_wind_color",
+    legacy_name: "re_hook_wind_color",
+    kind: CommandValueKind::Color,
+    help: "Whirlwind hook color",
+};
+pub const CMD_HOOK_WIND_BURST: ExtCommandSpec = ExtCommandSpec {
+    name: "re_hook_wind_burst",
+    legacy_name: "re_hook_wind_burst",
+    kind: CommandValueKind::Bool,
+    help: "Emit wind burst on hook grab",
+};
+pub const CMD_HOOK_WIND_EYE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_hook_wind_eye",
+    legacy_name: "re_hook_wind_eye",
+    kind: CommandValueKind::Bool,
+    help: "Draw spinning vortex eye at the hook tip",
+};
+pub const CMD_HOOK_WIND_DENSITY: ExtCommandSpec = ExtCommandSpec {
+    name: "re_hook_wind_density",
+    legacy_name: "re_hook_wind_density",
+    kind: CommandValueKind::Int {
+        min: 25,
+        max: 300,
+        unit: "%",
+    },
+    help: "Amount of wind arcs",
+};
+pub const CMD_HOOK_WIND_SPIN: ExtCommandSpec = ExtCommandSpec {
+    name: "re_hook_wind_spin",
+    legacy_name: "re_hook_wind_spin",
+    kind: CommandValueKind::Int {
+        min: 25,
+        max: 300,
+        unit: "%",
+    },
+    help: "Whirlwind rotation speed",
+};
+pub const CMD_HOOK_WIND_THICKNESS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_hook_wind_thickness",
+    legacy_name: "re_hook_wind_thickness",
+    kind: CommandValueKind::Int {
+        min: 25,
+        max: 300,
+        unit: "%",
+    },
+    help: "Whirlwind line thickness",
+};
+pub const CMD_HOOK_WIND_OPACITY: ExtCommandSpec = ExtCommandSpec {
+    name: "re_hook_wind_opacity",
+    legacy_name: "re_hook_wind_opacity",
+    kind: CommandValueKind::Int {
+        min: 10,
+        max: 100,
+        unit: "%",
+    },
+    help: "Whirlwind effect opacity",
+};
+pub const CMD_HOOK_WIND_LEAF_AMOUNT: ExtCommandSpec = ExtCommandSpec {
+    name: "re_hook_wind_leaf_amount",
+    legacy_name: "re_hook_wind_leaf_amount",
+    kind: CommandValueKind::Int {
+        min: 0,
+        max: 300,
+        unit: "%",
+    },
+    help: "Amount of swirling leaves",
+};
+pub const CMD_HOOK_WIND_DUST: ExtCommandSpec = ExtCommandSpec {
+    name: "re_hook_wind_dust",
+    legacy_name: "re_hook_wind_dust",
+    kind: CommandValueKind::Int {
+        min: 0,
+        max: 300,
+        unit: "%",
+    },
+    help: "Amount of wind dust motes",
+};
+pub const CMD_HOOK_MAGIC_COLOR: ExtCommandSpec = ExtCommandSpec {
+    name: "re_hook_magic_color",
+    legacy_name: "re_hook_magic_color",
+    kind: CommandValueKind::Color,
+    help: "Arcane magic hook primary color",
+};
+pub const CMD_HOOK_MAGIC_RUNES: ExtCommandSpec = ExtCommandSpec {
+    name: "re_hook_magic_runes",
+    legacy_name: "re_hook_magic_runes",
+    kind: CommandValueKind::Bool,
+    help: "Draw glowing runes in the magic circle and chain",
+};
+pub const CMD_HOOK_MAGIC_SPIN: ExtCommandSpec = ExtCommandSpec {
+    name: "re_hook_magic_spin",
+    legacy_name: "re_hook_magic_spin",
+    kind: CommandValueKind::Int {
+        min: 25,
+        max: 300,
+        unit: "%",
+    },
+    help: "Magic spell circle rotation speed",
+};
+pub const CMD_HOOK_MAGIC_SPARKLES: ExtCommandSpec = ExtCommandSpec {
+    name: "re_hook_magic_sparkles",
+    legacy_name: "re_hook_magic_sparkles",
+    kind: CommandValueKind::Int {
+        min: 0,
+        max: 300,
+        unit: "%",
+    },
+    help: "Magic sparkles density",
+};
+pub const CMD_HOOK_MAGIC_INTENSITY: ExtCommandSpec = ExtCommandSpec {
+    name: "re_hook_magic_intensity",
+    legacy_name: "re_hook_magic_intensity",
+    kind: CommandValueKind::Int {
+        min: 50,
+        max: 250,
+        unit: "%",
+    },
+    help: "Arcane bloom and rune glow brightness",
+};
+pub const CMD_HOOK_RAINBOW_RAYS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_hook_rainbow_rays",
+    legacy_name: "re_hook_rainbow_rays",
+    kind: CommandValueKind::Bool,
+    help: "Draw rotating light rays around rainbow grip",
+};
+pub const CMD_HOOK_RAINBOW_SPEED: ExtCommandSpec = ExtCommandSpec {
+    name: "re_hook_rainbow_speed",
+    legacy_name: "re_hook_rainbow_speed",
+    kind: CommandValueKind::Int {
+        min: 25,
+        max: 300,
+        unit: "%",
+    },
+    help: "Rainbow color flow speed",
+};
+pub const CMD_HOOK_RAINBOW_GLITTER: ExtCommandSpec = ExtCommandSpec {
+    name: "re_hook_rainbow_glitter",
+    legacy_name: "re_hook_rainbow_glitter",
+    kind: CommandValueKind::Int {
+        min: 0,
+        max: 300,
+        unit: "%",
+    },
+    help: "Rainbow glitter amount",
+};
+pub const CMD_HOOK_RAINBOW_WIDTH: ExtCommandSpec = ExtCommandSpec {
+    name: "re_hook_rainbow_width",
+    legacy_name: "re_hook_rainbow_width",
+    kind: CommandValueKind::Int {
+        min: 50,
+        max: 250,
+        unit: "%",
+    },
+    help: "Rainbow ribbon width",
+};
+pub const CMD_HOOK_BOLT_COLOR: ExtCommandSpec = ExtCommandSpec {
+    name: "re_hook_bolt_color",
+    legacy_name: "re_hook_bolt_color",
+    kind: CommandValueKind::Color,
+    help: "Lightning hook color",
+};
+pub const CMD_HOOK_BOLT_ARC: ExtCommandSpec = ExtCommandSpec {
+    name: "re_hook_bolt_arc",
+    legacy_name: "re_hook_bolt_arc",
+    kind: CommandValueKind::Bool,
+    help: "Crawl electric arcs along walls at hook tip",
+};
+pub const CMD_HOOK_BOLT_JITTER: ExtCommandSpec = ExtCommandSpec {
+    name: "re_hook_bolt_jitter",
+    legacy_name: "re_hook_bolt_jitter",
+    kind: CommandValueKind::Int {
+        min: 25,
+        max: 300,
+        unit: "%",
+    },
+    help: "Lightning jaggedness amplitude",
+};
+pub const CMD_HOOK_BOLT_BRANCHES: ExtCommandSpec = ExtCommandSpec {
+    name: "re_hook_bolt_branches",
+    legacy_name: "re_hook_bolt_branches",
+    kind: CommandValueKind::Int {
+        min: 0,
+        max: 6,
+        unit: "",
+    },
+    help: "Number of lightning forks",
+};
+pub const CMD_HOOK_BOLT_SPARKS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_hook_bolt_sparks",
+    legacy_name: "re_hook_bolt_sparks",
+    kind: CommandValueKind::Int {
+        min: 0,
+        max: 300,
+        unit: "%",
+    },
+    help: "Lightning tip sparks amount",
+};
+pub const CMD_HOOK_TENTACLE_COLOR: ExtCommandSpec = ExtCommandSpec {
+    name: "re_hook_tentacle_color",
+    legacy_name: "re_hook_tentacle_color",
+    kind: CommandValueKind::Color,
+    help: "Tentacle hook color",
+};
+pub const CMD_HOOK_TENTACLE_SUCKERS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_hook_tentacle_suckers",
+    legacy_name: "re_hook_tentacle_suckers",
+    kind: CommandValueKind::Bool,
+    help: "Draw suckers along tentacle",
+};
+pub const CMD_HOOK_TENTACLE_WAVES: ExtCommandSpec = ExtCommandSpec {
+    name: "re_hook_tentacle_waves",
+    legacy_name: "re_hook_tentacle_waves",
+    kind: CommandValueKind::Int {
+        min: 25,
+        max: 300,
+        unit: "%",
+    },
+    help: "Tentacle writhing wave speed",
+};
+pub const CMD_HOOK_TENTACLE_THICKNESS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_hook_tentacle_thickness",
+    legacy_name: "re_hook_tentacle_thickness",
+    kind: CommandValueKind::Int {
+        min: 50,
+        max: 250,
+        unit: "%",
+    },
+    help: "Tentacle thickness",
+};
+pub const CMD_HOOK_TENTACLE_SLIME: ExtCommandSpec = ExtCommandSpec {
+    name: "re_hook_tentacle_slime",
+    legacy_name: "re_hook_tentacle_slime",
+    kind: CommandValueKind::Int {
+        min: 0,
+        max: 300,
+        unit: "%",
+    },
+    help: "Tentacle slime droplets amount",
+};
+
+// Weapon swap & idle animations
+pub const CMD_WEAPON_SWAP_ANIM: ExtCommandSpec = ExtCommandSpec {
+    name: "re_weapon_swap_anim",
+    legacy_name: "re_weapon_swap_anim",
+    kind: CommandValueKind::Choice {
+        choices: &["Off", "Brief", "Normal", "Full"],
+    },
+    help: "In-hand weapon switch animation mode",
+};
+pub const CMD_WEAPON_SWAP_TARGET: ExtCommandSpec = ExtCommandSpec {
+    name: "re_weapon_swap_target",
+    legacy_name: "re_weapon_swap_target",
+    kind: CommandValueKind::Choice {
+        choices: &["Own", "All"],
+    },
+    help: "Which players show weapon switch animations",
+};
+pub const CMD_WEAPON_IDLE_ANIM: ExtCommandSpec = ExtCommandSpec {
+    name: "re_weapon_idle_anim",
+    legacy_name: "re_weapon_idle_anim",
+    kind: CommandValueKind::Bool,
+    help: "Play unique per-weapon idle inspection animations when standing still",
+};
+pub const CMD_WEAPON_IDLE_OTHERS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_weapon_idle_others",
+    legacy_name: "re_weapon_idle_others",
+    kind: CommandValueKind::Bool,
+    help: "Also show unique weapon idle animations for other players",
+};
+pub const CMD_WEAPON_IDLE_DELAY: ExtCommandSpec = ExtCommandSpec {
+    name: "re_weapon_idle_delay",
+    legacy_name: "re_weapon_idle_delay",
+    kind: CommandValueKind::Int {
+        min: 30,
+        max: 1800,
+        unit: "s",
+    },
+    help: "Seconds of inactivity before weapon idle animation starts",
+};
+pub const CMD_HAMMER_SWING_ANIM: ExtCommandSpec = ExtCommandSpec {
+    name: "re_hammer_swing_anim",
+    legacy_name: "re_hammer_swing_anim",
+    kind: CommandValueKind::Choice {
+        choices: &["Off", "Spin", "Heavy slam", "Double slash"],
+    },
+    help: "Hammer swing animation played when swinging the hammer",
+};
+pub const CMD_HAMMER_SWING_TARGET: ExtCommandSpec = ExtCommandSpec {
+    name: "re_hammer_swing_target",
+    legacy_name: "re_hammer_swing_target",
+    kind: CommandValueKind::Choice {
+        choices: &["Own", "All"],
+    },
+    help: "Apply hammer attack animations to own hammer or all players",
+};
+pub const CMD_FREEZE_FROST: ExtCommandSpec = ExtCommandSpec {
+    name: "re_freeze_frost",
+    legacy_name: "re_freeze_frost",
+    kind: CommandValueKind::Bool,
+    help: "Show progressive frost vignette and snowflakes around the screen edges while frozen",
+};
+pub const CMD_FREEZE_FROST_INTENSITY: ExtCommandSpec = ExtCommandSpec {
+    name: "re_freeze_frost_intensity",
+    legacy_name: "re_freeze_frost_intensity",
+    kind: CommandValueKind::Int {
+        min: 20,
+        max: 100,
+        unit: "%",
+    },
+    help: "Opacity and strength of the freeze frost overlay",
+};
+pub const CMD_FREEZE_FROST_SPEED: ExtCommandSpec = ExtCommandSpec {
+    name: "re_freeze_frost_speed",
+    legacy_name: "re_freeze_frost_speed",
+    kind: CommandValueKind::Int {
+        min: 25,
+        max: 250,
+        unit: "%",
+    },
+    help: "How quickly the screen frost builds up while frozen",
+};
+pub const CMD_FREEZE_FROST_FOV: ExtCommandSpec = ExtCommandSpec {
+    name: "re_freeze_frost_fov",
+    legacy_name: "re_freeze_frost_fov",
+    kind: CommandValueKind::Int {
+        min: 0,
+        max: 40,
+        unit: "%",
+    },
+    help: "Gradual camera zoom-in percentage while frozen",
+};
+pub const CMD_FREEZE_FROST_SNOWFLAKES: ExtCommandSpec = ExtCommandSpec {
+    name: "re_freeze_frost_snowflakes",
+    legacy_name: "re_freeze_frost_snowflakes",
+    kind: CommandValueKind::Bool,
+    help: "Render frost snowflakes along the frozen screen border",
+};
+pub const CMD_FREEZE_ANIM_STYLE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_freeze_anim_style",
+    legacy_name: "re_freeze_anim_style",
+    kind: CommandValueKind::Choice {
+        choices: &["Off", "Snowflakes", "Ice crystals", "Frost nova"],
+    },
+    help: "Freeze and unfreeze particle animation style around tees",
+};
+pub const CMD_FREEZE_ANIM_TARGET: ExtCommandSpec = ExtCommandSpec {
+    name: "re_freeze_anim_target",
+    legacy_name: "re_freeze_anim_target",
+    kind: CommandValueKind::Choice {
+        choices: &["Own", "All"],
+    },
+    help: "Apply tee freeze particle animations to own tee or all players",
+};
+pub const CMD_FREEZE_ANIM_HIDE_VANILLA: ExtCommandSpec = ExtCommandSpec {
+    name: "re_freeze_anim_hide_vanilla",
+    legacy_name: "re_freeze_anim_hide_vanilla",
+    kind: CommandValueKind::Bool,
+    help: "Hide default client freeze snowflakes when freeze animation is enabled",
+};
+pub const CMD_FREEZE_ANIM_INTENSITY: ExtCommandSpec = ExtCommandSpec {
+    name: "re_freeze_anim_intensity",
+    legacy_name: "re_freeze_anim_intensity",
+    kind: CommandValueKind::Int {
+        min: 30,
+        max: 200,
+        unit: "%",
+    },
+    help: "Particle density of tee freeze animations",
+};
+pub const CMD_FROZEN_ICE_BLOCK: ExtCommandSpec = ExtCommandSpec {
+    name: "re_frozen_ice_block",
+    legacy_name: "re_frozen_ice_block",
+    kind: CommandValueKind::Bool,
+    help: "Encase frozen tees (ninja or kept skin) inside a translucent ice cube",
+};
+pub const CMD_FROZEN_ICE_BLOCK_TARGET: ExtCommandSpec = ExtCommandSpec {
+    name: "re_frozen_ice_block_target",
+    legacy_name: "re_frozen_ice_block_target",
+    kind: CommandValueKind::Choice {
+        choices: &["Own", "All"],
+    },
+    help: "Show the ice cube on own frozen tee or all frozen players",
+};
+pub const CMD_FROZEN_ICE_BLOCK_ALPHA: ExtCommandSpec = ExtCommandSpec {
+    name: "re_frozen_ice_block_alpha",
+    legacy_name: "re_frozen_ice_block_alpha",
+    kind: CommandValueKind::Int {
+        min: 25,
+        max: 95,
+        unit: "%",
+    },
+    help: "Opacity of the frozen ice cube",
+};
+pub const CMD_FROZEN_ICE_BLOCK_SIZE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_frozen_ice_block_size",
+    legacy_name: "re_frozen_ice_block_size",
+    kind: CommandValueKind::Int {
+        min: 85,
+        max: 140,
+        unit: "%",
+    },
+    help: "Size scale of the frozen ice cube around tees",
+};
+pub const CMD_FROZEN_ICE_BLOCK_CRACKS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_frozen_ice_block_cracks",
+    legacy_name: "re_frozen_ice_block_cracks",
+    kind: CommandValueKind::Bool,
+    help: "Draw crystalline ice cracks across the frozen cube",
+};
+pub const CMD_FROZEN_ICE_BLOCK_ANIM: ExtCommandSpec = ExtCommandSpec {
+    name: "re_frozen_ice_block_anim",
+    legacy_name: "re_frozen_ice_block_anim",
+    kind: CommandValueKind::Bool,
+    help: "Animate ice freezing outward from the tee center when frozen",
+};
+pub const CMD_FROZEN_ICE_BLOCK_COLOR: ExtCommandSpec = ExtCommandSpec {
+    name: "re_frozen_ice_block_color",
+    legacy_name: "re_frozen_ice_block_color",
+    kind: CommandValueKind::Color,
+    help: "Tint color of the frozen ice cube",
+};
+
 /// Hold-to-show stroke console command name for the jump height indicator.
 pub const CMD_JUMP_HEIGHT_HOLD_NAME: &str = "+re_jump_height";
 
@@ -5020,6 +5766,7 @@ pub const EXTENTED_COMMANDS: &[ExtCommandSpec] = &[
     CMD_HAMMER_HIT_COLOR_MODE,
     CMD_HAMMER_HIT_COLOR,
     CMD_HAMMER_HIT_SIZE,
+    CMD_HAMMER_HIT_GLOW,
     CMD_DETAILED_VOTES_COUNTS,
     CMD_DETAILED_VOTES_BAR,
     CMD_NOTIFY_CENTER,
@@ -5334,6 +6081,32 @@ pub const EXTENTED_COMMANDS: &[ExtCommandSpec] = &[
     CMD_SHOTGUN_GLOW_COLOR,
     CMD_MOTION_BLUR,
     CMD_MOTION_BLUR_STRENGTH,
+    CMD_VULKAN_NOTICE_SHOWN,
+    CMD_DEATH_SPAWN_LEGACY_FX,
+    CMD_HOOK_GLOW_LEGACY_FX,
+    CMD_TEE_TAIL_LEGACY_FX,
+    CMD_HAMMER_HIT_LEGACY_FX,
+    CMD_WEAPON_LASER_LEGACY_FX,
+    CMD_CURSOR_FX_LEGACY_FX,
+    CMD_MENU_CURSOR_FX_LEGACY_FX,
+    CMD_TEE_HITBOXES,
+    CMD_TEE_HITBOXES_TARGET,
+    CMD_TEE_HITBOXES_HIDE_TEE,
+    CMD_TEE_HITBOXES_FREEZE,
+    CMD_TEE_HITBOXES_SOLID,
+    CMD_TEE_HITBOXES_COLLISION,
+    CMD_TEE_HITBOXES_HOOK,
+    CMD_TEE_HITBOXES_ALPHA,
+    CMD_SCREEN_CENTER,
+    CMD_SCREEN_CENTER_MODE,
+    CMD_SCREEN_CENTER_COLOR,
+    CMD_SCREEN_CENTER_WIDTH,
+    CMD_SCREEN_CENTER_ALPHA,
+    CMD_BIND_FEED,
+    CMD_BIND_FEED_SHOW_KEYS,
+    CMD_BIND_FEED_X,
+    CMD_BIND_FEED_Y,
+    CMD_BIND_FEED_SIZE,
     CMD_COLOR_CORRECTION,
     CMD_COLOR_PRESET,
     CMD_COLOR_PRESET_STRENGTH,
@@ -5391,6 +6164,68 @@ pub const EXTENTED_COMMANDS: &[ExtCommandSpec] = &[
     CMD_SCREEN_STRETCH_WORLD,
     CMD_SCREEN_STRETCH_HUD,
     CMD_SCREEN_STRETCH_MENUS,
+    CMD_DEATH_ANIM,
+    CMD_DEATH_ANIM_TARGET,
+    CMD_DEATH_ANIM_DURATION,
+    CMD_DEATH_ANIM_HIDE_PARTICLES,
+    CMD_SPAWN_ANIM,
+    CMD_SPAWN_ANIM_TARGET,
+    CMD_SPAWN_ANIM_COLOR,
+    CMD_SPAWN_ANIM_HIDE_PARTICLES,
+    CMD_HOOK_STYLE,
+    CMD_HOOK_ROPE,
+    CMD_HOOK_TIP,
+    CMD_HOOK_TEE_GRAB,
+    CMD_HOOK_TEE_GRAB_BOX,
+    CMD_HOOK_TARGET,
+    CMD_HOOK_CHARGE_TIME,
+    CMD_HOOK_SIZE,
+    CMD_HOOK_WIND_COLOR,
+    CMD_HOOK_WIND_BURST,
+    CMD_HOOK_WIND_EYE,
+    CMD_HOOK_WIND_DENSITY,
+    CMD_HOOK_WIND_SPIN,
+    CMD_HOOK_WIND_THICKNESS,
+    CMD_HOOK_WIND_OPACITY,
+    CMD_HOOK_WIND_LEAF_AMOUNT,
+    CMD_HOOK_WIND_DUST,
+    CMD_HOOK_MAGIC_COLOR,
+    CMD_HOOK_MAGIC_RUNES,
+    CMD_HOOK_MAGIC_SPIN,
+    CMD_HOOK_MAGIC_SPARKLES,
+    CMD_HOOK_MAGIC_INTENSITY,
+    CMD_HOOK_RAINBOW_RAYS,
+    CMD_HOOK_RAINBOW_SPEED,
+    CMD_HOOK_RAINBOW_GLITTER,
+    CMD_HOOK_RAINBOW_WIDTH,
+    CMD_HOOK_BOLT_COLOR,
+    CMD_HOOK_BOLT_ARC,
+    CMD_HOOK_BOLT_JITTER,
+    CMD_HOOK_BOLT_BRANCHES,
+    CMD_HOOK_BOLT_SPARKS,
+    CMD_WEAPON_SWAP_ANIM,
+    CMD_WEAPON_SWAP_TARGET,
+    CMD_WEAPON_IDLE_ANIM,
+    CMD_WEAPON_IDLE_OTHERS,
+    CMD_WEAPON_IDLE_DELAY,
+    CMD_HAMMER_SWING_ANIM,
+    CMD_HAMMER_SWING_TARGET,
+    CMD_FREEZE_FROST,
+    CMD_FREEZE_FROST_INTENSITY,
+    CMD_FREEZE_FROST_SPEED,
+    CMD_FREEZE_FROST_FOV,
+    CMD_FREEZE_FROST_SNOWFLAKES,
+    CMD_FREEZE_ANIM_STYLE,
+    CMD_FREEZE_ANIM_TARGET,
+    CMD_FREEZE_ANIM_HIDE_VANILLA,
+    CMD_FREEZE_ANIM_INTENSITY,
+    CMD_FROZEN_ICE_BLOCK,
+    CMD_FROZEN_ICE_BLOCK_TARGET,
+    CMD_FROZEN_ICE_BLOCK_ALPHA,
+    CMD_FROZEN_ICE_BLOCK_SIZE,
+    CMD_FROZEN_ICE_BLOCK_CRACKS,
+    CMD_FROZEN_ICE_BLOCK_ANIM,
+    CMD_FROZEN_ICE_BLOCK_COLOR,
 ];
 
 #[cfg(test)]

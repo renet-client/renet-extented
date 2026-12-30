@@ -282,29 +282,45 @@ impl EffectsApi for Effects {
     }
 
     fn player_spawn(&mut self, ctx: &mut Ctx<'_>, pos: Vec2, alpha: f32, volume: f32) {
-        for _ in 0..32 {
-            let mut p = Particle {
-                spr: SPRITE_PART_SHELL,
-                pos,
-                ..Default::default()
-            };
-            let d = random_direction();
-            p.vel = d * (random_float().powi(3) * 600.0);
-            p.life_span = random_float_range(0.3, 0.6);
-            p.start_size = random_float_range(64.0, 96.0);
-            p.end_size = 0.0;
-            p.rot = random_angle();
-            p.rotspeed = random_float();
-            p.gravity = random_float_max(-400.0);
-            p.friction = 0.7;
-            p.color = ColorRgba::new(
-                0xb5 as f32 / 255.0,
-                0x50 as f32 / 255.0,
-                0xcb as f32 / 255.0,
-                alpha,
-            );
-            p.start_alpha = alpha;
-            particles::add(ctx, GROUP_GENERAL, &p, 0.0);
+        let is_own = ctx.gs.local_ids.iter().any(|&lid| {
+            if lid < 0 || lid as usize >= ctx.gs.clients.len() {
+                return false;
+            }
+            let li = lid as usize;
+            let ch = &ctx.gs.snap.characters[li];
+            let snap_pos = Vec2::new(ch.cur.character_core.x as f32, ch.cur.character_core.y as f32);
+            renet_game::vmath::distance(pos, ctx.gs.clients[li].render_pos) <= 72.0
+                || renet_game::vmath::distance(pos, snap_pos) <= 72.0
+                || (!ctx.gs.clients[li].active && !ch.active)
+        });
+        ctx.gs
+            .death_spawn_fx
+            .spawn_respawn(&ctx.gs.extented, pos, is_own, alpha);
+        if !renet_extented::should_hide_vanilla_spawn_particles(&ctx.gs.extented, is_own) {
+            for _ in 0..32 {
+                let mut p = Particle {
+                    spr: SPRITE_PART_SHELL,
+                    pos,
+                    ..Default::default()
+                };
+                let d = random_direction();
+                p.vel = d * (random_float().powi(3) * 600.0);
+                p.life_span = random_float_range(0.3, 0.6);
+                p.start_size = random_float_range(64.0, 96.0);
+                p.end_size = 0.0;
+                p.rot = random_angle();
+                p.rotspeed = random_float();
+                p.gravity = random_float_max(-400.0);
+                p.friction = 0.7;
+                p.color = ColorRgba::new(
+                    0xb5 as f32 / 255.0,
+                    0x50 as f32 / 255.0,
+                    0xcb as f32 / 255.0,
+                    alpha,
+                );
+                p.start_alpha = alpha;
+                particles::add(ctx, GROUP_GENERAL, &p, 0.0);
+            }
         }
         play_at(ctx, SOUND_PLAYER_SPAWN, volume, pos);
     }
@@ -325,6 +341,27 @@ impl EffectsApi for Effects {
             } else {
                 blood_color = ri.blood_color;
             }
+        }
+
+        let has_pose = ctx.gs.death_spawn_fx.has_recent_pose(client_id);
+        let spawned = ctx.gs.death_spawn_fx.spawn_death(
+            &ctx.gs.extented,
+            &ctx.gs.collision,
+            pos,
+            client_id,
+            ctx.gs.local_ids,
+            alpha,
+            blood_color,
+        );
+        if spawned
+            && renet_extented::should_hide_vanilla_death_particles(
+                &ctx.gs.extented,
+                client_id,
+                ctx.gs.local_ids,
+                has_pose,
+            )
+        {
+            return;
         }
 
         for _ in 0..64 {

@@ -866,9 +866,15 @@ pub fn on_reset(ctx: &mut Ctx<'_>) {
     gs.tee_tail.reset();
     gs.cursor_trail.reset();
     gs.cursor_click_fx.reset();
+    gs.bind_feed.reset();
     gs.particles_3d.world.reset();
     gs.cursor_draw.reset();
     gs.hammer_hit_fx.reset();
+    gs.death_spawn_fx.reset();
+    gs.hook_fx.reset();
+    gs.weapon_anim.reset();
+    gs.freeze_frost.reset();
+    gs.freeze_world_fx.reset();
     gs.pistol_fx.reset();
     gs.tee_elastic.reset();
     gs.shockwaves.reset();
@@ -1407,6 +1413,54 @@ pub fn on_render(ctx: &mut Ctx<'_>) {
         }
     }
 
+    {
+        let dt = if is_world_paused(ctx.gs) {
+            0.0
+        } else {
+            ctx.client.render_frame_time() * get_animation_playback_speed(ctx)
+        };
+        let spec = ctx.gs.snap.spec_info;
+        let obs_id = if spec.active && spec.spectator_id >= 0 {
+            spec.spectator_id
+        } else {
+            ctx.gs.local_ids[ctx.dummy()]
+        };
+        let (alive, frozen, rem_ticks) =
+            if (0..renet_protocol::system::MAX_CLIENTS as i32).contains(&obs_id) {
+                let ci = obs_id as usize;
+                let ch = &ctx.gs.snap.characters[ci];
+                let c = &ctx.gs.clients[ci];
+                let is_local = obs_id == ctx.gs.local_ids[0] || obs_id == ctx.gs.local_ids[1];
+                let alive =
+                    c.active && ch.active && c.team != renet_protocol::game::TEAM_SPECTATORS;
+                let freeze_end = if is_local {
+                    c.predicted.freeze_end
+                } else if ch.has_extended_data {
+                    ch.extended_data.freeze_end
+                } else {
+                    c.freeze_end
+                };
+                let cur_tick = if is_local {
+                    ctx.client.pred_game_tick(ctx.dummy())
+                } else {
+                    ctx.client.game_tick(ctx.dummy())
+                };
+                let rem = if freeze_end == -1 {
+                    9999
+                } else if freeze_end > 0 {
+                    (freeze_end - cur_tick).max(0)
+                } else {
+                    0
+                };
+                (alive, freeze_end != 0, rem)
+            } else {
+                (false, false, 0)
+            };
+        ctx.gs
+            .freeze_frost
+            .update(dt, &ctx.gs.extented, obs_id, alive, frozen, rem_ticks);
+    }
+
     // update camera data prior to CControls::OnRender to allow
     // CControls::m_aTargetPos to compensate using camera data
     let mut cam = ctx.comps.camera.take().expect("camera busy");
@@ -1424,6 +1478,7 @@ pub fn on_render(ctx: &mut Ctx<'_>) {
         if dt > 0.0 {
             ctx.gs.tee_elastic.step_all(dt);
             ctx.gs.pistol_fx.step(dt, &ctx.gs.outline_grid);
+            ctx.gs.weapon_anim.step_fx(dt);
         }
         let cam_center = ctx.comps.camera().center;
         let cam_zoom = ctx.comps.camera().zoom;

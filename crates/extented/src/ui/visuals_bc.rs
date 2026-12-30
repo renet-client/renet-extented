@@ -2,13 +2,14 @@
 // THX best client
 
 use renet_graphics::ColorRgba;
-use renet_ui::{ScrollRegion, UiCtx, UiId, UiRect};
+use renet_ui::{ButtonContainer, ScrollRegion, UiCtx, UiId, UiRect};
 
 use super::ExtentedUiHost;
 use super::widgets::{
     ExtColorPickerState, ExtDropDownState, ExtSliderState, ExtToggleSelectorState, ROW_HEIGHT,
-    SectionBoxOptions, ToggleSelectorLayout, begin_section_box, ext_checkbox, ext_color_picker,
-    ext_dropdown, ext_slider, ext_toggle_selector, next_row, next_rows,
+    SectionBoxOptions, ToggleSelectorLayout, begin_opengl_warn_section_box, begin_section_box,
+    ext_checkbox, ext_color_picker, ext_dropdown, ext_slider, ext_toggle_selector, next_row,
+    next_rows,
 };
 use crate::commands::{
     CMD_LASER_GLOW, CMD_LASER_GLOW_COLOR, CMD_LASER_GLOW_MODE, CMD_LASER_GLOW_POWER,
@@ -23,7 +24,7 @@ use crate::commands::{
     CMD_PARTICLES_3D_ONLY_ENTITIES, CMD_PARTICLES_3D_PUSH_RADIUS, CMD_PARTICLES_3D_PUSH_STRENGTH,
     CMD_PARTICLES_3D_SIZE_MAX, CMD_PARTICLES_3D_SPEED, CMD_PARTICLES_3D_TARGET,
     CMD_PARTICLES_3D_TYPE, CMD_SHOTGUN_GLOW, CMD_SHOTGUN_GLOW_COLOR, CMD_SHOTGUN_GLOW_MODE,
-    CMD_SHOTGUN_GLOW_POWER,
+    CMD_SHOTGUN_GLOW_POWER, CMD_WEAPON_LASER_LEGACY_FX,
 };
 use crate::config::ExtentedConfig;
 use crate::features::{
@@ -58,8 +59,10 @@ pub(super) struct VisualsBcUiState {
     pub p3d_color: ExtColorPickerState,
     pub p3d_glow_id: UiId,
     pub wl_weapon_idx: i32,
+    pub wl_help_button: ButtonContainer,
     pub wl_weapon_toggle: ExtToggleSelectorState,
     pub wl_enable_id: UiId,
+    pub wl_legacy_id: UiId,
     pub wl_power: ExtSliderState,
     pub wl_color: ExtColorPickerState,
     pub wl_mode: ExtDropDownState,
@@ -95,8 +98,10 @@ impl Default for VisualsBcUiState {
             p3d_color: ExtColorPickerState::default(),
             p3d_glow_id: UiId::new_unique(),
             wl_weapon_idx: 0,
+            wl_help_button: ButtonContainer::new(),
             wl_weapon_toggle: ExtToggleSelectorState::default(),
             wl_enable_id: UiId::new_unique(),
+            wl_legacy_id: UiId::new_unique(),
             wl_power: ExtSliderState::default(),
             wl_color: ExtColorPickerState::default(),
             wl_mode: ExtDropDownState::default(),
@@ -577,14 +582,15 @@ pub(super) fn render_weapon_lasers_box(
     cfg: &mut ExtentedConfig,
     host: &mut dyn ExtentedUiHost,
 ) -> bool {
-    let rows = 9;
-    let (mut area, clipped) = begin_section_box(
+    let show_legacy = ui.gfx.supports_vulkan_fx();
+    let rows = 9 + usize::from(show_legacy);
+    let (mut area, clipped) = begin_opengl_warn_section_box(
         ui,
         scroll,
         col,
         &host.localize("Weapon Lasers"),
         rows,
-        SectionBoxOptions::default(),
+        &state.wl_help_button,
         host,
     );
     if clipped {
@@ -650,6 +656,20 @@ pub(super) fn render_weapon_lasers_box(
         ROW_HEIGHT,
         cmd_en,
     );
+
+    if show_legacy {
+        let r_leg = next_row(&mut area);
+        changed |= ext_checkbox(
+            ui,
+            host,
+            state.wl_legacy_id,
+            &host.localize("Legacy effects"),
+            &mut cfg.weapon_laser_legacy_fx,
+            &r_leg,
+            ROW_HEIGHT,
+            &CMD_WEAPON_LASER_LEGACY_FX,
+        );
+    }
 
     let r_power = next_row(&mut area);
     changed |= ext_slider(

@@ -8,6 +8,7 @@
 
 #include <engine/client/backend/backend_base.h>
 #include <engine/client/backend/vulkan/backend_vulkan.h>
+#include <vulkan_fx.h>
 #include <engine/client/backend_sdl.h>
 #include <engine/client/graphics_threaded.h>
 #include <engine/gfx/image_manipulation.h>
@@ -1105,6 +1106,7 @@ private:
 	SPipelineContainer m_SpriteMultiPushPipeline;
 	SPipelineContainer m_QuadPipeline;
 	SPipelineContainer m_QuadGroupedPipeline;
+	std::array<SPipelineContainer, RENET_VK_FX_SHADER_COUNT> m_aFxPipelines;
 
 	std::vector<VkPipeline> m_vLastPipeline;
 
@@ -1160,7 +1162,7 @@ private:
 
 	struct SRenderCommandExecuteBuffer
 	{
-		CCommandBuffer::ECommandBufferCMD m_Command;
+		unsigned m_Command;
 		const CCommandBuffer::SCommand *m_pRawCommand;
 		uint32_t m_ThreadIndex;
 
@@ -1199,6 +1201,16 @@ private:
 		bool m_CMDIsHandled = true;
 	};
 	std::array<SCommandCallback, static_cast<int>(CCommandBuffer::CMD_COUNT) - static_cast<int>(CCommandBuffer::CMD_FIRST)> m_aCommandCallbacks;
+	SCommandCallback m_FxCommandCallback;
+
+	SCommandCallback *GetCommandCallback(unsigned Cmd)
+	{
+		if(IsInCommandRange<unsigned>(Cmd, CCommandBuffer::CMD_FIRST, CCommandBuffer::CMD_COUNT))
+			return &m_aCommandCallbacks[CommandBufferCMDOff(CCommandBuffer::ECommandBufferCMD(Cmd))];
+		if(Cmd == RENET_VK_CMD_RENDER_FX_QUAD)
+			return &m_FxCommandCallback;
+		return nullptr;
+	}
 
 protected:
 	/************************
@@ -1452,6 +1464,7 @@ protected:
 			if(!(bool)Callback.m_CommandCB)
 				Callback = {false, [](SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand *pBaseCommand) {}, [](const CCommandBuffer::SCommand *pBaseCommand, SRenderCommandExecuteBuffer &ExecBuffer) { return true; }};
 		}
+		m_FxCommandCallback = {true, [this](SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand *pBaseCommand) { Cmd_RenderFxQuad_FillExecuteBuffer(ExecBuffer, static_cast<const SCommand_RenderFxQuad *>(pBaseCommand)); }, [this](const CCommandBuffer::SCommand *pBaseCommand, SRenderCommandExecuteBuffer &ExecBuffer) { return Cmd_RenderFxQuad(static_cast<const SCommand_RenderFxQuad *>(pBaseCommand), ExecBuffer); }};
 	}
 
 	/*****************************
@@ -4936,7 +4949,7 @@ public:
 	template<bool ForceRequireDescriptors, size_t ArraySize, size_t DescrArraySize, size_t PushArraySize>
 	[[nodiscard]] bool CreateGraphicsPipeline(const char *pVertName, const char *pFragName, SPipelineContainer &PipeContainer, uint32_t Stride, std::array<VkVertexInputAttributeDescription, ArraySize> &aInputAttr,
 		std::array<VkDescriptorSetLayout, DescrArraySize> &aSetLayouts, std::array<VkPushConstantRange, PushArraySize> &aPushConstants, EVulkanBackendTextureModes TexMode,
-		EVulkanBackendBlendModes BlendMode, EVulkanBackendClipModes DynamicMode, bool IsLinePrim = false)
+		EVulkanBackendBlendModes BlendMode, EVulkanBackendClipModes DynamicMode, bool IsLinePrim = false, bool TrueAdditiveForFx = false)
 	{
 		VkPipelineShaderStageCreateInfo aShaderStages[2];
 		SShaderModule Module;
@@ -4967,6 +4980,11 @@ public:
 		VkPipelineColorBlendStateCreateInfo ColorBlending{};
 
 		GetStandardPipelineInfo(InputAssembly, Viewport, Scissor, ViewportState, Rasterizer, Multisampling, ColorBlendAttachment, ColorBlending);
+		if(TrueAdditiveForFx && BlendMode == VULKAN_BACKEND_BLEND_MODE_ADDITATIVE)
+		{
+			ColorBlendAttachment.dstColorBlendFactor = VK_BLEND_FACTOR_ONE;
+			ColorBlendAttachment.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+		}
 		InputAssembly.topology = IsLinePrim ? VK_PRIMITIVE_TOPOLOGY_LINE_LIST : VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
 
 		VkPipelineLayoutCreateInfo PipelineLayoutInfo{};
@@ -5025,7 +5043,7 @@ public:
 		return true;
 	}
 
-	[[nodiscard]] bool CreateStandardGraphicsPipelineImpl(const char *pVertName, const char *pFragName, SPipelineContainer &PipeContainer, EVulkanBackendTextureModes TexMode, EVulkanBackendBlendModes BlendMode, EVulkanBackendClipModes DynamicMode, bool IsLinePrim)
+	[[nodiscard]] bool CreateStandardGraphicsPipelineImpl(const char *pVertName, const char *pFragName, SPipelineContainer &PipeContainer, EVulkanBackendTextureModes TexMode, EVulkanBackendBlendModes BlendMode, EVulkanBackendClipModes DynamicMode, bool IsLinePrim, bool TrueAdditiveForFx = false)
 	{
 		std::array<VkVertexInputAttributeDescription, 3> aAttributeDescriptions = {};
 
@@ -5039,7 +5057,7 @@ public:
 		aPushConstants[0] = {VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(SUniformGPos)};
 		aPushConstants[1] = {VK_SHADER_STAGE_FRAGMENT_BIT, sizeof(SUniformGPos), sizeof(SColorGradeFragPush)};
 
-		return CreateGraphicsPipeline<false>(pVertName, pFragName, PipeContainer, sizeof(float) * (2 + 2) + sizeof(uint8_t) * 4, aAttributeDescriptions, aSetLayouts, aPushConstants, TexMode, BlendMode, DynamicMode, IsLinePrim);
+		return CreateGraphicsPipeline<false>(pVertName, pFragName, PipeContainer, sizeof(float) * (2 + 2) + sizeof(uint8_t) * 4, aAttributeDescriptions, aSetLayouts, aPushConstants, TexMode, BlendMode, DynamicMode, IsLinePrim, TrueAdditiveForFx);
 	}
 
 	[[nodiscard]] bool CreateStandardGraphicsPipeline(const char *pVertName, const char *pFragName, bool HasSampler, bool IsLinePipe)
@@ -5692,6 +5710,7 @@ public:
 		m_SpriteMultiPushPipeline.Destroy(m_VKDevice);
 		m_QuadPipeline.Destroy(m_VKDevice);
 		m_QuadGroupedPipeline.Destroy(m_VKDevice);
+		DestroyFxGraphicsPipelines();
 
 		DestroyFramebuffers();
 
@@ -6400,6 +6419,9 @@ public:
 		if(!CreateQuadGroupedGraphicsPipeline<true>("shader/vulkan/quad_grouped_textured.vert.spv", "shader/vulkan/quad_grouped_textured.frag.spv"))
 			return -1;
 
+		if(!CreateFxGraphicsPipelines())
+			return -1;
+
 		m_SwapchainCreated = true;
 		return 0;
 	}
@@ -6742,11 +6764,11 @@ public:
 			return ERunCommandReturnTypes::RUN_COMMAND_COMMAND_ERROR;
 		}
 
-		if(IsInCommandRange<decltype(pBaseCommand->m_Cmd)>(pBaseCommand->m_Cmd, CCommandBuffer::CMD_FIRST, CCommandBuffer::CMD_COUNT))
+		if(const SCommandCallback *pCallbackObj = GetCommandCallback(pBaseCommand->m_Cmd))
 		{
-			auto &CallbackObj = m_aCommandCallbacks[CommandBufferCMDOff(CCommandBuffer::ECommandBufferCMD(pBaseCommand->m_Cmd))];
+			const auto &CallbackObj = *pCallbackObj;
 			SRenderCommandExecuteBuffer Buffer;
-			Buffer.m_Command = (CCommandBuffer::ECommandBufferCMD)pBaseCommand->m_Cmd;
+			Buffer.m_Command = pBaseCommand->m_Cmd;
 			Buffer.m_pRawCommand = pBaseCommand;
 			Buffer.m_ThreadIndex = 0;
 
@@ -7072,6 +7094,8 @@ public:
 	{
 		return RenderStandard<CCommandBuffer::SVertex, false>(ExecBuffer, pCommand->m_State, pCommand->m_PrimType, pCommand->m_pVertices, pCommand->m_PrimCount);
 	}
+
+#include <vulkan_fx.inl>
 
 	[[nodiscard]] bool Cmd_ReadPixel(const CCommandBuffer::SCommand_TrySwapAndReadPixel *pCommand)
 	{
@@ -7931,7 +7955,8 @@ public:
 				bool HasErrorFromCmd = false;
 				for(auto &NextCmd : m_vvThreadCommandLists[ThreadIndex])
 				{
-					if(!m_aCommandCallbacks[CommandBufferCMDOff(NextCmd.m_Command)].m_CommandCB(NextCmd.m_pRawCommand, NextCmd))
+					const SCommandCallback *pCallbackObj = GetCommandCallback(NextCmd.m_Command);
+					if(!pCallbackObj || !pCallbackObj->m_CommandCB(NextCmd.m_pRawCommand, NextCmd))
 					{
 						// an error occurred, the thread will not continue execution
 						HasErrorFromCmd = true;

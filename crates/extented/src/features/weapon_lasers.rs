@@ -3,9 +3,10 @@
 use std::f32::consts::PI;
 
 use renet_game::vmath::{Vec2, distance, mix_f32, normalize};
-use renet_graphics::{ColorRgba, FreeformItem, Graphics, QuadItem, TextureHandle};
+use renet_graphics::{ColorRgba, FreeformItem, FxShaderId, Graphics, QuadItem, TextureHandle};
 use renet_ui::color::{ColorHsla, hsl_to_rgb};
 
+use super::hook_fx::draw_fx_beam;
 use super::info_panel::unpack_hsla_color;
 use crate::config::ExtentedConfig;
 
@@ -100,6 +101,22 @@ pub fn render_custom_weapon_laser(
 
     let ms = ticks_body * 1000.0 / tick_speed.max(1.0);
     let fade = 1.0 - (ms / bounce_delay.max(0.001)).clamp(0.0, 1.0);
+
+    if cfg.weapon_laser_legacy_fx == 0 && gfx.supports_vulkan_fx() {
+        render_vulkan_weapon_laser(
+            gfx,
+            from,
+            pos,
+            draw_outer,
+            draw_inner,
+            fade,
+            mode,
+            power as f32,
+            ticks_head,
+            global_time,
+        );
+        return true;
+    }
 
     render_laser_beam(
         gfx,
@@ -437,4 +454,184 @@ fn render_impact_star(gfx: &mut Graphics, pos: Vec2, color: ColorRgba, scale: f3
 
     gfx.quads_end();
     gfx.blend_normal();
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_vulkan_weapon_laser(
+    gfx: &mut Graphics,
+    from: Vec2,
+    pos: Vec2,
+    outer_color: ColorRgba,
+    inner_color: ColorRgba,
+    fade: f32,
+    mode: i32,
+    power: f32,
+    ticks_head: f32,
+    global_time: f32,
+) {
+    if fade <= 0.001 || power <= 0.0 {
+        return;
+    }
+    let norm_power = (power / 50.0).clamp(0.05, 2.0);
+    let half_w = (12.0 + norm_power * 7.0) * fade.max(0.25);
+
+    gfx.blend_additive();
+    let beam_params = [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        global_time,
+        mode as f32,
+        norm_power,
+        0.0,
+        inner_color.r,
+        inner_color.g,
+        inner_color.b,
+        fade,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+    ];
+    draw_fx_beam(
+        gfx,
+        FxShaderId::WeaponLaser,
+        pos,
+        from,
+        14.0,
+        half_w,
+        outer_color,
+        beam_params,
+    );
+
+    let impact_sz = (40.0 + norm_power * 16.0) * fade.max(0.30);
+    let impact_params = [
+        global_time,
+        mode as f32,
+        fade,
+        0.0,
+        inner_color.r,
+        inner_color.g,
+        inner_color.b,
+        ticks_head,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+    ];
+    gfx.draw_fx_quad(
+        FxShaderId::WeaponLaser,
+        QuadItem::new(pos.x, pos.y, impact_sz, impact_sz),
+        0.0,
+        outer_color,
+        impact_params,
+    );
+    gfx.blend_normal();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use renet_graphics::{Backend, BackendCaps, BackendInit, Command, CommandBuffer, GfxConfig, VideoMode};
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    struct LaserTestBackend {
+        vulkan_fx: bool,
+        fx_calls: Rc<RefCell<Vec<FxShaderId>>>,
+    }
+
+    impl Backend for LaserTestBackend {
+        fn init(&mut self, init: &mut BackendInit) -> i32 {
+            init.current_width = 1280;
+            init.current_height = 720;
+            0
+        }
+        fn shutdown(&mut self) -> i32 { 0 }
+        fn texture_memory_usage(&self) -> u64 { 0 }
+        fn buffer_memory_usage(&self) -> u64 { 0 }
+        fn streamed_memory_usage(&self) -> u64 { 0 }
+        fn staging_memory_usage(&self) -> u64 { 0 }
+        fn video_modes(&mut self, _: usize, _: f32, _: i32, _: i32, _: i32) -> Vec<VideoMode> { Vec::new() }
+        fn current_video_mode(&mut self, _: f32, _: i32, _: i32, _: i32) -> VideoMode { VideoMode::default() }
+        fn num_screens(&self) -> i32 { 1 }
+        fn screen_name(&self, _: i32) -> String { String::new() }
+        fn minimize(&mut self) {}
+        fn set_window_params(&mut self, _: i32, _: bool) {}
+        fn set_window_screen(&mut self, _: i32, _: bool, _: &mut (i32, i32)) -> bool { false }
+        fn update_display_mode(&mut self, _: i32, _: &mut (i32, i32)) -> bool { false }
+        fn window_screen(&mut self) -> i32 { 0 }
+        fn window_active(&mut self) -> i32 { 1 }
+        fn window_open(&mut self) -> i32 { 1 }
+        fn set_window_grab(&mut self, _: bool) {}
+        fn resize_window(&mut self, _: i32, _: i32, _: i32) -> bool { false }
+        fn viewport_size(&mut self) -> (i32, i32) { (1280, 720) }
+        fn display_cutout_insets(&mut self) -> (i32, i32) { (0, 0) }
+        fn notify_window(&mut self) {}
+        fn is_screen_keyboard_shown(&mut self) -> bool { false }
+        fn window_destroy_ntf(&mut self, _: u32) {}
+        fn window_create_ntf(&mut self, _: u32) {}
+        fn run_buffer(&mut self, buffer: &mut CommandBuffer) {
+            let mut list = self.fx_calls.borrow_mut();
+            for c in &buffer.commands {
+                if let Command::RenderFxQuad { shader_id, .. } = c {
+                    list.push(*shader_id);
+                }
+            }
+        }
+        fn is_idle(&self) -> bool { true }
+        fn wait_for_idle(&mut self) {}
+        fn caps(&self) -> BackendCaps {
+            BackendCaps { vulkan_fx_shaders: self.vulkan_fx, ..BackendCaps::default() }
+        }
+        fn vendor_string(&self) -> String { String::new() }
+        fn version_string(&self) -> String { String::new() }
+        fn renderer_string(&self) -> String { String::new() }
+        fn fatal_error(&self) -> String { String::new() }
+        fn take_warnings(&mut self) -> Option<Vec<String>> { None }
+    }
+
+    #[test]
+    fn vulkan_laser_emits_shader_quads_while_opengl_uses_fallback() {
+        let splat = [TextureHandle::default(); 3];
+        let mut cfg = ExtentedConfig::default();
+        cfg.laser_glow = 1;
+        cfg.laser_glow_power = 80;
+
+        for vulkan_fx in [false, true] {
+            let fx = Rc::new(RefCell::new(Vec::new()));
+            let mut gfx = Graphics::new(
+                GfxConfig::default(),
+                Box::new(LaserTestBackend { vulkan_fx, fx_calls: Rc::clone(&fx) }),
+                None,
+            );
+            assert_eq!(gfx.init(), 0);
+            gfx.swap();
+            fx.borrow_mut().clear();
+
+            let handled = render_custom_weapon_laser(
+                &mut gfx,
+                Vec2::new(10.0, 20.0),
+                Vec2::new(210.0, 20.0),
+                ColorRgba::new(0.2, 1.0, 0.5, 1.0),
+                ColorRgba::new(0.8, 1.0, 0.9, 1.0),
+                1.0,
+                1.0,
+                false,
+                800.0,
+                50.0,
+                1.0,
+                &splat,
+                &cfg,
+            );
+            gfx.swap();
+            assert!(handled);
+            assert_eq!(!fx.borrow().is_empty(), vulkan_fx);
+        }
+    }
 }

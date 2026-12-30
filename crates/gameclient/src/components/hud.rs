@@ -3115,6 +3115,94 @@ impl Hud {
         self.render_extented_keystrokes(ctx);
     }
 
+    fn render_screen_center(&self, ctx: &mut Ctx<'_>) {
+        if ctx.gs.extented.screen_center == 0 {
+            return;
+        }
+        let ext = ctx.gs.extented.clone();
+        let hud_aspect = renet_extented::stretch_aspect_for_scope(
+            &ext,
+            renet_extented::StretchScope::Hud,
+        );
+        if ext.screen_center_mode == renet_extented::SCREEN_CENTER_MODE_GAME {
+            let (cam_center, cam_zoom) = {
+                let cam = ctx.comps.camera();
+                (Vec2::new(cam.center.x, cam.center.y), cam.zoom)
+            };
+            let world_aspect = renet_extented::stretch_aspect_for_scope(
+                &ext,
+                renet_extented::StretchScope::World,
+            );
+            let mut gfx = ctx.media.graphics.borrow_mut();
+            gfx.set_aspect_override(world_aspect);
+            gfx.map_screen_to_interface(cam_center.x, cam_center.y, cam_zoom);
+            let scr = gfx.screen();
+            let thickness_scale = ((scr.bottom_right.y - scr.top_left.y) / 300.0).max(0.5);
+            renet_extented::render_screen_center_lines(
+                &mut gfx,
+                &ext,
+                Vec2::new(scr.top_left.x, scr.top_left.y),
+                Vec2::new(scr.bottom_right.x, scr.bottom_right.y),
+                cam_center,
+                thickness_scale,
+            );
+            gfx.set_aspect_override(hud_aspect);
+            gfx.map_screen_to_size(self.width, self.height);
+            return;
+        }
+
+        let mut gfx = ctx.media.graphics.borrow_mut();
+        gfx.set_aspect_override(None);
+        let raw_w = 300.0 * gfx.screen_aspect();
+        gfx.map_screen_to_size(raw_w, 300.0);
+        renet_extented::render_screen_center_lines(
+            &mut gfx,
+            &ext,
+            Vec2::new(0.0, 0.0),
+            Vec2::new(raw_w, 300.0),
+            Vec2::new(raw_w * 0.5, 150.0),
+            1.0,
+        );
+        gfx.set_aspect_override(hud_aspect);
+        gfx.map_screen_to_size(self.width, self.height);
+    }
+
+    fn render_freeze_frost(&self, ctx: &mut Ctx<'_>) {
+        let mut gfx = ctx.media.graphics.borrow_mut();
+        renet_extented::render_freeze_frost_overlay(
+            &mut gfx,
+            &ctx.gs.freeze_frost,
+            &ctx.gs.extented,
+            self.width,
+            self.height,
+            ctx.client.global_time() as f32,
+        );
+    }
+
+    fn render_bind_feed(&mut self, ctx: &mut Ctx<'_>) {
+        let Some(text_rc) = ctx.media.text.clone() else {
+            return;
+        };
+        let ext = ctx.gs.extented.clone();
+        let active = ctx.comps.binds().shared.borrow().active_bindings();
+        let gfx_rc = ctx.media.graphics.clone();
+        let mut tracker = std::mem::take(&mut ctx.gs.bind_feed);
+        tracker.sync_held(&active);
+        {
+            let mut gfx = gfx_rc.borrow_mut();
+            let mut text = text_rc.borrow_mut();
+            renet_extented::render_bind_feed(
+                &mut gfx,
+                &mut text,
+                &mut tracker,
+                &ext,
+                self.width,
+                self.height,
+            );
+        }
+        ctx.gs.bind_feed = tracker;
+    }
+
     fn render_extented_keystrokes(&mut self, ctx: &mut Ctx<'_>) {
         let ext = ctx.gs.extented.clone();
         if ext.keystrokes_keyboard == 0 && ext.keystrokes_mouse == 0 {
@@ -3953,11 +4041,14 @@ impl Component for Hud {
             gfx.map_screen_to_size(self.width, self.height);
         }
 
+        self.render_screen_center(ctx);
+        self.render_freeze_frost(ctx);
         let video = renet_video::is_current();
         if (video && ctx.config().cl_video_showhud != 0) || (!video && ctx.config().cl_showhud != 0)
         {
             self.render_hud(ctx);
         }
+        self.render_bind_feed(ctx);
         {
             let world_aspect = renet_extented::stretch_aspect_for_scope(
                 &ctx.gs.extented,

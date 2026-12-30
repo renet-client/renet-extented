@@ -14,17 +14,18 @@ All extended settings are available in **Settings → Extented** and organized i
 ### Tee & Hammer
 
 - **Hammer mode**: keep standard hammer behavior, rotate the hammer toward your cursor, or rotate it with gun-style recoil and hand rendering.
+- **Hammer hit animation**: animate the hammer weapon sprite itself during swings (**Off**, **Spin**, **Heavy slam**, or **Double slash**) with a **Swing animation target** (**Own** or **All**).
 - **White feet**: draw custom-colored tee feet using crisp white foot textures.
 - **Keep skin when frozen**: display players' actual skins instead of forcing the ninja skin while frozen, with an optional **Show selected weapon** toggle to display each frozen tee's selected weapon instead of hiding weapons, plus a **Frozen skin filter** (**Off**, **Darken**, **Ice tint**, **Desaturate**, or **Pulse**), adjustable **Filter intensity**, custom **Frozen skin tint** color, and **Tint frozen feet**.
 - **Frozen hammer hold icon**: show a small hammer texture beside frozen players who are holding hammer attack, with configurable **Frozen hammer scope** (**All**, **Teammates**, or **Own**), **Frozen hammer size**, and **Frozen hammer alpha**.
 
 ### Hammer hit
 
-Replaces the standard hammer hit effect with custom animated effects:
+Replaces the standard hammer hit effect with custom animated effects (enhanced glow and per-pixel effects on Vulkan; simplified fallback with an OpenGL warning):
 
-- Choose from 6 visual styles: **Shockwave Nova**, **Magic Circle**, **Particle Burst**, **Blackhole Implosion**, **Directional Slash** (aligned to the strike direction), and **New Year** (scattering vector snowflakes and frost sparkles).
+- Choose from 6 visual styles: **Shockwave Nova**, **Magic Circle** (enhanced luminous arcane sigil glow on Vulkan), **Particle Burst**, **Blackhole Implosion**, **Directional Slash** (aligned to the strike direction), and **New Year** (scattering vector snowflakes and frost sparkles).
 - Pick the effect color from your tee color, the hit player's color, or a custom color.
-- Adjust the effect size (`50%` to `200%`).
+- Adjust the effect size (`50%` to `200%`), adjust **Glow brightness** (`25–250%`) on Vulkan when shader effects are active, or toggle **Legacy effects** when running on Vulkan to use the original non-shader hammer hit styles.
 
 ### Jump height
 
@@ -37,6 +38,14 @@ Shows a vertical indicator from your tee up to its maximum jump apex so you can 
 
 > [!NOTE]
 > Some servers or communities disallow jump height indicators. Only enable this feature where it is allowed.
+
+### Freeze & Frost FX
+
+Adds subtle edge frost screen effects, in-world freeze particle animations, and translucent ice cubes around frozen tees (rich procedural frost crystals and beveled ice cubes on Vulkan; simplified edge frost, static snowflakes, and faceted ice cubes on OpenGL with an OpenGL notice):
+
+- **Screen frost overlay**: gradually builds up a compact blue frost border (covering at most 15% of the screen edges) with ice crystals and static embedded **Edge snowflakes** along the outer rim transitioning smoothly into soft blue glow, paired with gradual **Freeze FOV zoom-in** (`0–40%`), **Frost intensity**, and **Frost speed**. Melts smoothly when freeze expires naturally, or clears rapidly with an ice shatter pulse if another player unfreezes you early.
+- **Freeze animation**: plays particle animations when players enter freeze, remain frozen, and unfreeze (**Snowflakes**, **Ice crystals**, or **Frost nova**) for **Own** or **All** tees, with **Particle intensity** (`30–200%`) and an option to **Hide vanilla freeze flakes**.
+- **Custom frozen ninja (Ice cubes)**: encases frozen players inside a translucent ice cube (working seamlessly both on the default frozen ninja skin and when **Keep skin when frozen** shows player skins), with configurable **Ice cube target** (**Own** / **All**), optional **Ice cube appear animation** freezing outward from the tee's center, **Ice cube opacity** (`25–95%`), **Ice cube size** (`85–140%`), **Show ice cracks**, and **Ice cube color**.
 
 ### Nameplates
 
@@ -57,10 +66,10 @@ Shows a vertical indicator from your tee up to its maximum jump apex so you can 
 
 ### Menu cursor FX
 
-Displays animated click burst effects around the menu cursor whenever you click in menus:
+Displays animated click burst effects around the menu cursor whenever you click in menus (shader-driven pointer effects on Vulkan; legacy cursor effects with an OpenGL notice):
 
-- Choose from 6 visual styles: **Ripple ring**, **Shockwave Nova**, **Sparkle burst**, **Magic circle**, **Star burst**, and **New Year**.
-- Pick **Color mode** (**Solid** custom color, **Tee color**, or **RGB**) and customize **Size** (`40–220%`), **Opacity** (`10–100%`), and **Duration** (`120–1500 ms`).
+- Choose from 6 visual styles on Vulkan: **Sonar Ping**, **Target Lock**, **Glint Burst**, **Magic circle**, **Aperture Snap**, and **Chromatic Wave** (or legacy styles on OpenGL: **Ripple ring**, **Shockwave Nova**, **Sparkle burst**, **Magic circle**, **Star burst**, and **New Year**).
+- Pick **Color mode** (**Solid** custom color, **Tee color**, or **RGB**) and customize **Size** (`40–220%`), **Opacity** (`10–100%`), and **Duration** (`120–1500 ms`), or toggle **Legacy effects** on Vulkan to restore the older menu cursor styles.
 - **Center calibration**: preview your current menu cursor texture and drag the red center marker to adjust where click effects originate (or **Reset** back to `0%, 0%`).
 
 ### Pet
@@ -124,7 +133,7 @@ Displays real-time keyboard and mouse input overlays on the HUD (including track
 
 Plays overlapping mechanical switch sounds (NK Cream) on physical keyboard presses without repeat spam:
 
-- Adjust **Volume** (`10–200%`).
+- Adjust **Volume** (`10–500%`).
 - Choose independently where key sounds are active: **In game**, **In menu**, **In chat**, **In console**, **In spectator**, and **In demo**.
 
 ### Emote wheel
@@ -182,19 +191,19 @@ Applies animated color effects to **Tees**, **Weapons**, **Hook**, and optionall
 
 ### Tee tail
 
-Draws smooth motion trails behind your tee (and optionally **Other players**):
+Draws smooth motion trails behind your tee and optionally **Other players** (seamless per-pixel gradient trails on Vulkan; simplified fallback with an OpenGL warning):
 
 - Choose from 7 trail styles: **Simple**, **Sparkle pixels**, **Neon glow**, **Helix** (`2–4` strands), **Plasma orbs**, **New Year** (leaving spinning vector snowflakes along your path), and **Constellation** (animating twinkling stars connected by glowing constellation lines), with density, particle size, spread, and animation speed controls on particle styles.
 - Color the trail using a **Solid** custom color, **Tee color**, **RGB**, or **Speed**-based coloring.
-- Customize trail width, length, opacity, **Fade**, and **Taper**.
+- Customize trail width, length, opacity, **Fade**, and **Taper**, or toggle **Legacy effects** on Vulkan to switch back to the classic non-shader trails.
 
 ### Game cursor FX
 
-Adds stylized motion trails behind your in-game cursor and animated burst effects around it on mouse clicks:
+Adds stylized motion trails behind your in-game cursor and animated burst effects around it on mouse clicks (shader-driven pointer effects on Vulkan; legacy cursor effects with an OpenGL notice):
 
-- **Cursor trail**: draws a smooth screen-relative trail behind your in-game cursor using the 7 **Tee tail** styles (**Simple**, **Sparkle pixels**, **Neon glow**, **Helix**, **Plasma orbs**, **New Year**, and **Constellation**), **Solid** / **Tee color** / **RGB** / **Speed** coloring, and configurable width, lifetime length, opacity, **Fade**, **Taper**, and style particle options.
-- **Click effects**: triggers an expanding procedural effect around the in-game cursor on mouse clicks (**Ripple ring**, **Shockwave Nova**, **Sparkle burst**, **Magic circle**, **Star burst**, or **New Year**) with customizable **Color mode**, **Size**, **Opacity**, and **Duration**.
-- **Center calibration**: preview the game cursor texture and drag the red center marker to choose the exact anchor point on the cursor sprite for both the trail and click effects (with a **Reset** button).
+- **Cursor trail**: draws a smooth screen-relative trail behind your in-game cursor using 7 pointer-focused Vulkan styles (**Laser Trace**, **Pixel Dust**, **Comet Streak**, **Orbital Stream**, **Photon Pulse**, **Cyber Trace**, and **Constellation**; legacy tee styles on OpenGL), **Solid** / **Tee color** / **RGB** / **Speed** coloring, and configurable width, lifetime length, opacity, **Fade**, **Taper**, and style particle options.
+- **Click effects**: triggers an expanding effect around the in-game cursor on mouse clicks (**Sonar Ping**, **Target Lock**, **Glint Burst**, **Magic circle**, **Aperture Snap**, or **Chromatic Wave** on Vulkan; legacy styles on OpenGL) with customizable **Color mode**, **Size**, **Opacity**, and **Duration**.
+- **Center calibration**: preview the game cursor texture and drag the red center marker to choose the exact anchor point on the cursor sprite for both the trail and click effects (with a **Reset** button), and toggle **Legacy effects** on Vulkan to return to the older trail and click styles.
 
 ### Cursor draw
 
@@ -231,10 +240,10 @@ Renders floating 3D wireframe particles in the game world and optionally in menu
 
 ### Weapon Lasers
 
-Replaces standard Rifle Laser and Shotgun laser beams with stylized animated beams, rings, and impact effects:
+Replaces standard Rifle Laser and Shotgun laser beams with stylized animated beams, rings, and impact effects (shader-driven beams and impact flares on Vulkan; simplified fallback with an OpenGL warning):
 
 - Enable and configure **Laser** and **Shotgun** independently, with a live preview in **Settings → Extented → Visuals**.
-- For each weapon, choose **Mode** (**Classic**, **Prism**, **Pulse**, or **Crystal**), adjust **Power** (`0–100%`), and customize beam **Color**.
+- For each weapon, choose **Mode** (**Classic**, **Prism**, **Pulse**, or **Crystal**), adjust **Power** (`0–100%`), customize beam **Color**, and optionally toggle **Legacy effects** on Vulkan to return to the classic laser look.
 
 ### Motion Blur
 
@@ -280,10 +289,27 @@ Renders a translucent refractive shockwave ripple when jumping from the ground t
 
 ### Hook glow
 
-Renders a luminous multi-layer glow along active hook chains and highlights the hook head texture:
+Renders a luminous multi-layer glow along active hook chains and highlights the hook head texture (per-pixel gradient glow on Vulkan; simplified fallback with an OpenGL warning):
 
 - Switch **Show for** between **Own** and **All** hooks.
-- Choose **Color mode** (**Solid**, **Tee color**, **RGB**, or **Speed**) matching tee trails, with custom **Glow color** or **RGB speed** controls plus **Thickness** (default `3`) and **Glow intensity** (default `70%`) sliders.
+- Choose **Color mode** (**Solid**, **Tee color**, **RGB**, or **Speed**) matching tee trails, with custom **Glow color** or **RGB speed** controls, **Thickness** (default `3`) and **Glow intensity** (default `70%`) sliders, plus an optional **Legacy effects** toggle on Vulkan to use the original hook glow.
+
+### Hook FX
+
+Replaces standard hooks with shader-driven styles and tee-grab effects (available when using the Vulkan graphics backend; OpenGL keeps standard hooks and displays a Vulkan notice):
+
+- **Hook style**: choose from **Off**, **Whirlwind**, **Magic** (multi-layered arcane rune circle with dark contrast backing, braided plasma threads, orbiting mana wisps, flowing chain runes, and ornate head seal), **Rainbow**, and **Lightning**.
+- Independently toggle **Style the hook**, **Style the tip**, **Tee grab tether** (animated rings when hooking another player), and **Tee grab brackets**, choose **Show for** (**Own** or **All**), and adjust **Size**, **Grow time**, and per-style appearance sliders and colors.
+
+### Death & Respawn FX
+
+- **Death animation**: replace or augment tee deaths with **Shatter** (splitting the captured tee pose into physics shards that bounce off map tiles, with shockwave and spark trails on Vulkan) or **Dissolve** (glowing skin-colored motes), with configurable **Death target** (**Own** or **All**), **Death duration**, and **Hide vanilla blood**.
+- **Respawn animation**: render a volumetric **Divine beam** of light stretching down from offscreen with a perspective ground portal (enhanced shader god-rays on Vulkan) or futuristic **White flash** bottom-to-top materialization with a glowing scanline, with configurable **Respawn target**, **Beam color**, and **Hide vanilla spawn FX**, plus an optional **Legacy effects** toggle on Vulkan.
+
+### Weapon Animations
+
+- **Swap animation**: animate in-hand weapon switching with **Brief**, **Normal**, or **Full** (tossing and spinning the previous weapon upward, sparking into the new weapon at peak, and catching it back into the hand, while smoothly blending rapid wheel swaps and settling immediately when firing), plus **Swap target** (**Own** or **All**).
+- **Weapon idle animations**: play unique showcase animations for every weapon after standing still (hammer balancing, pistol finger spin, shotgun pump check, grenade tosses, laser core inspect, and ninja blade flourish), with an **Idle for other players** toggle and configurable **Idle delay** (`30–1800 s`, defaulting to `30 s`).
 
 ### Screen stretch
 
@@ -418,9 +444,31 @@ Improves the local and remote consoles in **Settings → Extented → QoL** with
   - **Enable ReShell**: enables inline shell expressions, scripting, math/vector helpers, and live game-state queries directly in the local console and binds without affecting standard commands.
 - **Appearance**: adjust **Console font size** (`7–16 px`, default `10`), **Console height** (`30–90%`, default `60%`), and **Background opacity** (`20–100%`, default `90%`).
 
+### Tee hitboxes
+
+Displays exact physics hitbox overlays around tees directly in-game:
+
+- Choose **Show for** (**Own** or **All** players) and optionally enable **Hide tee** to hide tee sprites and weapons so only the hitbox shapes remain visible.
+- Independently toggle each hitbox shape: **Freeze hitbox** (center freeze-tile check marker), **Solid hitbox (28x28)** (map collision box), **Collision circle** (player-to-player push radius), and **Hook hitbox** (hook grab radius).
+- Adjust overlay **Opacity** (`10–100%`).
+
+### Screen center
+
+Draws edge-to-edge intersecting horizontal and vertical reference lines across the view:
+
+- Choose **Mode**: **Relative to screen** (the physical center of the display/window) or **Relative to game** (centered in the game projection, accounting for resolution, aspect ratio, zoom, and viewport).
+- Customize **Color**, **Thickness** (`1–20`), and **Opacity** (`5–100%`).
+
+### On-screen binds
+
+Displays currently held bind commands comma-separated in a compact on-screen indicator that appears immediately on press and disappears immediately upon release (located by default in the upper-left area right next to the weapon and double-jump HUD):
+
+- Adjust **Horizontal position** (`0–100%`) and **Vertical position** (`0–100%`) to place the feed anywhere on screen, with automatic multi-line wrapping so even long console commands stay legible inside screen bounds.
+- Toggle **Show pressed keys** to include or hide the held key combinations alongside the commands, and customize **Text size** (`3–12`).
+
 ### Config UI Editor
 
-Opens a full interactive configuration overlay from the local console (usable both in menus and in-game) to browse, filter, inspect, and edit client settings and key binds:
+Opens (to open `re_config_ui_editor`) a full interactive configuration overlay from the local console (usable both in menus and in-game) to browse, filter, inspect, and edit client settings and key binds:
 
 - **Sources**: switch between **DDNet** settings, **Extented** settings, **Binds** (add, edit, copy, or remove key bindings), and **Extra / Raw** (manage custom lines and preview the full saved output).
 - **File Path & Disk Actions**: view the exact full configuration file path and file size/line count, copy the path, open the file or its parent folder, reload from disk, save manually, or toggle **Auto-save**.
