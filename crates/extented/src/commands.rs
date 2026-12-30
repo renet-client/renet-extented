@@ -5520,6 +5520,92 @@ pub const CMD_FROZEN_ICE_BLOCK_COLOR: ExtCommandSpec = ExtCommandSpec {
     kind: CommandValueKind::Color,
     help: "Tint color of the frozen ice cube",
 };
+pub const CMD_EDITOR_LINTER: ExtCommandSpec = ExtCommandSpec {
+    name: "re_editor_linter",
+    legacy_name: "re_editor_linter",
+    kind: CommandValueKind::Bool,
+    help: "Enable the Map Linter panel in the map editor to detect broken teleporters, switches, spawns, and resources",
+};
+pub const CMD_EDITOR_LINKS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_editor_links",
+    legacy_name: "re_editor_links",
+    kind: CommandValueKind::Choice {
+        choices: &["Off", "Hovered", "All"],
+    },
+    help: "Draw Tele IN/OUT and Switch trigger-to-target connection arrows on the map editor canvas",
+};
+pub const CMD_EDITOR_PHYSICS_RULER: ExtCommandSpec = ExtCommandSpec {
+    name: "re_editor_physics_ruler",
+    legacy_name: "re_editor_physics_ruler",
+    kind: CommandValueKind::Bool,
+    help: "Show tee hitbox, hook reach circle, and single/double jump apex lines at the map editor cursor",
+};
+pub const CMD_EDITOR_TEST_CURSOR: ExtCommandSpec = ExtCommandSpec {
+    name: "re_editor_test_cursor",
+    legacy_name: "re_editor_test_cursor",
+    kind: CommandValueKind::Bool,
+    help: "Add Test from cursor in the map editor to start local tests directly at the cursor position",
+};
+pub const CMD_EDITOR_BRUSH_TOOLS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_editor_brush_tools",
+    legacy_name: "re_editor_brush_tools",
+    kind: CommandValueKind::Bool,
+    help: "Enable Line, Rect, Circle, Bucket Fill, Mirror X/Y, and Tile Find/Replace/Number Shift in the map editor",
+};
+pub const CMD_EDITOR_QUAD_TOOLS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_editor_quad_tools",
+    legacy_name: "re_editor_quad_tools",
+    kind: CommandValueKind::Bool,
+    help: "Enable multi-quad align/gradient, layer locking, and envelope curve presets in the map editor",
+};
+pub const CMD_EDITOR_MINIMAP: ExtCommandSpec = ExtCommandSpec {
+    name: "re_editor_minimap",
+    legacy_name: "re_editor_minimap",
+    kind: CommandValueKind::Bool,
+    help: "Show an interactive minimap corner overlay in the map editor",
+};
+pub const CMD_EDITOR_MINIMAP_SIZE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_editor_minimap_size",
+    legacy_name: "re_editor_minimap_size",
+    kind: CommandValueKind::Int {
+        min: 90,
+        max: 260,
+        unit: "px",
+    },
+    help: "Width of the map editor minimap overlay in UI units",
+};
+pub const CMD_EDITOR_MINIMAP_ALPHA: ExtCommandSpec = ExtCommandSpec {
+    name: "re_editor_minimap_alpha",
+    legacy_name: "re_editor_minimap_alpha",
+    kind: CommandValueKind::Int {
+        min: 25,
+        max: 95,
+        unit: "%",
+    },
+    help: "Background opacity percentage of the map editor minimap",
+};
+pub const CMD_EDITOR_COMMAND_PALETTE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_editor_command_palette",
+    legacy_name: "re_editor_command_palette",
+    kind: CommandValueKind::Bool,
+    help: "Enable the Ctrl+P command palette in the map editor to search actions, layers, and tele/switch numbers",
+};
+pub const CMD_EDITOR_BACKUPS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_editor_backups",
+    legacy_name: "re_editor_backups",
+    kind: CommandValueKind::Bool,
+    help: "Keep rotating timestamped backup copies in maps/backups when saving or autosaving in the editor",
+};
+pub const CMD_EDITOR_BACKUP_COUNT: ExtCommandSpec = ExtCommandSpec {
+    name: "re_editor_backup_count",
+    legacy_name: "re_editor_backup_count",
+    kind: CommandValueKind::Int {
+        min: 1,
+        max: 20,
+        unit: "",
+    },
+    help: "Maximum rotating backup copies to retain per map in maps/backups",
+};
 
 /// Hold-to-show stroke console command name for the jump height indicator.
 pub const CMD_JUMP_HEIGHT_HOLD_NAME: &str = "+re_jump_height";
@@ -6226,6 +6312,18 @@ pub const EXTENTED_COMMANDS: &[ExtCommandSpec] = &[
     CMD_FROZEN_ICE_BLOCK_CRACKS,
     CMD_FROZEN_ICE_BLOCK_ANIM,
     CMD_FROZEN_ICE_BLOCK_COLOR,
+    CMD_EDITOR_LINTER,
+    CMD_EDITOR_LINKS,
+    CMD_EDITOR_PHYSICS_RULER,
+    CMD_EDITOR_TEST_CURSOR,
+    CMD_EDITOR_BRUSH_TOOLS,
+    CMD_EDITOR_QUAD_TOOLS,
+    CMD_EDITOR_MINIMAP,
+    CMD_EDITOR_MINIMAP_SIZE,
+    CMD_EDITOR_MINIMAP_ALPHA,
+    CMD_EDITOR_COMMAND_PALETTE,
+    CMD_EDITOR_BACKUPS,
+    CMD_EDITOR_BACKUP_COUNT,
 ];
 
 #[cfg(test)]

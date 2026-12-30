@@ -640,6 +640,7 @@ dependencies = [
  "renet-client",
  "renet-console",
  "renet-engine",
+ "renet-extented",
  "renet-game",
  "renet-graphics",
  "renet-image",

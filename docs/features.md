@@ -441,8 +441,22 @@ Improves the local and remote consoles in **Settings → Extented → QoL** with
   - **Save command history across restarts**: saves local console command history automatically and restores it on startup.
   - **Fix wrong layout in commands** & **Show active keyboard layout**: shows a live keyboard layout badge next to the prompt and converts command names typed in the wrong keyboard layout when completing or running commands.
 - **ReShell**:
-  - **Enable ReShell**: enables inline shell expressions, scripting, math/vector helpers, and live game-state queries directly in the local console and binds without affecting standard commands.
+  - **Enable ReShell**: enables inline shell expressions, scripting, math/vector helpers, and live game-state queries directly in the local console and binds without affecting standard commands, with an **Open documentation** button right alongside it.
 - **Appearance**: adjust **Console font size** (`7–16 px`, default `10`), **Console height** (`30–90%`, default `60%`), and **Background opacity** (`20–100%`, default `90%`).
+
+### Editor
+
+Enhances the built-in map editor with inspection overlays, drawing geometry, batch tools, and safety backups (configured individually in **Settings → Extented → QoL → Editor**):
+
+- **Map Linter**: scans the active map for broken Tele IN/OUT pairs, Tele exits overlapping Solid or Death tiles, orphaned Switch triggers/targets, missing Start/Finish tiles, spawns inside hazards, and missing, oversized, or unused image/sound assets; click any finding in the **Lint** panel to jump the camera directly to that tile.
+- **Tele & Switch link lines**: draws directional arrows on the map canvas linking Teleporters and Switches to their destinations (**Off**, **Hovered**, or **All**).
+- **Physics ruler**: shows a live cursor ruler in the editor with tee collision bounds (`28x28`), `380 px` hook reach radius, and ceiling-aware single and double jump apex bars.
+- **Test from cursor**: starts or reloads the local test server directly at your current cursor or camera position (`Play` button in the editor toolbar or `Ctrl+F5`).
+- **Brush geometry, Mirror & Find/Replace**: adds **Line** (`Shift` snaps to 45°/90°), **Rectangle outline**, **Filled rectangle**, **Circle**, and **Bucket fill** brush modes with live canvas preview, **MX** / **MY** symmetry mirroring across the layer center, and a **Find / Replace & Shift** dialog to batch-replace tile indices or shift Tele, Switch, and Tune numbers with undo support.
+- **Advanced Quads, Layer lock & Envelope presets**: adds multi-quad **Align** / **Distribute** and 2-stop linear or radial **Gradient** coloring (`Quads+`), per-layer lock icons in the layer list to prevent accidental edits, and **Sine**, **Pulse**, **Pendulum**, and **Loop** curve preset generators in the envelope editor.
+- **Minimap overlay**: adds an interactive collision minimap corner overlay with click-and-drag camera navigation, configurable **Minimap size** (`90–260 px`), and **Minimap opacity** (`25–95%`).
+- **Command palette (`Ctrl+P`)**: opens a searchable fuzzy quick-launcher to trigger editor actions, open tools, or switch layers rapidly.
+- **Rotating backups**: automatically writes timestamped map backups inside `maps/backups/` on save and autosave while keeping up to **Max backups per map** (`1–20`).
 
 ### Tee hitboxes
 
@@ -468,7 +482,7 @@ Displays currently held bind commands comma-separated in a compact on-screen ind
 
 ### Config UI Editor
 
-Opens (to open `re_config_ui_editor`) a full interactive configuration overlay from the local console (usable both in menus and in-game) to browse, filter, inspect, and edit client settings and key binds:
+Opens a full interactive configuration overlay from the local console (usable both in menus and in-game) to browse, filter, inspect, and edit client settings and key binds:
 
 - **Sources**: switch between **DDNet** settings, **Extented** settings, **Binds** (add, edit, copy, or remove key bindings), and **Extra / Raw** (manage custom lines and preview the full saved output).
 - **File Path & Disk Actions**: view the exact full configuration file path and file size/line count, copy the path, open the file or its parent folder, reload from disk, save manually, or toggle **Auto-save**.
@@ -576,7 +590,7 @@ In **Settings → Controls**, the **ReNet Extented** section lets you bind keys 
 
 ## Profiles
 
-Available in **Settings → Profiles** (below **Assets**) for managing saved **Player** and **Dummy** setups (`add_profile`):
+Available in **Settings → Profiles** (below **Assets**) for managing saved **Player** and **Dummy** setups:
 
 - Save, overwrite, load (double-click or **Load**), duplicate, reorder, delete, clear, or search profiles.
 - Independently choose which fields a profile applies (custom colors, skin, body/feet colors, clan with **Overwrite clan even if empty**, name, emote, and country flag).

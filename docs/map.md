@@ -53,8 +53,8 @@ ReNet is organized as a Rust Cargo workspace under `crates/`, paired with reposi
 | `crates/client` | `renet-client` | Core engine client loop (`engine/client/client.cpp`): server connection, map download, snapshots, demo/rcon integration; also builds `renet-engine-stub` |
 | `crates/game` | `renet-game` | Shared game physics (`gamecore`), tuning parameters, DDRace teams, and client-side prediction world |
 | `crates/ui` | `renet-ui` | Immediate-mode UI framework (`CUi`, `CUIRect`, `CScrollRegion`, `CListBox`, `CLineInput`, tooltips, built-in popups); optional `parity` feature |
-| `crates/editor` | `renet-editor` | In-game map editor (`game/editor`): layers, tiles, quads, envelopes, brushes, automap, file browser, embedded local server runner |
-| `crates/extented` | `renet-extented` | Modular extended client features (`src/features/`, including `enhanced_chat.rs`, `enhanced_console.rs`, `resh/`, `config_editor.rs`, `input_prediction.rs`, `input_enhancements.rs`, `auto_margin.rs`, `world_prediction.rs`, `gores.rs`, `gores_prediction.rs`, `keystrokes.rs`, `key_sounds.rs`, `death_spawn_fx.rs`, `hook_fx/`, `weapon_anim.rs`, `freeze_frost.rs`, `freeze_world_fx.rs`, `tee_hitboxes.rs`, `screen_center.rs`, and `bind_feed.rs`), `re_*` command registry (`src/commands.rs`), tooltip-enforced `Extented` settings UI & `Config UI Editor` overlay (`src/ui/`, shared warning/help section headings & Vulkan-only fallback helper `begin_vulkan_only_section_box` in `widgets.rs`, `config_editor/`, `enhanced_console.rs`, `qol_hud.rs`, `other.rs`, `keystrokes_keysounds.rs`, `network_input.rs` / `network_input_latency.rs`, `jump_height.rs`, `gores.rs`, `visuals_anim.rs`, and `visuals_freeze.rs`), and persistent `settings_extented.cfg` config (`src/config.rs`, separate from `settings_ddnet.cfg`) |
+| `crates/editor` | `renet-editor` | In-game map editor (`game/editor`): layers, tiles, quads, envelopes, brushes, automap, file browser, embedded local server runner, and extended editor modules (`src/ext/`: linter, link/physics/minimap overlays, brush geometry/mirror/find-replace, quad/envelope helpers, command palette, backups) |
+| `crates/extented` | `renet-extented` | Modular extended client features (`src/features/`, including `enhanced_chat.rs`, `enhanced_console.rs`, `resh/`, `config_editor.rs`, `editor_ext/`, `input_prediction.rs`, `input_enhancements.rs`, `auto_margin.rs`, `world_prediction.rs`, `gores.rs`, `gores_prediction.rs`, `keystrokes.rs`, `key_sounds.rs`, `death_spawn_fx.rs`, `hook_fx/`, `weapon_anim.rs`, `freeze_frost.rs`, `freeze_world_fx.rs`, `tee_hitboxes.rs`, `screen_center.rs`, and `bind_feed.rs`), `re_*` command registry (`src/commands.rs`), tooltip-enforced `Extented` settings UI & `Config UI Editor` overlay (`src/ui/`, shared warning/help section headings & Vulkan-only fallback helper `begin_vulkan_only_section_box` in `widgets.rs`, `config_editor/`, `enhanced_console.rs`, `qol_hud.rs`, `qol_editor.rs`, `other.rs`, `keystrokes_keysounds.rs`, `network_input.rs` / `network_input_latency.rs`, `jump_height.rs`, `gores.rs`, `visuals_anim.rs`, and `visuals_freeze.rs`), and persistent `settings_extented.cfg` config (`src/config.rs`, separate from `settings_ddnet.cfg`) |
 | `crates/gameclient` | `renet-gameclient` | Top-level game client (`game/client/gameclient.cpp`), HUD, menus, scoreboard, chat, camera, YAML localization loader, desktop **`renet`** binary, and Android `librenet.so` (`SDL_main`) `cdylib` |
 
 ### 2.4 Server & Build Infrastructure
@@ -97,9 +97,9 @@ renet-shared -> renet-protocol -> renet-snapshot / renet-map / renet-net
                   renet-text -> renet-render -> renet-sdl               renet-engine -> renet-client
                                        |                                        |
                                        +----> renet-ui ----+---> renet-editor --+--> renet-gameclient (`renet`)
-                                       |                   |                     ^
-                                       |              renet-game                 |
-                                       |                                         |
+                                       |                   |     ^              |
+                                       |              renet-game |              |
+                                       |                         |              |
                                        +----> renet-engine / renet-game / renet-protocol ---> renet-extented --+
 ```
 

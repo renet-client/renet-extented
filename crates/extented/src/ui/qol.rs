@@ -251,6 +251,14 @@ pub(super) fn render_qol_tab(
         cfg,
         host,
     );
+    changed |= super::qol_editor::render_editor_box(
+        ui,
+        scroll,
+        &mut right,
+        &mut state.qol_editor,
+        cfg,
+        host,
+    );
     changed |= super::qol_hud::render_tee_hitboxes_box(
         ui,
         scroll,

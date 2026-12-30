@@ -16,6 +16,7 @@ pub mod editor_ui;
 pub mod env;
 pub mod envelope_editor;
 pub mod explanations;
+pub mod ext;
 pub mod file_browser;
 pub mod font_typer;
 pub mod history;

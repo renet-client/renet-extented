@@ -1753,6 +1753,23 @@ pub fn on_update(ctx: &mut Ctx<'_>) {
         ctx.gs.key_sounds.release_all();
     }
 
+    if let Some((tx, ty)) = ctx.gs.pending_editor_test_tile
+        && ctx.client.rcon_authed()
+        && renet_net::addr::net_addr_is_local(&ctx.client.server_address())
+        && ctx.client.state() == ClientState::Online
+        && let Some(cid) = ctx.gs.snap.local_character_id
+        && ctx
+            .gs
+            .snap
+            .characters
+            .get(cid)
+            .is_some_and(|c| c.active)
+    {
+        ctx.gs.pending_editor_test_tile = None;
+        ctx.client.rcon("sv_test_cmds 1");
+        ctx.client.rcon(&format!("move {tx} {ty}"));
+    }
+
     // handle key presses
     let mut events = Vec::new();
     ctx.client
@@ -3485,6 +3502,9 @@ impl EngineGameClient for GameClient {
         crate::components::menus::sync_extented_binds(&mut ctx);
         ctx.gs.extented.save(&ctx.client.storage);
         with_local_server(&mut ctx, |ls, ctx| ls.kill_server(ctx.client));
+        drop(ctx);
+        // drop editor while graphics and sound are still active
+        self.editor = None;
     }
 
     fn on_enter_game(&mut self, _client: &mut Client) {}
@@ -3575,13 +3595,18 @@ impl EngineGameClient for GameClient {
 
     fn editor_on_update(&mut self, client: &mut Client) {
         if let Some(editor) = &mut self.editor {
+            editor.ext.cfg = renet_extented::EditorExtConfig::from_extented(&self.gs.extented);
             let ls = &mut self.gs.local_server;
             editor.with_local_server(ls, |editor| editor.on_update(client));
+            if let Some(tile) = editor.ext.pending_test_tile.take() {
+                self.gs.pending_editor_test_tile = Some(tile);
+            }
         }
     }
 
     fn editor_on_render(&mut self, client: &mut Client) {
         if let Some(editor) = &mut self.editor {
+            editor.ext.cfg = renet_extented::EditorExtConfig::from_extented(&self.gs.extented);
             // what `CEditor::RenderIngameEntities` reads from `CGameClient`
             let skin = &self.gs.game_skin;
             let (items_quad_container_index, door_head_offset) = self
@@ -3616,6 +3641,9 @@ impl EngineGameClient for GameClient {
             editor.ingame_camera_center = renet_graphics::Vec2::new(center.x, center.y);
             let ls = &mut self.gs.local_server;
             editor.with_local_server(ls, |editor| editor.on_render(client));
+            if let Some(tile) = editor.ext.pending_test_tile.take() {
+                self.gs.pending_editor_test_tile = Some(tile);
+            }
         }
     }
 

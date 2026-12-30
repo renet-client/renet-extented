@@ -2393,6 +2393,9 @@ impl Editor {
         }
 
         for (layer_index, layer) in edit_layers {
+            if self.ext.is_layer_locked(layer) {
+                continue;
+            }
             let layer_index = *layer_index;
             let t = layer.borrow().type_;
             if t == LAYERTYPE_QUADS {

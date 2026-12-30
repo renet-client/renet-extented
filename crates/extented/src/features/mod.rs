@@ -17,6 +17,7 @@ pub mod cursor_fx;
 pub mod death_spawn_fx;
 pub mod desktop_notify;
 pub mod detailed_votes;
+pub mod editor_ext;
 pub mod emote_wheel;
 pub mod enhanced_chat;
 pub mod enhanced_console;
@@ -346,6 +347,9 @@ pub mod weapon_anim;
 pub mod weapon_fx;
 pub mod world_glow;
 pub use bind_feed::{BindFeedEntry, BindFeedTracker, render_bind_feed, wrap_bind_text};
+pub use editor_ext::{
+    EDITOR_LINKS_ALL, EDITOR_LINKS_HOVER, EDITOR_LINKS_OFF, EditorExtConfig,
+};
 pub use freeze_frost::{FreezeFovZoom, FreezeFrostState, render_freeze_frost_overlay};
 pub use freeze_world_fx::{
     DEFAULT_ICE_BLOCK_COLOR, FREEZE_ANIM_CRYSTALS, FREEZE_ANIM_FROST_NOVA, FREEZE_ANIM_OFF,

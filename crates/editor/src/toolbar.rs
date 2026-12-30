@@ -428,6 +428,8 @@ impl Editor {
             self.color_pipette_active = false;
         }
 
+        self.render_ext_panels(ui, view);
+
         crate::popups::render_popup_menus(self, ui);
 
         self.update_color_pipette(ui);
@@ -1244,7 +1246,8 @@ impl Editor {
                 {
                     self.brush_draw_destructive = !self.brush_draw_destructive;
                 }
-                let _ = bottom.v_split_left(5.0);
+                let (_, ext_rest) = bottom.v_split_left(5.0);
+                self.render_ext_toolbar_buttons(ui, ext_rest);
             }
         }
     }

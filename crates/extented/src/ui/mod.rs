@@ -18,6 +18,7 @@ mod network_input_latency;
 mod notifications;
 mod other;
 mod qol;
+mod qol_editor;
 mod qol_hud;
 mod visuals;
 mod visuals_anim;
@@ -41,6 +42,7 @@ use keystrokes_keysounds::KeystrokesKeysoundsUiState;
 use network_input::NetworkInputUiState;
 use notifications::NotificationCenterUiState;
 use other::OtherUiState;
+use qol_editor::QolEditorUiState;
 use qol_hud::QolHudUiState;
 use qol::{AccidentalPressUiState, ChatTranslationUiState, EnhancedChatUiState};
 use visuals_anim::VisualsAnimUiState;
@@ -313,6 +315,7 @@ pub struct ExtentedUiState {
     notifications: NotificationCenterUiState,
     qol_extra: QolExtraUiState,
     qol_hud: QolHudUiState,
+    qol_editor: QolEditorUiState,
     chat_filter: ChatFilterUiState,
     bind_wheel: BindWheelUiState,
     pub(super) gores_mode_id: UiId,
@@ -424,6 +427,7 @@ impl Default for ExtentedUiState {
             notifications: NotificationCenterUiState::default(),
             qol_extra: QolExtraUiState::default(),
             qol_hud: QolHudUiState::default(),
+            qol_editor: QolEditorUiState::default(),
             chat_filter: ChatFilterUiState::default(),
             bind_wheel: BindWheelUiState::default(),
             gores_mode_id: UiId::new_unique(),

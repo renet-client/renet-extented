@@ -416,6 +416,8 @@ pub struct Editor {
         std::collections::BTreeMap<String, Rc<RefCell<renet_ui::MessagePopupContext>>>,
     /// The ids of the drag bars (`pDragBar`), one per side.
     drag_bar_ids: [UiId; 4],
+    /// Extended editor state.
+    pub ext: crate::ext::EditorExtState,
 }
 
 /// `color_cast<ColorRGBA>(ColorHSLA(h, s, l))` with the alpha of 1.
@@ -571,6 +573,7 @@ impl Editor {
             color_picker_popup_active_id: None,
             popup_message_contexts: Default::default(),
             drag_bar_ids: std::array::from_fn(|_| UiId::new_unique()),
+            ext: crate::ext::EditorExtState::default(),
         });
 
         // `Reset()` + `AddDefaultMap()`
@@ -986,6 +989,7 @@ impl Editor {
         match job {
             Some(job) => {
                 self.start_writer_finish_job(job);
+                self.perform_rotating_backup(filename);
                 true
             }
             None => false,
@@ -1070,6 +1074,7 @@ impl Editor {
         let interval = self.config().ed_autosave_interval;
         let autosave_max = self.config().ed_autosave_max;
         let mut jobs = Vec::new();
+        let mut backup_filenames = Vec::new();
         for map in &mut self.maps {
             let shared = &map.shared;
             if !shared.modified_auto.get() || shared.last_modified_time.get() < 0.0 {
@@ -1095,6 +1100,9 @@ impl Editor {
                 map.perform_autosave(autosave_max, &mut |e: &str| errors.push(e.to_string()))
             {
                 jobs.push(job);
+                if !map.filename.is_empty() {
+                    backup_filenames.push(map.filename.clone());
+                }
             }
             for e in errors {
                 log::error!(target: "editor/autosave", "{e}");
@@ -1102,6 +1110,9 @@ impl Editor {
         }
         for job in jobs {
             self.start_writer_finish_job(job);
+        }
+        for name in backup_filenames {
+            self.perform_rotating_backup(&name);
         }
     }
 

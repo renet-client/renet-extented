@@ -810,6 +810,18 @@ pub struct ExtentedConfig {
     pub frozen_ice_block_cracks: i32,
     pub frozen_ice_block_anim: i32,
     pub frozen_ice_block_color: u32,
+    pub editor_linter: i32,
+    pub editor_links: i32,
+    pub editor_physics_ruler: i32,
+    pub editor_test_cursor: i32,
+    pub editor_brush_tools: i32,
+    pub editor_quad_tools: i32,
+    pub editor_minimap: i32,
+    pub editor_minimap_size: i32,
+    pub editor_minimap_alpha: i32,
+    pub editor_command_palette: i32,
+    pub editor_backups: i32,
+    pub editor_backup_count: i32,
     pub extented_binds: Vec<(String, String)>,
 }
 
@@ -1518,6 +1530,18 @@ impl Default for ExtentedConfig {
             frozen_ice_block_cracks: 1,
             frozen_ice_block_anim: 0,
             frozen_ice_block_color: DEFAULT_ICE_BLOCK_COLOR,
+            editor_linter: 0,
+            editor_links: 0,
+            editor_physics_ruler: 0,
+            editor_test_cursor: 0,
+            editor_brush_tools: 0,
+            editor_quad_tools: 0,
+            editor_minimap: 0,
+            editor_minimap_size: 150,
+            editor_minimap_alpha: 75,
+            editor_command_palette: 0,
+            editor_backups: 0,
+            editor_backup_count: 5,
             extented_binds: Vec::new(),
         }
     }
@@ -2542,6 +2566,18 @@ impl ExtentedConfig {
             "re_frozen_ice_block_size" => self.frozen_ice_block_size = val.clamp(85, 140),
             "re_frozen_ice_block_cracks" => self.frozen_ice_block_cracks = i32::from(val != 0),
             "re_frozen_ice_block_anim" => self.frozen_ice_block_anim = i32::from(val != 0),
+            "re_editor_linter" => self.editor_linter = i32::from(val != 0),
+            "re_editor_links" => self.editor_links = val.clamp(0, 2),
+            "re_editor_physics_ruler" => self.editor_physics_ruler = i32::from(val != 0),
+            "re_editor_test_cursor" => self.editor_test_cursor = i32::from(val != 0),
+            "re_editor_brush_tools" => self.editor_brush_tools = i32::from(val != 0),
+            "re_editor_quad_tools" => self.editor_quad_tools = i32::from(val != 0),
+            "re_editor_minimap" => self.editor_minimap = i32::from(val != 0),
+            "re_editor_minimap_size" => self.editor_minimap_size = val.clamp(90, 260),
+            "re_editor_minimap_alpha" => self.editor_minimap_alpha = val.clamp(25, 95),
+            "re_editor_command_palette" => self.editor_command_palette = i32::from(val != 0),
+            "re_editor_backups" => self.editor_backups = i32::from(val != 0),
+            "re_editor_backup_count" => self.editor_backup_count = val.clamp(1, 20),
             _ => unreachable!(),
         }
         Ok(())
@@ -3288,6 +3324,18 @@ impl ExtentedConfig {
             "re_frozen_ice_block_cracks" => self.frozen_ice_block_cracks,
             "re_frozen_ice_block_anim" => self.frozen_ice_block_anim,
             "re_frozen_ice_block_color" => return Some(self.frozen_ice_block_color.to_string()),
+            "re_editor_linter" => self.editor_linter,
+            "re_editor_links" => self.editor_links,
+            "re_editor_physics_ruler" => self.editor_physics_ruler,
+            "re_editor_test_cursor" => self.editor_test_cursor,
+            "re_editor_brush_tools" => self.editor_brush_tools,
+            "re_editor_quad_tools" => self.editor_quad_tools,
+            "re_editor_minimap" => self.editor_minimap,
+            "re_editor_minimap_size" => self.editor_minimap_size,
+            "re_editor_minimap_alpha" => self.editor_minimap_alpha,
+            "re_editor_command_palette" => self.editor_command_palette,
+            "re_editor_backups" => self.editor_backups,
+            "re_editor_backup_count" => self.editor_backup_count,
             _ => return None,
         };
         Some(val.to_string())
@@ -3994,7 +4042,19 @@ re_frozen_ice_block_alpha {}\n\
 re_frozen_ice_block_size {}\n\
 re_frozen_ice_block_cracks {}\n\
 re_frozen_ice_block_anim {}\n\
-re_frozen_ice_block_color {}\n",
+re_frozen_ice_block_color {}\n\
+re_editor_linter {}\n\
+re_editor_links {}\n\
+re_editor_physics_ruler {}\n\
+re_editor_test_cursor {}\n\
+re_editor_brush_tools {}\n\
+re_editor_quad_tools {}\n\
+re_editor_minimap {}\n\
+re_editor_minimap_size {}\n\
+re_editor_minimap_alpha {}\n\
+re_editor_command_palette {}\n\
+re_editor_backups {}\n\
+re_editor_backup_count {}\n",
             escape_quotes(&self.custom_font),
             self.font_size.clamp(70, 150),
             self.hammer_mode.clamp(0, 2),
@@ -4712,6 +4772,18 @@ re_frozen_ice_block_color {}\n",
             i32::from(self.frozen_ice_block_cracks != 0),
             i32::from(self.frozen_ice_block_anim != 0),
             self.frozen_ice_block_color & 0x00FF_FFFF,
+            i32::from(self.editor_linter != 0),
+            self.editor_links.clamp(0, 2),
+            i32::from(self.editor_physics_ruler != 0),
+            i32::from(self.editor_test_cursor != 0),
+            i32::from(self.editor_brush_tools != 0),
+            i32::from(self.editor_quad_tools != 0),
+            i32::from(self.editor_minimap != 0),
+            self.editor_minimap_size.clamp(90, 260),
+            self.editor_minimap_alpha.clamp(25, 95),
+            i32::from(self.editor_command_palette != 0),
+            i32::from(self.editor_backups != 0),
+            self.editor_backup_count.clamp(1, 20),
         );
         for profile in self.profiles.iter().take(MAX_PROFILES) {
             out.push_str(&profile.to_cfg_line(escape_quotes));
@@ -6004,6 +6076,18 @@ mod tests {
             frozen_ice_block_cracks: 0,
             frozen_ice_block_anim: 1,
             frozen_ice_block_color: 654_321,
+            editor_linter: 1,
+            editor_links: 2,
+            editor_physics_ruler: 1,
+            editor_test_cursor: 1,
+            editor_brush_tools: 1,
+            editor_quad_tools: 1,
+            editor_minimap: 1,
+            editor_minimap_size: 190,
+            editor_minimap_alpha: 60,
+            editor_command_palette: 1,
+            editor_backups: 1,
+            editor_backup_count: 8,
             ..ExtentedConfig::default()
         };
         let mut parsed = ExtentedConfig::default();

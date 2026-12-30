@@ -1021,7 +1021,9 @@ impl Graphics {
         if index.is_null_texture() || !index.is_valid() {
             return;
         }
-        self.add_cmd(Command::TextureDestroy { slot: index.id() }, None);
+        if self.command_buffer.is_some() {
+            self.add_cmd(Command::TextureDestroy { slot: index.id() }, None);
+        }
         self.free_texture_index(index);
     }
 
@@ -3900,5 +3902,29 @@ mod tests {
                 ..
             })
         ));
+    }
+
+    #[test]
+    fn unload_texture_after_shutdown_does_not_panic() {
+        let mut gfx = Graphics::new(
+            GfxConfig::default(),
+            Box::new(FxTestBackend {
+                vulkan_fx: false,
+                commands: Vec::new(),
+            }),
+            None,
+        );
+        assert_eq!(gfx.init(), 0);
+        let img = ImageInfo {
+            width: 2,
+            height: 2,
+            format: ImageFormat::Rgba,
+            data: vec![255; 16],
+        };
+        let mut tex = gfx.load_texture_raw(&img, 0, None);
+        assert!(tex.is_valid());
+        gfx.shutdown();
+        gfx.unload_texture(&mut tex);
+        assert!(!tex.is_valid());
     }
 }
