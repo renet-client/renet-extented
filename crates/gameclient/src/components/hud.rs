@@ -47,6 +47,24 @@ fn rgba(r: f32, g: f32, b: f32, a: f32) -> ColorRgba {
     ColorRgba::new(r, g, b, a)
 }
 
+fn draw_hud_weapon_slot(
+    gfx: &mut Graphics,
+    quad_container: i32,
+    offset: i32,
+    texture: renet_graphics::TextureHandle,
+    slot: &renet_extented::HudWeaponSlot,
+    y: f32,
+    anim_enabled: bool,
+) {
+    if slot.alpha <= 0.0 {
+        return;
+    }
+    gfx.set_color_rgba(1.0, 1.0, 1.0, slot.alpha);
+    gfx.texture_set(texture);
+    let scale = if anim_enabled { slot.scale } else { 1.0 };
+    gfx.render_quad_container_as_sprite(quad_container, offset, slot.pos_x, y, scale, scale);
+}
+
 /// `SScoreInfo`.
 #[derive(Default)]
 struct ScoreInfo {
@@ -59,6 +77,8 @@ struct ScoreInfo {
     round_rect_quad_container_index: i32,
     optional_name_text_container_index: TextContainerIndex,
     initialized: bool,
+    player_name_gradient: bool,
+    last_gradient_phase: f32,
 }
 
 impl ScoreInfo {
@@ -84,6 +104,37 @@ struct MovementInformation {
     pos: Vec2,
     speed: Vec2,
     angle: f32,
+}
+
+#[derive(Default)]
+struct FpsHistory {
+    samples: std::collections::VecDeque<(f32, f32)>,
+    total_dt: f32,
+}
+
+impl FpsHistory {
+    fn push(&mut self, frame_time: f32) -> (i32, i32) {
+        let dt = frame_time.clamp(1e-4, 0.25);
+        let fps = 1.0 / dt;
+        self.samples.push_back((fps, dt));
+        self.total_dt += dt;
+        while self.total_dt > 5.0 && self.samples.len() > 1 {
+            if let Some((_, old_dt)) = self.samples.pop_front() {
+                self.total_dt -= old_dt;
+            }
+        }
+        let avg = if self.total_dt > 0.0 {
+            (self.samples.len() as f32 / self.total_dt).round() as i32
+        } else {
+            fps.round() as i32
+        };
+        let max = self
+            .samples
+            .iter()
+            .fold(0.0f32, |m, &(f, _)| m.max(f))
+            .round() as i32;
+        (avg, max)
+    }
 }
 
 /// The `static float s_TextWidth*` values of the original.
@@ -115,6 +166,8 @@ pub struct Hud {
 
     last_spectator_count_tick: i32,
     last_local_client_id: i32,
+    last_score_hud_width: f32,
+    last_score_team_play: bool,
 
     time_cp_diff: f32,
     player_record: [f32; 2],
@@ -157,6 +210,13 @@ pub struct Hud {
     team0_mode_offset: i32,
     lock_mode_offset: i32,
 
+    ext_info_panel_bottom_reserved: f32,
+    ext_fps_history: FpsHistory,
+    ext_weapon_bar_anim: renet_extented::HudWeaponBarAnim,
+    ext_gores_hammer_toast: renet_extented::features::gores::GoresHammerToastState,
+    ext_last_notify_anim: renet_extented::LastNotifyAnimator,
+    ext_keystrokes_kb_tex: renet_graphics::TextureHandle,
+    ext_keystrokes_mouse_tex: renet_graphics::TextureHandle,
     widths: StaticWidths,
 }
 
@@ -208,6 +268,8 @@ impl Hud {
             player_prev_position: [f32::NEG_INFINITY; 2],
             last_spectator_count_tick: 0,
             last_local_client_id: -1,
+            last_score_hud_width: 0.0,
+            last_score_team_play: false,
             time_cp_diff: 0.0,
             player_record: [-1.0; 2],
             finish_time_diff: 0.0,
@@ -246,6 +308,13 @@ impl Hud {
             practice_mode_offset: 0,
             team0_mode_offset: 0,
             lock_mode_offset: 0,
+            ext_info_panel_bottom_reserved: 0.0,
+            ext_fps_history: FpsHistory::default(),
+            ext_weapon_bar_anim: renet_extented::HudWeaponBarAnim::default(),
+            ext_gores_hammer_toast: renet_extented::features::gores::GoresHammerToastState::default(),
+            ext_last_notify_anim: renet_extented::LastNotifyAnimator::default(),
+            ext_keystrokes_kb_tex: renet_graphics::TextureHandle::default(),
+            ext_keystrokes_mouse_tex: renet_graphics::TextureHandle::default(),
             widths: StaticWidths::default(),
         }
     }
@@ -268,6 +337,7 @@ impl Hud {
             gfx.delete_quad_container(&mut score_info.round_rect_quad_container_index);
             *score_info = ScoreInfo::new();
         }
+        self.last_score_hud_width = 0.0;
 
         if let Some(text) = text.as_mut() {
             text.delete_text_container(&mut gfx, &mut self.fps_text_container_index);
@@ -396,21 +466,28 @@ impl Hud {
         let tick_speed = ctx.client.game_tick_speed();
         let width = self.width;
 
-        let force_score_info_init =
-            !self.score_info[0].initialized || !self.score_info[1].initialized;
+        let team_play = is_team_play(ctx.gs) && ctx.gs.snap.game_data_obj.is_some();
+        let width_changed = (width - self.last_score_hud_width).abs() > 0.01;
+        let mode_changed = team_play != self.last_score_team_play;
+        let force_score_info_init = !self.score_info[0].initialized
+            || !self.score_info[1].initialized
+            || width_changed
+            || mode_changed;
+        self.last_score_hud_width = width;
+        self.last_score_team_play = team_play;
         self.score_info[0].initialized = true;
         self.score_info[1].initialized = true;
 
         let rc = ctx.media.render_tools.borrow();
         let render_config = crate::components::map_layers::render_config(ctx);
 
-        if is_team_play(ctx.gs) && ctx.gs.snap.game_data_obj.is_some() {
+        if team_play {
             let gd = ctx.gs.snap.game_data_obj.expect("game data");
             let score_team = [gd.teamscore_red.to_string(), gd.teamscore_blue.to_string()];
 
             let recreate_team_score = [
-                score_team[0] != self.score_info[0].score_text,
-                score_team[1] != self.score_info[1].score_text,
+                score_team[0] != self.score_info[0].score_text || force_score_info_init,
+                score_team[1] != self.score_info[1].score_text || force_score_info_init,
             ];
 
             let flag_carrier = [gd.flag_carrier_red, gd.flag_carrier_blue];
@@ -466,7 +543,7 @@ impl Hud {
                 }
 
                 // draw score
-                if recreate_team_score[t] {
+                if recreate_team_score[t] || recreate_rect {
                     let mut cursor = TextCursor::default();
                     cursor.set_position(GVec2::new(
                         width - score_width_max + (score_width_max - si.score_text_width) / 2.0
@@ -512,11 +589,34 @@ impl Hud {
                     } else if flag_carrier[t] >= 0 {
                         // draw name of the flag holder
                         let id = (flag_carrier[t] % MAX_CLIENTS) as usize;
-                        let name = &ctx.gs.clients[id].name;
-                        if *name != si.player_name_text || recreate_rect {
+                        let name = crate::gameclient::mask_identity_str(ctx, &ctx.gs.clients[id].name);
+                        let grad = crate::gameclient::gradient_splits_for_client(
+                            ctx,
+                            id as i32,
+                            &name,
+                            false,
+                        );
+                        let grad_active = grad.is_some();
+                        let grad_refresh = grad.as_ref().is_some_and(|(_, ph)| {
+                            renet_extented::phase_changed_enough(
+                                si.last_gradient_phase,
+                                *ph,
+                                ctx.gs.extented.nameplate_gradient_animate_speed,
+                            )
+                        });
+                        if name != si.player_name_text
+                            || recreate_rect
+                            || si.player_name_gradient != grad_active
+                            || grad_refresh
+                        {
+                            let can_soft = si.optional_name_text_container_index.valid()
+                                && name == si.player_name_text
+                                && !recreate_rect
+                                && si.player_name_gradient
+                                && grad_active;
                             si.player_name_text = name.clone();
-
-                            let w = text.text_width(gfx, 8.0, name, None, -1.0, 0);
+                            si.player_name_gradient = grad_active;
+                            let w = text.text_width(gfx, 8.0, &name, None, -1.0, 0);
 
                             let mut cursor = TextCursor::default();
                             cursor.set_position(GVec2::new(
@@ -525,19 +625,36 @@ impl Hud {
                                 start_y + (t + 1) as f32 * 20.0 - 2.0,
                             ));
                             cursor.font_size = 8.0;
-                            text.recreate_text_container(
-                                gfx,
-                                &mut si.optional_name_text_container_index,
-                                &mut cursor,
-                                name,
-                                None,
-                            );
+                            if let Some((splits, ph)) = grad {
+                                cursor.color_splits = splits;
+                                si.last_gradient_phase = ph;
+                            } else {
+                                si.last_gradient_phase = -1.0;
+                            }
+                            if can_soft {
+                                text.recreate_text_container_soft(
+                                    gfx,
+                                    &mut si.optional_name_text_container_index,
+                                    &mut cursor,
+                                    &name,
+                                    None,
+                                );
+                            } else {
+                                text.recreate_text_container(
+                                    gfx,
+                                    &mut si.optional_name_text_container_index,
+                                    &mut cursor,
+                                    &name,
+                                    None,
+                                );
+                            }
                         }
 
                         Self::render_score_text(text, gfx, &si.optional_name_text_container_index);
 
                         // draw tee of the flag holder
                         let mut tee_info = ctx.gs.clients[id].render_info.clone();
+                        crate::gameclient::apply_identity_hide_tee(ctx, id as i32, &mut tee_info);
                         tee_info.size = score_single_box_height;
 
                         if let Some(rt) = rc.as_ref() {
@@ -625,7 +742,8 @@ impl Hud {
 
             let recreate_scores = score[0] != self.score_info[0].score_text
                 || score[1] != self.score_info[1].score_text
-                || self.last_local_client_id != local_client_id;
+                || self.last_local_client_id != local_client_id
+                || force_score_info_init;
             self.last_local_client_id = local_client_id;
 
             let mut recreate_rect = force_score_info_init;
@@ -640,8 +758,9 @@ impl Hud {
                 if let Some(info) = player_info[t] {
                     let id = info.client_id;
                     if (0..MAX_CLIENTS).contains(&id) {
-                        let name = &ctx.gs.clients[id as usize].name;
-                        if *name != self.score_info[t].player_name_text {
+                        let name =
+                            crate::gameclient::mask_identity_str(ctx, &ctx.gs.clients[id as usize].name);
+                        if name != self.score_info[t].player_name_text {
                             recreate_rect = true;
                         }
                     }
@@ -693,7 +812,7 @@ impl Hud {
                     gfx.render_quad_container(si.round_rect_quad_container_index, 0, -1, true);
                 }
 
-                if recreate_scores {
+                if recreate_scores || recreate_rect {
                     let mut cursor = TextCursor::default();
                     cursor.set_position(GVec2::new(
                         width - score_width_max + (score_width_max - si.score_text_width) - split,
@@ -715,12 +834,29 @@ impl Hud {
                     // draw name
                     let id = info.client_id;
                     if (0..MAX_CLIENTS).contains(&id) {
-                        let name = &ctx.gs.clients[id as usize].name;
-                        if recreate_rect {
+                        let name =
+                            crate::gameclient::mask_identity_str(ctx, &ctx.gs.clients[id as usize].name);
+                        let grad =
+                            crate::gameclient::gradient_splits_for_client(ctx, id, &name, false);
+                        let grad_active = grad.is_some();
+                        let grad_refresh = grad.as_ref().is_some_and(|(_, ph)| {
+                            renet_extented::phase_changed_enough(
+                                si.last_gradient_phase,
+                                *ph,
+                                ctx.gs.extented.nameplate_gradient_animate_speed,
+                            )
+                        });
+                        if recreate_rect || si.player_name_gradient != grad_active || grad_refresh {
+                            let can_soft = si.optional_name_text_container_index.valid()
+                                && name == si.player_name_text
+                                && !recreate_rect
+                                && si.player_name_gradient
+                                && grad_active;
                             si.player_name_text = name.clone();
+                            si.player_name_gradient = grad_active;
 
                             let mut cursor = TextCursor::default();
-                            let w = text.text_width(gfx, 8.0, name, None, -1.0, 0);
+                            let w = text.text_width(gfx, 8.0, &name, None, -1.0, 0);
                             cursor.set_position(GVec2::new(
                                 (width - w - 1.0).min(
                                     width - score_width_max - image_size - 2.0 * split - pos_size,
@@ -728,19 +864,36 @@ impl Hud {
                                 start_y + (t + 1) as f32 * 20.0 - 2.0,
                             ));
                             cursor.font_size = 8.0;
-                            text.recreate_text_container(
-                                gfx,
-                                &mut si.optional_name_text_container_index,
-                                &mut cursor,
-                                name,
-                                None,
-                            );
+                            if let Some((splits, ph)) = grad {
+                                cursor.color_splits = splits;
+                                si.last_gradient_phase = ph;
+                            } else {
+                                si.last_gradient_phase = -1.0;
+                            }
+                            if can_soft {
+                                text.recreate_text_container_soft(
+                                    gfx,
+                                    &mut si.optional_name_text_container_index,
+                                    &mut cursor,
+                                    &name,
+                                    None,
+                                );
+                            } else {
+                                text.recreate_text_container(
+                                    gfx,
+                                    &mut si.optional_name_text_container_index,
+                                    &mut cursor,
+                                    &name,
+                                    None,
+                                );
+                            }
                         }
 
                         Self::render_score_text(text, gfx, &si.optional_name_text_container_index);
 
                         // draw tee
                         let mut tee_info = ctx.gs.clients[id as usize].render_info.clone();
+                        crate::gameclient::apply_identity_hide_tee(ctx, id, &mut tee_info);
                         tee_info.size = score_single_box_height;
 
                         if let Some(rt) = rc.as_ref() {
@@ -934,10 +1087,12 @@ impl Hud {
 
         let cur_weapon;
         let target_pos;
+        let is_local_cursor;
         if ctx.client.state() != ClientState::DemoPlayback
             && ctx.gs.snap.local_character_id.is_some()
         {
             // Render local cursor
+            is_local_cursor = true;
             cur_weapon = 0.max(
                 ctx.gs.clients[ctx.gs.snap.local_client_id as usize]
                     .predicted
@@ -946,6 +1101,7 @@ impl Hud {
             target_pos = target_pos_local;
         } else {
             // Render spec cursor
+            is_local_cursor = false;
             if ctx.config().cl_spec_cursor == 0 || !ctx.gs.cursor_info.is_available() {
                 return;
             }
@@ -970,6 +1126,50 @@ impl Hud {
             if clamp_factor != 1.0 {
                 alpha /= 2.0;
             }
+        }
+
+        if is_local_cursor && !ctx.comps.menus().is_active() {
+            let dt_s = ctx.client.render_frame_time().max(0.0);
+            let ext = ctx.gs.extented.clone();
+            let tee_color = ctx
+                .gs
+                .clients
+                .get(ctx.gs.snap.local_client_id as usize)
+                .map(|c| {
+                    if c.render_info.custom_colored_skin {
+                        c.render_info.color_body
+                    } else {
+                        c.render_info.blood_color
+                    }
+                })
+                .unwrap_or_else(|| ColorRgba::new(0.4, 0.8, 1.0, 1.0));
+            let g_center = Vec2::new(center.x, center.y);
+            let s = Graphics::sprite_scale_of(DATA.weapons.id[cur_weapon as usize].sprite_cursor);
+            let cal_offset =
+                renet_extented::game_cursor_center_offset(&ext, 64.0 * s.x, 64.0 * s.y);
+            let g_offset = Vec2::new(
+                target_pos.x - center.x + cal_offset.x,
+                target_pos.y - center.y + cal_offset.y,
+            );
+            let mut cursor_trail = std::mem::take(&mut ctx.gs.cursor_trail);
+            cursor_trail.step_and_render(
+                &mut gfx,
+                &ext,
+                g_center,
+                g_offset,
+                tee_color,
+                alpha,
+                dt_s,
+            );
+            ctx.gs.cursor_trail = cursor_trail;
+
+            let mut cursor_click = std::mem::take(&mut ctx.gs.cursor_click_fx);
+            let click_cfg = renet_extented::CursorClickRenderConfig::for_game_cursor(&ext, tee_color);
+            cursor_click.step_and_render(&mut gfx, &click_cfg, g_center, dt_s);
+            ctx.gs.cursor_click_fx = cursor_click;
+        } else {
+            ctx.gs.cursor_trail.reset();
+            ctx.gs.cursor_click_fx.reset();
         }
 
         gfx.set_color_rgba(1.0, 1.0, 1.0, alpha);
@@ -1187,7 +1387,7 @@ impl Hud {
     }
 
     /// `RenderPlayerState`.
-    fn render_player_state(&self, ctx: &Ctx<'_>, gfx: &mut Graphics, client_id: i32) {
+    fn render_player_state(&mut self, ctx: &Ctx<'_>, gfx: &mut Graphics, client_id: i32) {
         gfx.set_color_rgba(1.0, 1.0, 1.0, 1.0);
         let cfg = ctx.config();
         let ci = client_id as usize;
@@ -1301,6 +1501,18 @@ impl Hud {
         {
             const WEAPON_WIDTH: [f32; NUM_W] = [16.0, 12.0, 12.0, 12.0, 12.0, 12.0];
             const WEAPON_INITIAL_OFFSET: [f32; NUM_W] = [-3.0, -4.0, -1.0, -1.0, -2.0, -4.0];
+            let comparison_weapon = if ctx.gs.extented.gores_mode != 0
+                && ctx.client.state() == ClientState::Online
+                && !ctx.gs.snap.spec_info.active
+                && client_id == ctx.gs.snap.local_client_id
+                && client_id == ctx.gs.local_ids[ctx.dummy()]
+            {
+                ctx.comps.controls.as_ref().expect("controls is busy").gores[ctx.dummy()]
+                    .hud_weapon(player.weapon, ctx.gs.extented.gores_hud_hammer != 0)
+            } else {
+                player.weapon
+            };
+            let mut targets = [renet_extented::HudWeaponTarget::default(); NUM_W];
             let mut initial_offset_added = false;
             for weapon in 0..NUM_W {
                 if !character.weapons[weapon].got {
@@ -1310,23 +1522,50 @@ impl Hud {
                     x += WEAPON_INITIAL_OFFSET[weapon];
                     initial_offset_added = true;
                 }
-                if player.weapon != weapon as i32 {
-                    gfx.set_color_rgba(1.0, 1.0, 1.0, 0.4);
-                }
-                gfx.quads_set_rotation(PI * 7.0 / 4.0);
-                gfx.texture_set(ctx.gs.game_skin.sprite_pickup_weapons[weapon]);
-                gfx.render_quad_container_as_sprite(
-                    idx,
-                    self.weapon_offset[weapon],
-                    x,
-                    y,
-                    1.0,
-                    1.0,
-                );
-                gfx.quads_set_rotation(0.0);
-                gfx.set_color_rgba(1.0, 1.0, 1.0, 1.0);
+                targets[weapon] = renet_extented::HudWeaponTarget {
+                    held: true,
+                    pos_x: x,
+                };
                 x += WEAPON_WIDTH[weapon];
             }
+            let anim_mode = ctx.gs.extented.hud_weapon_anim;
+            self.ext_weapon_bar_anim.update(
+                client_id,
+                comparison_weapon,
+                &targets,
+                anim_mode,
+                ctx.client.render_frame_time(),
+            );
+            let anim_enabled = anim_mode != renet_extented::HUD_WEAPON_ANIM_OFF;
+            let active_weapon = self.ext_weapon_bar_anim.active_weapon();
+            gfx.quads_set_rotation(PI * 7.0 / 4.0);
+            for weapon in 0..NUM_W {
+                if weapon as i32 != active_weapon {
+                    draw_hud_weapon_slot(
+                        gfx,
+                        idx,
+                        self.weapon_offset[weapon],
+                        ctx.gs.game_skin.sprite_pickup_weapons[weapon],
+                        self.ext_weapon_bar_anim.slot(weapon),
+                        y,
+                        anim_enabled,
+                    );
+                }
+            }
+            if active_weapon >= 0 {
+                let w = active_weapon as usize;
+                draw_hud_weapon_slot(
+                    gfx,
+                    idx,
+                    self.weapon_offset[w],
+                    ctx.gs.game_skin.sprite_pickup_weapons[w],
+                    self.ext_weapon_bar_anim.slot(w),
+                    y,
+                    anim_enabled,
+                );
+            }
+            gfx.quads_set_rotation(0.0);
+            gfx.set_color_rgba(1.0, 1.0, 1.0, 1.0);
             if character.weapons[WEAPON_NINJA as usize].got {
                 let speed = ctx.client.game_tick_speed();
                 let max = DATA.weapons.ninja.duration * speed / 1000;
@@ -1794,13 +2033,7 @@ impl Hud {
 
         let start_x = self.width - box_width;
         let mut start_y = 285.0 - box_height - 4.0; // 4 units distance to the next display;
-        if cfg.cl_showhud_player_position != 0
-            || cfg.cl_showhud_player_speed != 0
-            || cfg.cl_showhud_player_angle != 0
-        {
-            start_y -= 4.0;
-        }
-        start_y -= self.get_movement_information_box_height(ctx);
+        start_y -= self.right_info_panel_reserved_height(ctx);
 
         if cfg.cl_showhud_score != 0 {
             start_y -= 56.0;
@@ -1849,13 +2082,7 @@ impl Hud {
 
         let start_x = self.width - box_width;
         let mut start_y = 285.0 - box_height - 4.0; // 4 units distance to the next display;
-        if cfg.cl_showhud_player_position != 0
-            || cfg.cl_showhud_player_speed != 0
-            || cfg.cl_showhud_player_angle != 0
-        {
-            start_y -= 4.0;
-        }
-        start_y -= self.get_movement_information_box_height(ctx);
+        start_y -= self.right_info_panel_reserved_height(ctx);
 
         if cfg.cl_showhud_score != 0 {
             start_y -= 56.0;
@@ -1901,6 +2128,21 @@ impl Hud {
             1.0,
             1.0,
         );
+    }
+
+    fn right_info_panel_reserved_height(&self, ctx: &Ctx<'_>) -> f32 {
+        let cfg = ctx.config();
+        if ctx.gs.extented.info_panel != 0 {
+            return self.ext_info_panel_bottom_reserved;
+        }
+        let mut h = self.get_movement_information_box_height(ctx);
+        if cfg.cl_showhud_player_position != 0
+            || cfg.cl_showhud_player_speed != 0
+            || cfg.cl_showhud_player_angle != 0
+        {
+            h += 4.0;
+        }
+        h
     }
 
     /// `GetMovementInformationBoxHeight`.
@@ -2033,6 +2275,192 @@ impl Hud {
             out.angle = angle * 180.0 / PI;
         }
         out
+    }
+
+    /// Extended right-side info panel replacing `render_movement_information`
+    /// when `re_info_panel` is enabled.
+    fn prepare_extented_info_panel(
+        &mut self,
+        ctx: &mut Ctx<'_>,
+    ) -> (Vec<renet_extented::InfoPanelRow>, f32, f32) {
+        let ext = ctx.gs.extented.clone();
+        if ext.info_panel == 0 {
+            self.ext_info_panel_bottom_reserved = 0.0;
+            return (Vec::new(), 0.0, 0.0);
+        }
+
+        let dummy = ctx.dummy();
+        let spec = ctx.gs.snap.spec_info;
+        let client_id = if spec.active {
+            spec.spectator_id
+        } else {
+            ctx.gs.snap.local_client_id
+        };
+
+        let time_fmt = if ext.info_panel_12h != 0 {
+            if ext.info_panel_seconds != 0 {
+                "%I:%M:%S %p"
+            } else {
+                "%I:%M %p"
+            }
+        } else if ext.info_panel_seconds != 0 {
+            "%H:%M:%S"
+        } else {
+            "%H:%M"
+        };
+        let now = chrono::Local::now();
+        let mut local_time = now.format(time_fmt).to_string();
+        if ext.info_panel_12h != 0 && local_time.starts_with('0') {
+            local_time.remove(0);
+        }
+        let utc_offset_secs = now.offset().local_minus_utc();
+
+        let race_time = ctx.gs.snap.game_info_obj.map(|gi| {
+            let tick = ctx.client.game_tick(dummy);
+            let speed = ctx.client.game_tick_speed().max(1);
+            let mut time = if gi.time_limit != 0 && gi.warmup_timer <= 0 {
+                let t = gi.time_limit * 60 - ((tick - gi.round_start_tick) / speed);
+                if gi.game_state_flags & GAMESTATEFLAG_GAMEOVER != 0 {
+                    0
+                } else {
+                    t
+                }
+            } else if gi.game_state_flags & GAMESTATEFLAG_RACETIME != 0 {
+                (tick + gi.warmup_timer) / speed
+            } else {
+                (tick - gi.round_start_tick) / speed
+            };
+            time = time.max(0);
+            let urgent = gi.time_limit != 0 && gi.warmup_timer <= 0 && time <= 60;
+            (str_time(time as i64 * 100, TimeFormat::Days), urgent)
+        });
+
+        let fps_cur = (1.0 / ctx.client.frame_time_average().max(1e-5)).round() as i32;
+        let (fps_avg, fps_max) = self.ext_fps_history.push(ctx.client.render_frame_time());
+        let ping = usize::try_from(client_id)
+            .ok()
+            .and_then(|cid| ctx.gs.snap.player_infos.get(cid).copied().flatten())
+            .map(|info| {
+                (
+                    info.latency,
+                    renet_render::render_tools::RenderTools::ping_text_color(info.latency),
+                )
+            });
+
+        let text_alpha = ext.info_panel_text_alpha.clamp(0, 100) as f32 / 100.0;
+        let base_text = renet_extented::unpack_hsla_color(ext.info_panel_text_color, text_alpha);
+        let speed_color = |change: SpeedChange| match change {
+            SpeedChange::Increase => rgba(0.0, 1.0, 0.0, 1.0),
+            SpeedChange::Decrease => rgba(1.0, 0.5, 0.5, 1.0),
+            SpeedChange::None => base_text,
+        };
+
+        let mut pos = None;
+        let mut vel = None;
+        let mut angle = None;
+        if client_id == SPEC_FREEVIEW {
+            let info = Self::get_movement_information(ctx, SPEC_FREEVIEW, dummy);
+            pos = Some((info.pos.x, info.pos.y));
+        } else if let Ok(cid) = usize::try_from(client_id)
+            && cid < MAX_CLIENTS as usize
+        {
+            let spec_char = ctx.gs.clients[cid].spec_char_present;
+            let active_char = ctx.gs.snap.characters[cid].active;
+            if spec_char || active_char {
+                let info = Self::get_movement_information(ctx, client_id, dummy);
+                pos = Some((info.pos.x, info.pos.y));
+                if !spec_char && active_char {
+                    vel = Some((
+                        (info.speed.x, speed_color(self.last_player_speed_change[0])),
+                        (info.speed.y, speed_color(self.last_player_speed_change[1])),
+                    ));
+                    angle = Some(info.angle);
+                }
+            }
+        }
+
+        let sample = renet_extented::InfoPanelSample {
+            local_time,
+            utc_offset_secs,
+            race_time,
+            fps_cur,
+            fps_avg,
+            fps_max,
+            ping,
+            prediction_ms: ctx.client.get_prediction_time(),
+            pos,
+            vel,
+            angle,
+            zoom: renet_extented::camera_zoom_to_console_units(ctx.comps.camera().zoom),
+        };
+        let rows = renet_extented::build_info_panel_rows(&ext, &sample, localize);
+        let Some(text_rc) = ctx.media.text.clone() else {
+            self.ext_info_panel_bottom_reserved = 0.0;
+            return (Vec::new(), 0.0, 0.0);
+        };
+        let gfx_rc = ctx.media.graphics.clone();
+        let mut gfx = gfx_rc.borrow_mut();
+        let mut text = text_rc.borrow_mut();
+        let (box_w, box_h) =
+            renet_extented::measure_info_panel_card(&mut gfx, &mut text, &ext, &rows, 1.0);
+
+        self.ext_info_panel_bottom_reserved = if box_h > 0.0
+            && ext.info_panel_anchor == renet_extented::INFO_PANEL_ANCHOR_BOTTOM
+        {
+            (box_h + 4.0 - (ext.info_panel_offset_y as f32).min(0.0)).max(0.0)
+        } else {
+            0.0
+        };
+
+        (rows, box_w, box_h)
+    }
+
+    fn render_extented_info_panel(
+        &self,
+        ctx: &Ctx<'_>,
+        rows: &[renet_extented::InfoPanelRow],
+        box_w: f32,
+        box_h: f32,
+    ) {
+        if rows.is_empty() || box_w <= 0.0 || box_h <= 0.0 {
+            return;
+        }
+        let Some(text_rc) = ctx.media.text.clone() else {
+            return;
+        };
+        let gfx_rc = ctx.media.graphics.clone();
+        let mut gfx = gfx_rc.borrow_mut();
+        let mut text = text_rc.borrow_mut();
+
+        let ext = &ctx.gs.extented;
+        let show_score = ctx.config().cl_showhud_score != 0;
+        let base_y = match ext.info_panel_anchor {
+            renet_extented::INFO_PANEL_ANCHOR_TOP => 36.0,
+            renet_extented::INFO_PANEL_ANCHOR_CENTER => (self.height - box_h) * 0.5,
+            _ => {
+                let mut y = 285.0 - box_h - 4.0;
+                if show_score {
+                    y -= 56.0;
+                }
+                y
+            }
+        };
+        let max_y = (self.height - box_h - 2.0).max(2.0);
+        let start_y = (base_y + ext.info_panel_offset_y as f32).clamp(2.0, max_y);
+        let start_x = self.width - box_w;
+
+        renet_extented::render_info_panel_card(
+            &mut gfx,
+            &mut text,
+            ext,
+            rows,
+            start_x,
+            start_y,
+            box_w,
+            box_h,
+            1.0,
+            Corners::L,
+        );
     }
 
     /// `RenderMovementInformation`.
@@ -2260,14 +2688,31 @@ impl Hud {
             localize("Free-View")
         };
         let buf = crate::util::str_copy(&buf, 128);
-        text.text(
-            gfx,
-            w - 174.0,
-            h - 15.0 + (15.0 - 8.0) / 2.0,
-            8.0,
-            &buf,
-            -1.0,
-        );
+        let mut cursor = TextCursor {
+            font_size: 8.0,
+            ..TextCursor::default()
+        };
+        cursor.set_position(GVec2::new(w - 174.0, h - 15.0 + (15.0 - 8.0) / 2.0));
+        if !multi_view_active && spec_id != SPEC_FREEVIEW {
+            let player_name = &ctx.gs.clients[spec_id as usize].name;
+            if let Some((mut splits, _)) =
+                crate::gameclient::gradient_splits_for_client(ctx, spec_id, player_name, false)
+                && let Some(offset) = buf.rfind(player_name)
+            {
+                let shift = offset as i32;
+                for sp in &mut splits {
+                    sp.char_index += shift;
+                }
+                if shift > 0 {
+                    splits.insert(
+                        0,
+                        renet_text::TextColorSplit::new(0, shift, DEFAULT_TEXT_COLOR),
+                    );
+                }
+                cursor.color_splits = splits;
+            }
+        }
+        text.text_ex(gfx, &mut cursor, &buf, None);
 
         // draw the camera info
         if ctx.client.state() != ClientState::DemoPlayback
@@ -2550,6 +2995,15 @@ impl Hud {
             return;
         };
 
+        let use_ext_panel = ctx.gs.extented.info_panel != 0;
+        let (ext_rows, ext_w, ext_h) = if use_ext_panel {
+            self.prepare_extented_info_panel(ctx)
+        } else {
+            self.ext_info_panel_bottom_reserved = 0.0;
+            (Vec::new(), 0.0, 0.0)
+        };
+
+        let mut weapon_bar_rendered = false;
         if ctx.gs.snap.local_character_id.is_some()
             && !spec_active
             && gi.game_state_flags & GAMESTATEFLAG_GAMEOVER == 0
@@ -2571,10 +3025,13 @@ impl Hud {
                     && ctx.gs.game_info.hud_ddrace
                 {
                     self.render_player_state(ctx, &mut gfx, local_client_id);
+                    weapon_bar_rendered = true;
                 }
                 self.render_spectator_count(ctx, &mut gfx, &mut text);
             }
-            self.render_movement_information(ctx);
+            if !use_ext_panel {
+                self.render_movement_information(ctx);
+            }
             let mut gfx = gfx_rc.borrow_mut();
             let mut text = text_rc.borrow_mut();
             self.render_ddrace_effects(ctx, &mut gfx, &mut text);
@@ -2596,10 +3053,19 @@ impl Hud {
                     && ctx.gs.game_info.hud_ddrace
                 {
                     self.render_player_state(ctx, &mut gfx, spectator_id);
+                    weapon_bar_rendered = true;
                 }
             }
-            self.render_movement_information(ctx);
+            if !use_ext_panel {
+                self.render_movement_information(ctx);
+            }
             self.render_spectator_hud(ctx);
+        }
+        if !weapon_bar_rendered {
+            self.ext_weapon_bar_anim.reset();
+        }
+        if use_ext_panel {
+            self.render_extented_info_panel(ctx, &ext_rows, ext_w, ext_h);
         }
 
         {
@@ -2619,11 +3085,18 @@ impl Hud {
             self.render_warmup_timer(ctx, gfx, text);
             self.render_text_info(ctx, gfx, text);
         }
+        if gi.game_state_flags & GAMESTATEFLAG_GAMEOVER == 0
+            && !crate::components::scoreboard::is_active(ctx)
+        {
+            self.render_frozen_tees(ctx);
+        }
         self.render_local_time(ctx, (self.width / 7.0) * 3.0);
         {
             let mut gfx = gfx_rc.borrow_mut();
             let mut text = text_rc.borrow_mut();
             let (gfx, text) = (&mut *gfx, &mut *text);
+            self.render_gores_hammer_toast(ctx, gfx, text);
+            self.render_last_notify_bubble(ctx, gfx, text);
             if ctx.client.state() != ClientState::DemoPlayback {
                 self.render_connection_warning(ctx, gfx, text);
             }
@@ -2637,7 +3110,784 @@ impl Hud {
             let mut text = text_rc.borrow_mut();
             self.render_record(ctx, &mut gfx, &mut text);
         }
+        self.render_notification_center(ctx);
+        self.render_mention_bubbles(ctx);
+        self.render_extented_keystrokes(ctx);
     }
+
+    fn render_screen_center(&self, ctx: &mut Ctx<'_>) {
+        if ctx.gs.extented.screen_center == 0 {
+            return;
+        }
+        let ext = ctx.gs.extented.clone();
+        let hud_aspect = renet_extented::stretch_aspect_for_scope(
+            &ext,
+            renet_extented::StretchScope::Hud,
+        );
+        if ext.screen_center_mode == renet_extented::SCREEN_CENTER_MODE_GAME {
+            let (cam_center, cam_zoom) = {
+                let cam = ctx.comps.camera();
+                (Vec2::new(cam.center.x, cam.center.y), cam.zoom)
+            };
+            let world_aspect = renet_extented::stretch_aspect_for_scope(
+                &ext,
+                renet_extented::StretchScope::World,
+            );
+            let mut gfx = ctx.media.graphics.borrow_mut();
+            gfx.set_aspect_override(world_aspect);
+            gfx.map_screen_to_interface(cam_center.x, cam_center.y, cam_zoom);
+            let scr = gfx.screen();
+            let thickness_scale = ((scr.bottom_right.y - scr.top_left.y) / 300.0).max(0.5);
+            renet_extented::render_screen_center_lines(
+                &mut gfx,
+                &ext,
+                Vec2::new(scr.top_left.x, scr.top_left.y),
+                Vec2::new(scr.bottom_right.x, scr.bottom_right.y),
+                cam_center,
+                thickness_scale,
+            );
+            gfx.set_aspect_override(hud_aspect);
+            gfx.map_screen_to_size(self.width, self.height);
+            return;
+        }
+
+        let mut gfx = ctx.media.graphics.borrow_mut();
+        gfx.set_aspect_override(None);
+        let raw_w = 300.0 * gfx.screen_aspect();
+        gfx.map_screen_to_size(raw_w, 300.0);
+        renet_extented::render_screen_center_lines(
+            &mut gfx,
+            &ext,
+            Vec2::new(0.0, 0.0),
+            Vec2::new(raw_w, 300.0),
+            Vec2::new(raw_w * 0.5, 150.0),
+            1.0,
+        );
+        gfx.set_aspect_override(hud_aspect);
+        gfx.map_screen_to_size(self.width, self.height);
+    }
+
+    fn render_freeze_frost(&self, ctx: &mut Ctx<'_>) {
+        let mut gfx = ctx.media.graphics.borrow_mut();
+        renet_extented::render_freeze_frost_overlay(
+            &mut gfx,
+            &ctx.gs.freeze_frost,
+            &ctx.gs.extented,
+            self.width,
+            self.height,
+            ctx.client.global_time() as f32,
+        );
+    }
+
+    fn render_bind_feed(&mut self, ctx: &mut Ctx<'_>) {
+        let Some(text_rc) = ctx.media.text.clone() else {
+            return;
+        };
+        let ext = ctx.gs.extented.clone();
+        let mut active = ctx.comps.binds().shared.borrow().active_bindings();
+        if ctx.config().cl_touch_controls != 0 {
+            active.extend(ctx.comps.touch_controls().active_bind_feed_entries());
+        }
+        let gfx_rc = ctx.media.graphics.clone();
+        let mut tracker = std::mem::take(&mut ctx.gs.bind_feed);
+        tracker.sync_held(&active);
+        {
+            let mut gfx = gfx_rc.borrow_mut();
+            let mut text = text_rc.borrow_mut();
+            renet_extented::render_bind_feed(
+                &mut gfx,
+                &mut text,
+                &mut tracker,
+                &ext,
+                self.width,
+                self.height,
+            );
+        }
+        ctx.gs.bind_feed = tracker;
+    }
+
+    fn render_extented_keystrokes(&mut self, ctx: &mut Ctx<'_>) {
+        if cfg!(target_os = "android") {
+            return;
+        }
+        let ext = ctx.gs.extented.clone();
+        if ext.keystrokes_keyboard == 0 && ext.keystrokes_mouse == 0 {
+            return;
+        }
+        let st = ctx.client.state();
+        if st != ClientState::Online && st != ClientState::DemoPlayback {
+            return;
+        }
+        let tracked_id = if st == ClientState::DemoPlayback {
+            if !ctx.gs.snap.spec_info.active
+                && ctx.gs.snap.local_client_id >= 0
+                && (ctx.gs.snap.local_client_id as usize) < MAX_CLIENTS as usize
+                && ctx.gs.snap.characters[ctx.gs.snap.local_client_id as usize].active
+            {
+                Some(ctx.gs.snap.local_client_id as usize)
+            } else if ctx.gs.demo_spec_id >= 0 && (ctx.gs.demo_spec_id as usize) < MAX_CLIENTS as usize
+            {
+                Some(ctx.gs.demo_spec_id as usize)
+            } else {
+                None
+            }
+        } else if ctx.gs.snap.spec_info.active {
+            let sid = ctx.gs.snap.spec_info.spectator_id;
+            if sid >= 0 && (sid as usize) < MAX_CLIENTS as usize {
+                Some(sid as usize)
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+
+        let now_ms = renet_net::time::time_get() * 1000 / renet_net::time::time_freq().max(1);
+        let max_aim = crate::components::controls::Controls::get_max_mouse_distance(ctx.config());
+        let (kb_sprites, mouse_sprites) = if let Some(cid) = tracked_id {
+            let snap_char = &ctx.gs.snap.characters[cid];
+            let cur_char = snap_char.active.then_some(&snap_char.cur);
+            let prev_char = snap_char.active.then_some(&snap_char.prev);
+            if let (Some(prev), Some(cur)) = (prev_char, cur_char)
+                && prev.attack_tick != cur.attack_tick
+            {
+                ctx.gs.keystrokes_state.record_tracked_attack(now_ms);
+            }
+            let latest_input = ctx
+                .gs
+                .predicted_world
+                .character(cid as i32)
+                .map(|c| &c.latest_input);
+            let (aim_x, aim_y) = if let Some(inp) = latest_input {
+                (inp.target_x as f32, inp.target_y as f32)
+            } else if snap_char.active && snap_char.has_extended_data {
+                if let Some(prev_ext) = snap_char.prev_extended_data {
+                    let intra = ctx.client.intra_game_tick(ctx.dummy());
+                    let tx = prev_ext.target_x as f32
+                        + (snap_char.extended_data.target_x - prev_ext.target_x) as f32 * intra;
+                    let ty = prev_ext.target_y as f32
+                        + (snap_char.extended_data.target_y - prev_ext.target_y) as f32 * intra;
+                    (tx, ty)
+                } else {
+                    (
+                        snap_char.extended_data.target_x as f32,
+                        snap_char.extended_data.target_y as f32,
+                    )
+                }
+            } else if let Some(cur) = cur_char {
+                let angle = cur.character_core.angle as f32 / 256.0;
+                (angle.cos() * 256.0, angle.sin() * 256.0)
+            } else {
+                (0.0, 0.0)
+            };
+            let source = renet_extented::KeystrokeInputSource::Tracked {
+                latest_input,
+                prev_char,
+                cur_char,
+                aim_x,
+                aim_y,
+                max_aim_distance: max_aim,
+            };
+            let kb = if ext.keystrokes_keyboard != 0 {
+                renet_extented::build_keyboard_keystroke_sprites(
+                    &ext,
+                    self.width,
+                    self.height,
+                    &source,
+                    &ctx.gs.keystrokes_state,
+                    now_ms,
+                )
+            } else {
+                Vec::new()
+            };
+            let ms = if ext.keystrokes_mouse != 0 {
+                renet_extented::build_mouse_keystroke_sprites(
+                    &ext,
+                    self.width,
+                    self.height,
+                    &source,
+                    &ctx.gs.keystrokes_state,
+                    now_ms,
+                )
+            } else {
+                Vec::new()
+            };
+            (kb, ms)
+        } else {
+            let dummy = ctx.dummy();
+            let aim = ctx.comps.controls().mouse_pos[dummy];
+            let input_ref = &ctx.client.input;
+            let is_pressed = |k: i32| input_ref.key_is_pressed(k);
+            let source = renet_extented::KeystrokeInputSource::Local {
+                is_key_pressed: &is_pressed,
+                aim_x: aim.x,
+                aim_y: aim.y,
+                max_aim_distance: max_aim,
+            };
+            let kb = if ext.keystrokes_keyboard != 0 {
+                renet_extented::build_keyboard_keystroke_sprites(
+                    &ext,
+                    self.width,
+                    self.height,
+                    &source,
+                    &ctx.gs.keystrokes_state,
+                    now_ms,
+                )
+            } else {
+                Vec::new()
+            };
+            let ms = if ext.keystrokes_mouse != 0 {
+                renet_extented::build_mouse_keystroke_sprites(
+                    &ext,
+                    self.width,
+                    self.height,
+                    &source,
+                    &ctx.gs.keystrokes_state,
+                    now_ms,
+                )
+            } else {
+                Vec::new()
+            };
+            (kb, ms)
+        };
+
+        let gfx_rc = ctx.media.graphics.clone();
+        let mut gfx = gfx_rc.borrow_mut();
+        gfx.map_screen_to_size(self.width, self.height);
+
+        let draw_list = |gfx: &mut Graphics,
+                         tex: renet_graphics::TextureHandle,
+                         sprites: &[renet_extented::KeystrokeSprite]| {
+            if !tex.is_valid() || sprites.is_empty() {
+                return;
+            }
+            gfx.texture_set(tex);
+            gfx.quads_begin();
+            gfx.set_color_rgba(1.0, 1.0, 1.0, 1.0);
+            for s in sprites {
+                gfx.quads_set_subset(s.u0, s.v0, s.u1, s.v1);
+                gfx.quads_set_rotation(s.rotation);
+                gfx.quads_draw(&mut [QuadItem::new(
+                    s.x + s.w * 0.5,
+                    s.y + s.h * 0.5,
+                    s.w,
+                    s.h,
+                )]);
+            }
+            gfx.quads_set_rotation(0.0);
+            gfx.quads_end();
+        };
+
+        draw_list(&mut gfx, self.ext_keystrokes_kb_tex, &kb_sprites);
+        draw_list(&mut gfx, self.ext_keystrokes_mouse_tex, &mouse_sprites);
+    }
+
+    fn render_last_notify_bubble(&mut self, ctx: &Ctx<'_>, gfx: &mut Graphics, text: &mut TextRender) {
+        let gi = ctx.gs.snap.game_info_obj;
+        let spec = ctx.gs.snap.spec_info;
+        let target_id = if spec.active && spec.spectator_id != SPEC_FREEVIEW {
+            spec.spectator_id
+        } else {
+            ctx.gs.snap.local_client_id
+        };
+        let active = ctx.gs.extented.hud_last_notify != 0
+            && ctx.gs.game_info.entities_ddrace
+            && gi.is_some_and(|g| g.game_state_flags & GAMESTATEFLAG_GAMEOVER == 0)
+            && target_id >= 0
+            && ctx.gs.snap.characters.get(target_id as usize).is_some_and(|c| c.active)
+            && {
+                let local_team = ctx.gs.teams.team(target_id);
+                let (entries, _) = collect_team_freeze_entries(ctx.gs, local_team);
+                let dummy_id = crate::gameclient::active_dummy_client_id(ctx, target_id);
+                renet_extented::should_show_last_notify(
+                    &ctx.gs.extented,
+                    local_team,
+                    &entries,
+                    Some(target_id as usize),
+                    dummy_id,
+                )
+            };
+        let factor = self
+            .ext_last_notify_anim
+            .update(active, ctx.client.render_frame_time());
+        let timer_visible = ctx.config().cl_showhud_timer != 0
+            || gi.is_some_and(|g| g.game_state_flags & GAMESTATEFLAG_SUDDENDEATH != 0);
+        renet_extented::render_last_notify_bubble(
+            gfx,
+            text,
+            &ctx.gs.extented,
+            factor,
+            self.width,
+            self.height,
+            timer_visible,
+        );
+    }
+
+    fn render_frozen_tees(&self, ctx: &mut Ctx<'_>) {
+        let ext = ctx.gs.extented.clone();
+        if ext.frozen_tees == 0 {
+            return;
+        }
+        let spec = ctx.gs.snap.spec_info;
+        let local_id = if spec.active && spec.spectator_id != SPEC_FREEVIEW {
+            spec.spectator_id
+        } else {
+            ctx.gs.snap.local_client_id
+        };
+        let local_team = if local_id >= 0 {
+            ctx.gs.teams.team(local_id)
+        } else {
+            0
+        };
+        if ext.frozen_tees_team_only != 0 && local_team == 0 {
+            return;
+        }
+
+        let (entries, num_frozen) = collect_team_freeze_entries(ctx.gs, local_team);
+        let show_fps_or_pred = ctx.config().cl_showfps != 0
+            || (ctx.config().cl_showpred != 0 && ctx.client.state() != ClientState::DemoPlayback);
+        let Some(layout) = renet_extented::compute_frozen_tees_layout(
+            &ext,
+            self.width,
+            self.height,
+            show_fps_or_pred,
+            &entries,
+        ) else {
+            return;
+        };
+
+        let ninja_ri = crate::with_slot!(ctx, players, |p, _cx| {
+            let players = p
+                .as_any()
+                .downcast_ref::<Players>()
+                .expect("players component");
+            players
+                .ninja_tee_render_info()
+                .map(|n| n.borrow().tee_render_info)
+        });
+        let config = crate::components::map_layers::render_config(ctx);
+        let dummy = ctx.dummy();
+        let is_team = is_team_play(ctx.gs);
+        let Some(rt_rc) = ctx.media.render_tools.clone().into() else {
+            return;
+        };
+        let gfx_rc = ctx.media.graphics.clone();
+        let Some(text_rc) = ctx.media.text.clone() else {
+            return;
+        };
+        {
+            let mut gfx = gfx_rc.borrow_mut();
+            gfx.draw_rect(
+                layout.box_x,
+                layout.box_y,
+                layout.box_w,
+                layout.box_h,
+                rgba(0.0, 0.0, 0.0, 0.4),
+                layout.corners,
+                5.0,
+            );
+            if let Some(rt) = rt_rc.borrow().as_ref() {
+                for slot in &layout.slots {
+                    let mut ri = ctx.gs.clients[slot.client_id].render_info;
+                    crate::gameclient::apply_identity_hide_tee(ctx, slot.client_id as i32, &mut ri);
+                    if slot.frozen && ext.frozen_tees_skins == 0
+                        && let Some(ninja) = ninja_ri
+                    {
+                        ri.sixup[dummy].reset();
+                        ri.apply_skin(&ninja);
+                        ri.custom_colored_skin = is_team;
+                        if !is_team {
+                            ri.color_body = ColorRgba::new(1.0, 1.0, 1.0, 1.0);
+                            ri.color_feet = ColorRgba::new(1.0, 1.0, 1.0, 1.0);
+                        }
+                    }
+                    ri.size = ext.frozen_tees_size.clamp(8, 27) as f32;
+                    let alpha = if slot.frozen && ext.frozen_tees_skins != 0 {
+                        0.45
+                    } else {
+                        1.0
+                    };
+                    let emote = if slot.frozen { EMOTE_PAIN } else { EMOTE_NORMAL };
+                    rt.render_tee(
+                        &mut gfx,
+                        &config,
+                        &renet_render::render_tools::AnimState::idle(),
+                        &ri,
+                        emote,
+                        GVec2::new(1.0, 0.0),
+                        GVec2::new(slot.x, slot.y),
+                        alpha,
+                    );
+                }
+            }
+        }
+        if let Some(counter) =
+            renet_extented::format_frozen_counter(ext.frozen_tees_text, entries.len(), num_frozen)
+        {
+            let mut gfx = gfx_rc.borrow_mut();
+            let mut text = text_rc.borrow_mut();
+            let font_size = 7.0;
+            let tw = text.text_width(&mut gfx, font_size, &counter, None, -1.0, 0);
+            let tx = (layout.box_x + (layout.box_w - tw) * 0.5).clamp(1.0, self.width - tw - 1.0);
+            let ty = layout.box_y + layout.box_h + 1.0;
+            text.set_text_color(rgba(1.0, 1.0, 1.0, 1.0));
+            text.text(&mut gfx, tx, ty, font_size, &counter, -1.0);
+        }
+    }
+
+    fn resolve_gores_hammer_notify(&self, ctx: &Ctx<'_>) -> Option<bool> {
+        let local_id = ctx.gs.snap.local_client_id;
+        let gi = ctx.gs.snap.game_info_obj;
+        if ctx.gs.extented.gores_mode == 0
+            || ctx.gs.extented.gores_notify_hammer == 0
+            || ctx.client.state() != ClientState::Online
+            || ctx.gs.snap.spec_info.active
+            || ctx.gs.snap.local_character_id.is_none()
+            || local_id < 0
+            || !gi.is_some_and(|g| g.game_state_flags & GAMESTATEFLAG_GAMEOVER == 0)
+        {
+            return None;
+        }
+        let ch = &ctx.gs.clients[local_id as usize].predicted;
+        let supports = ch.weapons[WEAPON_HAMMER as usize].got
+            && ch.weapons[WEAPON_GUN as usize].got
+            && !ch.weapons[WEAPON_NINJA as usize].got;
+        if !supports {
+            return None;
+        }
+        let controls = ctx.comps.controls.as_ref().expect("controls is busy");
+        Some(controls.gores[ctx.dummy()].logical_hammer_selected())
+    }
+
+    fn render_gores_hammer_toast(&mut self, ctx: &Ctx<'_>, gfx: &mut Graphics, text: &mut TextRender) {
+        let current = self.resolve_gores_hammer_notify(ctx);
+        self.ext_gores_hammer_toast.update(
+            current,
+            ctx.gs.extented.gores_notify_hammer_ms,
+            ctx.client.render_frame_time(),
+        );
+        let Some((hammer_active, factor)) = self.ext_gores_hammer_toast.frame() else {
+            return;
+        };
+        let label = if hammer_active {
+            localize("Hammer active")
+        } else {
+            localize("Hammer inactive")
+        };
+        let font_size = 7.0;
+        let text_w = text.text_width(gfx, font_size, &label, None, -1.0, 0);
+        let box_w = text_w + 27.0;
+        let box_h = 14.5;
+        let box_x = (self.width - box_w) * 0.5;
+        let box_y = self.height * 0.25 - box_h * 0.5 - (1.0 - factor) * 4.0;
+        gfx.draw_rect(
+            box_x,
+            box_y,
+            box_w,
+            box_h,
+            rgba(0.08, 0.10, 0.14, 0.72 * factor),
+            Corners::ALL,
+            4.0,
+        );
+        let accent = if hammer_active {
+            rgba(0.30, 0.86, 0.48, 0.92 * factor)
+        } else {
+            rgba(0.86, 0.40, 0.40, 0.92 * factor)
+        };
+        gfx.draw_rect(
+            box_x + 3.5,
+            box_y + 3.0,
+            2.2,
+            box_h - 6.0,
+            accent,
+            Corners::ALL,
+            1.1,
+        );
+        text.set_text_color(rgba(1.0, 1.0, 1.0, factor));
+        text.set_text_outline_color(rgba(0.0, 0.0, 0.0, 0.45 * factor));
+        let text_x = box_x + 3.0 + (box_w - 3.0 - text_w) * 0.5;
+        let text_y = box_y + (box_h - font_size) * 0.5 - 0.6;
+        text.text(gfx, text_x, text_y, font_size, &label, -1.0);
+        text.set_text_color(DEFAULT_TEXT_COLOR);
+        text.set_text_outline_color(DEFAULT_TEXT_OUTLINE_COLOR);
+    }
+
+    fn render_notification_center(&self, ctx: &mut Ctx<'_>) {
+        if ctx.client.state() != ClientState::Online || ctx.gs.extented.notify_center == 0 {
+            return;
+        }
+        if ctx.gs.notifications.items().is_empty() {
+            return;
+        }
+        let Some(text_rc) = ctx.media.text.clone() else {
+            return;
+        };
+        let gfx_rc = ctx.media.graphics.clone();
+
+        struct HudNotifyHost<'a, 'b> {
+            ctx: &'a Ctx<'b>,
+        }
+
+        impl renet_extented::NotificationRenderHost<renet_render::render_tools::TeeRenderInfo>
+            for HudNotifyHost<'_, '_>
+        {
+            fn render_tee(
+                &mut self,
+                gfx: &mut Graphics,
+                tee: &renet_render::render_tools::TeeRenderInfo,
+                pos: GVec2,
+                size: f32,
+                emote: i32,
+                dir: GVec2,
+                alpha: f32,
+            ) {
+                let rt = self.ctx.media.render_tools.borrow();
+                if let Some(rt) = rt.as_ref() {
+                    let mut ri = *tee;
+                    ri.size = size;
+                    let config = crate::components::map_layers::render_config(self.ctx);
+                    rt.render_idle_tee_at_center(gfx, &config, &ri, pos, emote, dir, alpha);
+                }
+            }
+
+            fn render_race_flag(&mut self, gfx: &mut Graphics, x: f32, y: f32, size: f32, alpha: f32) {
+                if let Some(tex) = self
+                    .ctx
+                    .gs
+                    .image_textures
+                    .get(renet_protocol::data::IMAGE_RACEFLAG as usize)
+                    .copied()
+                {
+                    gfx.texture_set(tex);
+                    gfx.quads_begin();
+                    gfx.quads_set_subset(0.0, 0.0, 1.0, 1.0);
+                    gfx.set_color_rgba(1.0, 1.0, 1.0, alpha);
+                    gfx.quads_draw_tl(&[QuadItem::new(x, y, size, size)]);
+                    gfx.quads_end();
+                }
+            }
+
+            fn render_weapon(
+                &mut self,
+                gfx: &mut Graphics,
+                weapon: i32,
+                x: f32,
+                y: f32,
+                size: f32,
+                alpha: f32,
+            ) {
+                let Ok(idx) = usize::try_from(weapon) else {
+                    return;
+                };
+                if let (Some(&tex), Some(spec)) = (
+                    self.ctx.gs.game_skin.sprite_weapons.get(idx),
+                    DATA.weapons.id.get(idx),
+                ) {
+                    let scale = Graphics::sprite_scale_of(spec.sprite_body);
+                    let max_dim = scale.x.max(scale.y).max(0.001);
+                    let w = size * (scale.x / max_dim);
+                    let h = size * (scale.y / max_dim);
+                    gfx.texture_set(tex);
+                    gfx.quads_begin();
+                    gfx.quads_set_subset(0.0, 0.0, 1.0, 1.0);
+                    gfx.set_color_rgba(1.0, 1.0, 1.0, alpha);
+                    gfx.quads_draw_tl(&[QuadItem::new(x - w * 0.5, y - h * 0.5, w, h)]);
+                    gfx.quads_end();
+                }
+            }
+        }
+
+        let cfg_ext = ctx.gs.extented.clone();
+        let show_fps = if renet_video::is_current() {
+            0
+        } else {
+            ctx.config().cl_showfps
+        };
+        let show_pred = ctx.config().cl_showpred;
+        let base_top_y = 5.0
+            + if show_fps != 0 { 16.7 } else { 0.0 }
+            + if show_pred != 0 { 16.7 } else { 0.0 };
+        let dt_s = ctx.client.render_frame_time().max(0.0);
+
+        let mut center = std::mem::take(&mut ctx.gs.notifications);
+        {
+            let mut gfx = gfx_rc.borrow_mut();
+            let mut text = text_rc.borrow_mut();
+            let host = &mut HudNotifyHost { ctx };
+            renet_extented::render_notifications(
+                &mut gfx,
+                &mut text,
+                &cfg_ext,
+                &mut center,
+                host,
+                self.width,
+                base_top_y,
+                dt_s,
+            );
+        }
+        ctx.gs.notifications = center;
+    }
+
+    fn render_mention_bubbles(&self, ctx: &mut Ctx<'_>) {
+        if ctx.gs.extented.mention_bubbles == 0 || ctx.gs.mention_bubbles.is_empty() {
+            return;
+        }
+        let Some(text_rc) = ctx.media.text.clone() else {
+            return;
+        };
+        let gfx_rc = ctx.media.graphics.clone();
+        let rt_rc = ctx.media.render_tools.clone();
+
+        let ext = ctx.gs.extented.clone();
+        let font_size = ext.mention_bubbles_size.clamp(6, 30) as f32;
+        let tee_size = font_size * (7.0 / 6.0);
+        let bubble_height = font_size.max(tee_size) + 8.0;
+        let gap = 3.0;
+        let duration_s = ext.mention_bubbles_duration.clamp(1, 15) as f32;
+        let now_s = renet_net::time::time_get() as f64 / renet_net::time::time_freq().max(1) as f64;
+        let dt_s = ctx.client.render_frame_time();
+
+        let frames = ctx.gs.mention_bubbles.step_and_collect(
+            now_s,
+            dt_s,
+            duration_s,
+            bubble_height,
+            gap,
+        );
+        if frames.is_empty() {
+            return;
+        }
+
+        let cfg = ctx.config();
+        let old_chat = cfg.cl_chat_old != 0;
+        let team_colors = cfg.cl_chat_teamcolors != 0;
+        let bg_packed = cfg.cl_chat_background_color;
+        let msg_team_packed = cfg.cl_message_team_color;
+        let msg_highlight_packed = cfg.cl_message_highlight_color;
+        let render_cfg = crate::components::map_layers::render_config(ctx);
+
+        let max_bubble_width = self.width * 0.62;
+        let center_x = self.width * (ext.mention_bubbles_x.clamp(0, 100) as f32 / 100.0);
+        let anchor_y = self.height * (ext.mention_bubbles_y.clamp(0, 100) as f32 / 100.0);
+
+        let mut gfx = gfx_rc.borrow_mut();
+        let mut text = text_rc.borrow_mut();
+        let rt = rt_rc.borrow();
+        text.set_font_preset(FontPreset::DefaultFont);
+        let colon_w = text.text_width(&mut gfx, font_size, ": ", None, -1.0, 0);
+
+        for b in &frames {
+            let masked_name = crate::gameclient::mask_identity_str(ctx, &b.name);
+            let masked_text = crate::gameclient::mask_identity_str(ctx, &b.text);
+            let name_w = text.text_width(&mut gfx, font_size, &masked_name, None, -1.0, 0);
+            let msg_w = text.text_width(&mut gfx, font_size, &masked_text, None, -1.0, 0);
+            let text_offset = if old_chat || b.client_id < 0 {
+                7.0
+            } else {
+                tee_size + 8.0
+            };
+            let bubble_w = (text_offset + name_w + colon_w + msg_w + 14.0).clamp(40.0, max_bubble_width);
+            let y = anchor_y + b.y_offset;
+            let x = center_x - bubble_w * 0.5;
+
+            if !old_chat {
+                let bg = renet_console::ColorHSLA::from_packed(bg_packed, true).to_rgba();
+                gfx.draw_rect(
+                    x,
+                    y,
+                    bubble_w,
+                    bubble_height,
+                    rgba(bg.x, bg.y, bg.z, bg.a * b.alpha),
+                    Corners::ALL,
+                    4.0,
+                );
+            }
+
+            let mut text_x = x + 7.0;
+            if !old_chat
+                && b.client_id >= 0
+                && let Some(rt_ref) = rt.as_ref()
+            {
+                let mut ri = ctx.gs.clients[b.client_id as usize].render_info;
+                crate::gameclient::apply_identity_hide_tee(ctx, b.client_id, &mut ri);
+                ri.size = tee_size;
+                rt_ref.render_idle_tee_at_center(
+                    &mut gfx,
+                    &render_cfg,
+                    &ri,
+                    GVec2::new(x + tee_size * 0.5 + 3.0, y + bubble_height * 0.5),
+                    EMOTE_NORMAL,
+                    GVec2::new(1.0, 0.1),
+                    b.alpha,
+                );
+                text_x = x + tee_size + 7.0;
+            }
+
+            let name_color = if b.is_team {
+                let c = renet_console::ColorHSLA::from_packed(msg_team_packed, false).to_rgba();
+                rgba(c.x, c.y, c.z, b.alpha)
+            } else if b.client_id >= 0
+                && team_colors
+                && ctx.gs.teams.team(b.client_id) != 0
+            {
+                let c = crate::gameclient::get_dd_team_color(ctx.gs.teams.team(b.client_id), 0.75);
+                rgba(c.x, c.y, c.z, b.alpha)
+            } else if b.is_whisper {
+                rgba(1.0, 0.5, 0.5, b.alpha)
+            } else {
+                rgba(0.8, 0.8, 0.8, b.alpha)
+            };
+
+            text.set_text_color(name_color);
+            text.text(&mut gfx, text_x, y + 4.0, font_size, &masked_name, -1.0);
+            text_x += name_w;
+            text.text(&mut gfx, text_x, y + 4.0, font_size, ": ", -1.0);
+            text_x += colon_w;
+
+            let msg_packed = if b.is_team {
+                msg_team_packed
+            } else {
+                msg_highlight_packed
+            };
+            let mc = renet_console::ColorHSLA::from_packed(msg_packed, false).to_rgba();
+            text.set_text_color(rgba(mc.x, mc.y, mc.z, b.alpha));
+            let avail_w = (x + bubble_w - 7.0 - text_x).max(0.0);
+            text.text(&mut gfx, text_x, y + 4.0, font_size, &masked_text, avail_w);
+        }
+        text.set_text_color(DEFAULT_TEXT_COLOR);
+    }
+}
+
+pub(crate) fn collect_team_freeze_entries(
+    gs: &crate::state::GameState,
+    local_team: i32,
+) -> (Vec<renet_extented::FrozenTeeEntry>, usize) {
+    let mut entries = Vec::new();
+    let mut num_frozen = 0usize;
+    for cid in 0..MAX_CLIENTS {
+        let idx = cid as usize;
+        if !gs.snap.characters[idx].active || gs.snap.player_infos[idx].is_none() {
+            continue;
+        }
+        if gs.teams.team(cid) != local_team {
+            continue;
+        }
+        let c = &gs.clients[idx];
+        let ch = &gs.snap.characters[idx];
+        let frozen = if cid == gs.local_ids[0] || cid == gs.local_ids[1] {
+            c.predicted.freeze_end != 0
+        } else {
+            c.freeze_end != 0 || (ch.has_extended_data && ch.extended_data.freeze_end != 0)
+        };
+        if frozen {
+            num_frozen += 1;
+        }
+        entries.push(renet_extented::FrozenTeeEntry {
+            client_id: idx,
+            frozen,
+        });
+    }
+    (entries, num_frozen)
 }
 
 impl Component for Hud {
@@ -2657,6 +3907,9 @@ impl Component for Hud {
         self.player_speed = [0; 2];
         self.last_player_speed_change = [SpeedChange::None; 2];
         self.last_spectator_count_tick = 0;
+        self.ext_weapon_bar_anim.reset();
+        self.ext_gores_hammer_toast.reset();
+        self.ext_last_notify_anim.reset();
 
         self.reset_hud_containers(ctx);
     }
@@ -2687,6 +3940,21 @@ impl Component for Hud {
             gfx.quad_container_add_sprite_rect(self.hud_quad_container_index, 0.0, 0.0, 8.0, 16.0);
 
         self.prepare_player_state_quads(&mut gfx);
+
+        if !self.ext_keystrokes_kb_tex.is_valid() {
+            self.ext_keystrokes_kb_tex = gfx.load_texture(
+                "assets/extented/keystrokes/wasd.png",
+                renet_engine::storage::TYPE_ALL,
+                0,
+            );
+        }
+        if !self.ext_keystrokes_mouse_tex.is_valid() {
+            self.ext_keystrokes_mouse_tex = gfx.load_texture(
+                "assets/extented/keystrokes/mouse.png",
+                renet_engine::storage::TYPE_ALL,
+                0,
+            );
+        }
 
         gfx.quad_container_upload(self.hud_quad_container_index);
     }
@@ -2779,12 +4047,33 @@ impl Component for Hud {
             gfx.map_screen_to_size(self.width, self.height);
         }
 
+        self.render_screen_center(ctx);
+        self.render_freeze_frost(ctx);
         let video = renet_video::is_current();
         if (video && ctx.config().cl_video_showhud != 0) || (!video && ctx.config().cl_showhud != 0)
         {
             self.render_hud(ctx);
         }
-        self.render_cursor(ctx);
+        self.render_bind_feed(ctx);
+        {
+            let world_aspect = renet_extented::stretch_aspect_for_scope(
+                &ctx.gs.extented,
+                renet_extented::StretchScope::World,
+            );
+            let hud_aspect = renet_extented::stretch_aspect_for_scope(
+                &ctx.gs.extented,
+                renet_extented::StretchScope::Hud,
+            );
+            ctx.media
+                .graphics
+                .borrow_mut()
+                .set_aspect_override(world_aspect);
+            self.render_cursor(ctx);
+            ctx.media
+                .graphics
+                .borrow_mut()
+                .set_aspect_override(hud_aspect);
+        }
     }
 
     fn on_message(&mut self, ctx: &mut Ctx<'_>, msg: &NetMsg) {

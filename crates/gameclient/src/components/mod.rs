@@ -3,6 +3,7 @@
 
 pub mod background;
 pub mod binds;
+pub mod bindwheel;
 pub mod broadcast;
 pub mod camera;
 pub mod censor;
@@ -16,6 +17,7 @@ pub mod debughud;
 pub mod effects;
 pub mod emoticon;
 pub mod envelope_state;
+pub mod floating_chat;
 pub mod freezebars;
 pub mod ghost;
 pub mod hud;

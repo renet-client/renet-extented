@@ -241,6 +241,9 @@ static KICKS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0
 
 fn serialize(l: &mut Log, cmd: Command) {
     use Command as C;
+    if matches!(cmd, C::RenderFxQuad { .. }) {
+        return;
+    }
     let id = match &cmd {
         C::Signal(_) => 0,
         C::TextureCreate { .. } => 1,
@@ -276,6 +279,7 @@ fn serialize(l: &mut Log, cmd: Command) {
         C::UpdateViewport { .. } => 31,
         C::WindowCreateNtf { .. } => 32,
         C::WindowDestroyNtf { .. } => 33,
+        C::RenderFxQuad { .. } => unreachable!(),
     };
     COVERAGE[id as usize].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     l.u32(id);
@@ -591,6 +595,7 @@ fn serialize(l: &mut Log, cmd: Command) {
             l.u8(by_resize as u8);
         }
         C::WindowCreateNtf { window_id } | C::WindowDestroyNtf { window_id } => l.u32(window_id),
+        C::RenderFxQuad { .. } => {}
     }
 }
 
@@ -2076,6 +2081,7 @@ fn configs() -> Vec<(Fake, [i32; 7])> {
         quad_container_buffering: true,
         uses_2d_texture_arrays: true,
         texture_arrays_support: true,
+        vulkan_fx_shaders: false,
     };
     let none = BackendCaps::default();
     let vk = BackendCaps {

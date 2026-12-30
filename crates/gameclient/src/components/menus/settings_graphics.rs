@@ -457,13 +457,14 @@ impl Menus {
         main_view = rest;
         let suffix = format!(" {}", localize_ctx("Hz", "Hertz"));
         let mut v = ctx.config().gfx_refresh_rate;
-        if ui.do_scrollbar_option(
+        if ui.do_scrollbar_option_with_reset(
             st.refresh_rate_id,
             &mut v,
             &button,
             &localize("Refresh Rate"),
             10,
             1000,
+            renet_console::Config::default().gfx_refresh_rate,
             &LINEAR_SCROLLBAR_SCALE,
             SCROLLBAR_OPTION_INFINITE
                 | SCROLLBAR_OPTION_NOCLAMPVALUE

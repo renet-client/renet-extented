@@ -429,7 +429,33 @@ impl Component for RenderGroup {
                 p.render_group(cx, group);
             }
         });
+        if group == GROUP_EXPLOSIONS {
+            render_custom_hammer_hits(ctx);
+        }
     }
+}
+
+fn render_custom_hammer_hits(ctx: &mut Ctx<'_>) {
+    let st = ctx.client.state();
+    if (st != ClientState::Online && st != ClientState::DemoPlayback)
+        || ctx.gs.hammer_hit_fx.active_count() == 0
+    {
+        return;
+    }
+    let dt = ctx.client.render_frame_time() * crate::gameclient::get_animation_playback_speed(ctx);
+    let rgb_override = (ctx.gs.extented.hammer_hit_color_mode == renet_extented::HAMMER_HIT_COLOR_ATTACKER
+        && ctx.gs.extented.rgb_weapons != 0)
+        .then(|| ctx.gs.rgb_animator.current());
+    let ext = ctx.gs.extented.clone();
+    let (cam_center, cam_zoom) = {
+        let cam = ctx.comps.camera();
+        (cam.center, cam.zoom)
+    };
+    let mut gfx = ctx.media.graphics.borrow_mut();
+    gfx.map_screen_to_interface(cam_center.x, cam_center.y, cam_zoom);
+    let mut tracker = std::mem::take(&mut ctx.gs.hammer_hit_fx);
+    tracker.step_and_render(&mut gfx, &ext, dt, rgb_override);
+    ctx.gs.hammer_hit_fx = tracker;
 }
 
 /// `GameClient()->m_Particles.Add(Group, &Part, TimePassed)`.
@@ -439,4 +465,126 @@ pub fn add(ctx: &mut Ctx<'_>, group: usize, part: &Particle, time_passed: f32) {
             p.add(cx, group, part, time_passed);
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::headless::NullBackend;
+    use renet_extented::{ExtentedConfig, HammerHitFxTracker};
+    use renet_game::vmath::Vec2;
+    use renet_graphics::{GfxConfig, Graphics};
+
+    #[test]
+    fn custom_hammer_hit_styles_render_without_panicking() {
+        let mut gfx = Graphics::new(GfxConfig::default(), Box::new(NullBackend), None);
+        assert_eq!(gfx.init(), 0);
+        gfx.map_screen_to_size(1280.0, 720.0);
+
+        let cfg = ExtentedConfig {
+            hammer_hit: 1,
+            hammer_hit_size: 120,
+            ..ExtentedConfig::default()
+        };
+        let mut tracker = HammerHitFxTracker::default();
+        for style in 0..=5 {
+            tracker.spawn(
+                Vec2::new(640.0, 360.0),
+                0.4,
+                renet_graphics::ColorRgba::new(1.0, 0.5, 0.2, 1.0),
+                1.0,
+                style,
+            );
+        }
+        for _ in 0..14 {
+            tracker.step_and_render(&mut gfx, &cfg, 0.05, None);
+        }
+        assert_eq!(tracker.active_count(), 0);
+    }
+
+    #[test]
+    fn custom_tee_tail_styles_render_without_panicking() {
+        let mut gfx = Graphics::new(GfxConfig::default(), Box::new(NullBackend), None);
+        assert_eq!(gfx.init(), 0);
+        gfx.map_screen_to_size(1280.0, 720.0);
+
+        let pred_ticks = [-1; 200];
+        let pred_positions = [Vec2::new(0.0, 0.0); 200];
+        let mut pred_t = pred_ticks;
+        let mut pred_p = pred_positions;
+        for tick in 10..=24i32 {
+            let slot = tick as usize;
+            pred_t[slot] = tick;
+            pred_p[slot] = Vec2::new(tick as f32 * 22.0, 360.0 + (tick as f32).sin() * 14.0);
+        }
+
+        let input = renet_extented::TeeTailInput {
+            client_id: 0,
+            active: true,
+            use_pred_history: true,
+            game_tick: 24,
+            pred_tick: 24,
+            intra_tick: 0.25,
+            pred_intra_tick: 0.25,
+            render_pos: Vec2::new(24.0 * 22.0, 360.0),
+            pred_ticks: &pred_t,
+            pred_positions: &pred_p,
+            tee_color: renet_graphics::ColorRgba::new(0.5, 0.85, 1.0, 1.0),
+            alpha_mul: 1.0,
+        };
+
+        for style in 0..=6 {
+            let mut tracker = renet_extented::TeeTailTracker::default();
+            let cfg = ExtentedConfig {
+                tee_tail: 1,
+                tee_tail_style: style,
+                tee_tail_length: 14,
+                ..ExtentedConfig::default()
+            };
+            tracker.render_for_client(&mut gfx, &cfg, &input);
+        }
+    }
+
+    #[test]
+    fn custom_cursor_fx_styles_render_without_panicking() {
+        let mut gfx = Graphics::new(GfxConfig::default(), Box::new(NullBackend), None);
+        assert_eq!(gfx.init(), 0);
+        gfx.map_screen_to_size(1280.0, 720.0);
+
+        let tee_col = renet_graphics::ColorRgba::new(0.4, 0.85, 1.0, 1.0);
+        for style in 0..=6 {
+            let mut trail = renet_extented::GameCursorTrailTracker::default();
+            let cfg = ExtentedConfig {
+                cursor_trail: 1,
+                cursor_trail_style: style,
+                cursor_trail_length: 30,
+                ..ExtentedConfig::default()
+            };
+            for step in 0..6 {
+                trail.step_and_render(
+                    &mut gfx,
+                    &cfg,
+                    Vec2::new(640.0, 360.0),
+                    Vec2::new(step as f32 * 24.0, (step as f32 * 0.7).sin() * 12.0),
+                    tee_col,
+                    1.0,
+                    0.016,
+                );
+            }
+            assert!(trail.sample_count() >= 3);
+        }
+
+        for style in 0..=5 {
+            let mut clicks = renet_extented::CursorClickFxTracker::default();
+            let cfg = ExtentedConfig {
+                cursor_click_fx: 1,
+                cursor_click_style: style,
+                cursor_click_duration_ms: 400,
+                ..ExtentedConfig::default()
+            };
+            let rc = renet_extented::CursorClickRenderConfig::for_game_cursor(&cfg, tee_col);
+            clicks.spawn(Vec2::new(40.0, -20.0), style, cfg.cursor_click_duration_ms);
+            clicks.step_and_render(&mut gfx, &rc, Vec2::new(640.0, 360.0), 0.12);
+            assert_eq!(clicks.active_count(), 1);
+        }
+    }
 }

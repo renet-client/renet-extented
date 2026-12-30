@@ -485,6 +485,7 @@ pub fn serialize(w: &mut Writer, cmd: &Command) {
             w.u64(*prim_count as u64);
             w.blob(bytemuck::cast_slice(vertices));
         }
+        Command::RenderFxQuad { .. } => {}
         Command::CreateBufferObject {
             buffer_index,
             upload_data,

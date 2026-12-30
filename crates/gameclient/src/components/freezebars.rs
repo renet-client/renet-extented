@@ -83,6 +83,57 @@ impl FreezeBars {
             freeze_progress,
             alpha,
         );
+        drop(gfx);
+
+        if ctx.gs.extented.freeze_timer != 0 {
+            let tick_speed = ctx.client.game_tick_speed().max(1);
+            let remaining_ticks = (ch.freeze_end as i64 - tick as i64).max(0) as i32;
+            let safety = if ctx.gs.extented.freeze_timer_colorize != 0 {
+                let c = &ctx.gs.clients[ci];
+                let (sim_pos, sim_vel) = if c.is_predicted {
+                    (ch.pos, ch.vel)
+                } else {
+                    (
+                        c.render_pos,
+                        renet_game::vmath::Vec2::new(
+                            c.render_cur.character_core.vel_x as f32 / 256.0,
+                            c.render_cur.character_core.vel_y as f32 / 256.0,
+                        ),
+                    )
+                };
+                let t = &ctx.gs.tuning[dummy];
+                Some(renet_extented::evaluate_freeze_landing_safety(
+                    &ctx.gs.collision,
+                    sim_pos,
+                    sim_vel,
+                    remaining_ticks,
+                    t.gravity.get(),
+                    t.air_friction.get(),
+                    ctx.gs.extented.freeze_timer_green_tiles,
+                    ctx.gs.extented.freeze_timer_orange_tiles,
+                    ctx.gs.extented.freeze_timer_safe_surface != 0,
+                ))
+            } else {
+                None
+            };
+            if let Some(text_rc) = ctx.media.text.as_ref() {
+                let mut gfx = ctx.media.graphics.borrow_mut();
+                let mut text = text_rc.borrow_mut();
+                renet_extented::render_freeze_timer_text(
+                    &mut gfx,
+                    &mut text,
+                    &ctx.gs.extented,
+                    position.x,
+                    position.y,
+                    freeze_bar_width,
+                    freeze_bar_height,
+                    remaining_ticks,
+                    tick_speed,
+                    safety,
+                    alpha,
+                );
+            }
+        }
     }
 
     fn is_player_info_available(ctx: &Ctx<'_>, client_id: i32) -> bool {

@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+	<string name="client_notification_channel_name">Игровые уведомления</string>
+	<string name="client_notification_channel_description">Уведомления об упоминаниях, голосованиях и игровых событиях, когда приложение свёрнуто.</string>
 	<string name="asset_import_picker_error">Не удалось открыть выбор файла.</string>
 	<string name="asset_import_storage_error">Каталог внешнего хранилища недоступен.</string>
 	<string name="asset_import_read_error">Не удалось прочитать файл \'%1$s\'.</string>

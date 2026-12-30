@@ -14,8 +14,8 @@ use renet_graphics::{ColorRgba, Corners, QuadItem, TextureHandle, Vec2 as GVec2}
 use renet_protocol::game::*;
 use renet_protocol::game7;
 use renet_text::{
-    DEFAULT_TEXT_COLOR, DEFAULT_TEXT_SELECTION_COLOR, TEXTALIGN_MC, TEXTALIGN_ML, TEXTALIGN_MR,
-    TEXTFLAG_ELLIPSIS_AT_END, TEXTFLAG_RENDER, TextCursor,
+    DEFAULT_TEXT_COLOR, DEFAULT_TEXT_SELECTION_COLOR, FontPreset, TEXTALIGN_MC, TEXTALIGN_ML,
+    TEXTALIGN_MR, TEXTFLAG_ELLIPSIS_AT_END, TEXTFLAG_RENDER, TextCursor,
 };
 use renet_ui::{
     BUTTONFLAG_LEFT, BUTTONFLAG_RIGHT, ButtonContainer, CachedText, LabelProperties, PopupMenu,
@@ -316,11 +316,15 @@ struct PlayerElement {
     ready_mark: CachedText,
     clan: CachedText,
     ping: CachedText,
+    last_name_gradient_phase: f32,
+    last_clan_gradient_phase: f32,
+    last_gradient_sig: (i32, i32, [u32; 4], [u8; 8]),
 }
 
 /// `CScoreboard`.
 pub struct Scoreboard {
     active: bool,
+    was_active: bool,
     dead_tee_texture: TextureHandle,
     last_mouse_pos: Option<GVec2>,
     mouse_unlocked: bool,
@@ -379,9 +383,14 @@ pub fn is_active(ctx: &mut Ctx<'_>) -> bool {
 }
 
 impl Scoreboard {
+    pub(crate) fn is_raw_active(&self) -> bool {
+        self.active
+    }
+
     pub fn new() -> Self {
         Scoreboard {
             active: false,
+            was_active: false,
             dead_tee_texture: TextureHandle::default(),
             last_mouse_pos: None,
             mouse_unlocked: false,
@@ -443,6 +452,8 @@ impl Scoreboard {
             p.ready_mark.reset(&mut gfx, &mut text);
             p.clan.reset(&mut gfx, &mut text);
             p.ping.reset(&mut gfx, &mut text);
+            p.last_name_gradient_phase = -1.0;
+            p.last_clan_gradient_phase = -1.0;
         }
         self.title_score.reset(&mut gfx, &mut text);
         self.title_score_millis.reset(&mut gfx, &mut text);
@@ -450,6 +461,31 @@ impl Scoreboard {
         self.headline_name.reset(&mut gfx, &mut text);
         self.headline_clan.reset(&mut gfx, &mut text);
         self.headline_ping.reset(&mut gfx, &mut text);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn is_mouse_unlocked(&self) -> bool {
+        self.mouse_unlocked
+    }
+
+    #[cfg(test)]
+    pub(crate) fn force_auto_unlock_for_test(&mut self, ctx: &mut Ctx<'_>) {
+        self.sync_always_cursor(ctx);
+    }
+
+    fn sync_always_cursor(&mut self, ctx: &mut Ctx<'_>) {
+        if !self.was_active {
+            self.was_active = true;
+            if !cfg!(target_os = "android")
+                && ctx.gs.extented.scoreboard_always_cursor != 0
+                && !self.mouse_unlocked
+                && !ctx.comps.menus().is_active()
+                && !ctx.comps.chat().is_active()
+                && ctx.client.state() != ClientState::DemoPlayback
+            {
+                self.toggle_scoreboard_cursor(ctx);
+            }
+        }
     }
 
     /// `ConToggleScoreboardCursor`.
@@ -1416,6 +1452,7 @@ impl Scoreboard {
                     ui.gfx.quads_end();
                 } else {
                     let mut tee_info = client_data.render_info.clone();
+                    crate::gameclient::apply_identity_hide_tee(ctx, info.client_id, &mut tee_info);
                     tee_info.size *= tee_size_mod;
                     {
                         let rt = ctx.media.render_tools.borrow();
@@ -1434,41 +1471,136 @@ impl Scoreboard {
                     if self.mouse_unlocked {
                         let skin_rect = UiRect::new(tee_offset, row.y, tee_length, row.h);
                         let id = self.players[cid].player_button_id.id();
-                        ui.do_tooltip(id, &skin_rect, &client_data.skin_name, -1.0);
+                        let tip_skin = if ctx.gs.extented.identity_hide != 0
+                            && ctx.gs.extented.identity_hide_skin != 0
+                            && crate::gameclient::is_identity_hidden_client(ctx, info.client_id)
+                        {
+                            "default"
+                        } else {
+                            &client_data.skin_name
+                        };
+                        ui.do_tooltip(id, &skin_rect, tip_skin, -1.0);
                     }
                 }
 
+                let hide_client = crate::gameclient::is_identity_hidden_client(ctx, info.client_id);
+                let hide_extras = hide_client && ctx.gs.extented.identity_hide_extras != 0;
+                let masked_client_name =
+                    crate::gameclient::mask_identity_str(ctx, &client_data.name);
+
                 let player = &mut self.players[cid];
+                let prev_sig = player.last_gradient_sig;
 
                 // name
                 {
-                    let name = if cfg_show_ids {
-                        let mut s = format_client_id(
+                    let id_prefix = if cfg_show_ids {
+                        format_client_id(
                             ctx.gs.snap.highest_client_id,
                             info.client_id,
                             ClientIdFormat::IndentAuto,
-                        );
-                        s.push_str(&client_data.name);
-                        s
+                        )
                     } else {
-                        client_data.name.clone()
+                        String::new()
                     };
-                    player.name.update(
+                    let name = if cfg_show_ids {
+                        format!("{id_prefix}{masked_client_name}")
+                    } else {
+                        masked_client_name.clone()
+                    };
+                    let show_muted =
+                        ctx.gs.extented.scoreboard_show_muted != 0 && client_data.chat_ignore;
+                    let muted_icon_size = font_size * 0.9;
+                    let (muted_icon_w, eff_name_len) = if show_muted {
+                        ui.text.set_font_preset(FontPreset::IconFont);
+                        let icon_w = ui.text.text_width(
+                            ui.gfx,
+                            muted_icon_size,
+                            font_icon::COMMENT_SLASH,
+                            None,
+                            -1.0,
+                            0,
+                        );
+                        ui.text.set_font_preset(FontPreset::DefaultFont);
+                        (icon_w, (name_length - icon_w - 2.5).max(0.0))
+                    } else {
+                        (0.0, name_length)
+                    };
+                    let (skin_body, skin_feet) =
+                        crate::gameclient::client_skin_gradient_colors(ctx.gs, cid);
+                    let grad_sig = crate::gameclient::gradient_sig(
+                        &ctx.gs.extented,
+                        skin_body,
+                        skin_feet,
+                    );
+                    let name_grad = crate::gameclient::gradient_splits_for_client(
+                        ctx,
+                        info.client_id,
+                        &masked_client_name,
+                        false,
+                    );
+                    let (name_splits, name_force) = if let Some((mut splits, phase)) = name_grad {
+                        if !id_prefix.is_empty() {
+                            let shift = id_prefix.len() as i32;
+                            for sp in &mut splits {
+                                sp.char_index += shift;
+                            }
+                            splits.insert(
+                                0,
+                                renet_text::TextColorSplit::new(0, shift, text_color),
+                            );
+                        }
+                        let force = prev_sig != grad_sig
+                            || renet_extented::phase_changed_enough(
+                                player.last_name_gradient_phase,
+                                phase,
+                                ctx.gs.extented.nameplate_gradient_animate_speed,
+                            );
+                        player.last_name_gradient_phase = phase;
+                        (splits, force)
+                    } else {
+                        player.last_name_gradient_phase = -1.0;
+                        (Vec::new(), false)
+                    };
+                    player.name.update_with_splits(
                         ui.gfx,
                         ui.text,
                         &name,
                         font_size,
-                        name_length,
+                        eff_name_len,
                         TEXTFLAG_RENDER | TEXTFLAG_ELLIPSIS_AT_END,
+                        &name_splits,
+                        name_force,
                     );
 
-                    let mut name_color = text_color;
-                    if client_data.auth_level != 0 {
+                    let mut name_color = if !name_splits.is_empty() {
+                        ColorRgba::new(1.0, 1.0, 1.0, text_color.a)
+                    } else {
+                        text_color
+                    };
+                    if name_splits.is_empty() && client_data.auth_level != 0 {
                         name_color = hsl(cfg_authed_color);
                     }
                     player
                         .name
                         .render(ui.gfx, ui.text, v(name_offset, text_y), name_color);
+
+                    let mut extra_x = name_offset + player.name.width();
+                    if show_muted {
+                        ui.text.set_font_preset(FontPreset::IconFont);
+                        ui.text
+                            .set_text_color(ColorRgba::new(1.0, 0.25, 0.25, text_color.a));
+                        ui.text.text(
+                            ui.gfx,
+                            extra_x + 2.5,
+                            text_y + (font_size - muted_icon_size) * 0.5,
+                            muted_icon_size,
+                            font_icon::COMMENT_SLASH,
+                            -1.0,
+                        );
+                        ui.text.set_text_color(DEFAULT_TEXT_COLOR);
+                        ui.text.set_font_preset(FontPreset::DefaultFont);
+                        extra_x += 2.5 + muted_icon_w;
+                    }
 
                     // ready / watching
                     if ctx.client.is_sixup()
@@ -1487,26 +1619,56 @@ impl Scoreboard {
                         player.ready_mark.render(
                             ui.gfx,
                             ui.text,
-                            v(name_offset + player.name.width(), text_y),
+                            v(extra_x, text_y),
                             ColorRgba::new(0.1, 1.0, 0.1, text_color.a),
                         );
                     }
                 }
 
                 // clan
-                {
+                if !hide_extras {
                     let mut clan_color = text_color;
                     let local = ctx.gs.local_ids[ctx.dummy()];
                     if local >= 0 && client_data.clan == ctx.gs.clients[local as usize].clan {
                         clan_color = hsl(cfg_same_clan_color);
                     }
-                    player.clan.update(
+                    let (skin_body, skin_feet) =
+                        crate::gameclient::client_skin_gradient_colors(ctx.gs, cid);
+                    let grad_sig = crate::gameclient::gradient_sig(
+                        &ctx.gs.extented,
+                        skin_body,
+                        skin_feet,
+                    );
+                    let clan_grad = crate::gameclient::gradient_splits_for_client(
+                        ctx,
+                        info.client_id,
+                        &client_data.clan,
+                        true,
+                    );
+                    let (clan_splits, clan_force) = if let Some((splits, phase)) = clan_grad {
+                        let force = prev_sig != grad_sig
+                            || renet_extented::phase_changed_enough(
+                                player.last_clan_gradient_phase,
+                                phase,
+                                ctx.gs.extented.nameplate_gradient_animate_speed,
+                            );
+                        player.last_clan_gradient_phase = phase;
+                        clan_color = ColorRgba::new(1.0, 1.0, 1.0, text_color.a);
+                        (splits, force)
+                    } else {
+                        player.last_clan_gradient_phase = -1.0;
+                        (Vec::new(), false)
+                    };
+                    player.last_gradient_sig = grad_sig;
+                    player.clan.update_with_splits(
                         ui.gfx,
                         ui.text,
                         &client_data.clan,
                         font_size,
                         clan_length,
                         TEXTFLAG_RENDER | TEXTFLAG_ELLIPSIS_AT_END,
+                        &clan_splits,
+                        clan_force,
                     );
                     player.clan.render(
                         ui.gfx,
@@ -1521,15 +1683,17 @@ impl Scoreboard {
                 }
 
                 // country flag
-                ctx.comps.country_flags().render(
-                    ui.gfx,
-                    client_data.country,
-                    ColorRgba::new(1.0, 1.0, 1.0, 0.5),
-                    country_offset,
-                    row.y + (spacing + country_flag_size) / 2.0,
-                    country_length,
-                    row.h - spacing - country_flag_size,
-                );
+                if !hide_extras {
+                    ctx.comps.country_flags().render(
+                        ui.gfx,
+                        client_data.country,
+                        ColorRgba::new(1.0, 1.0, 1.0, 0.5),
+                        country_offset,
+                        row.y + (spacing + country_flag_size) / 2.0,
+                        country_length,
+                        row.h - spacing - country_flag_size,
+                    );
+                }
 
                 // ping
                 let ping_color = if cfg_enable_ping_color {
@@ -1558,7 +1722,12 @@ impl Scoreboard {
     }
 
     /// `RenderMouseHint`.
-    fn render_mouse_hint(ui: &mut UiCtx<'_>, ctx: &mut Ctx<'_>, mouse_hint: UiRect) {
+    fn render_mouse_hint(
+        ui: &mut UiCtx<'_>,
+        ctx: &mut Ctx<'_>,
+        mouse_hint: UiRect,
+        mouse_unlocked: bool,
+    ) {
         const FONT_SIZE: f32 = 11.0;
         const PILL_PADDING_X: f32 = 8.0;
         const PILL_PADDING_Y: f32 = 5.0;
@@ -1576,6 +1745,8 @@ impl Scoreboard {
 
         let hint = if key.is_empty() {
             localize("not bound")
+        } else if mouse_unlocked {
+            localize("Hide cursor")
         } else {
             localize("Show cursor")
         };
@@ -1719,7 +1890,7 @@ impl Scoreboard {
             let cid = client_id as usize;
             match action {
                 PopupAction::ToggleFriend => {
-                    let name = ctx.gs.clients[cid].name.clone();
+                    let name = crate::gameclient::mask_identity_str(ctx, &ctx.gs.clients[cid].name);
                     let clan = ctx.gs.clients[cid].clan.clone();
                     let ignore_clan = ctx.config().cl_friends_ignore_clan != 0;
                     let friends = ctx.client.friends.clone();
@@ -2031,7 +2202,9 @@ impl Scoreboard {
         }
         self.render_spectators(ui, ctx, spectators);
 
-        if !self.mouse_unlocked {
+        if !self.mouse_unlocked
+            || (!cfg!(target_os = "android") && ctx.gs.extented.scoreboard_always_cursor != 0)
+        {
             const MOUSE_HINT_SIZE: f32 = 26.0;
             let mouse_hint = UiRect::new(
                 spectators.x,
@@ -2039,7 +2212,7 @@ impl Scoreboard {
                 SCOREBOARD_SMALL_WIDTH,
                 MOUSE_HINT_SIZE,
             );
-            Self::render_mouse_hint(ui, ctx, mouse_hint);
+            Self::render_mouse_hint(ui, ctx, mouse_hint, self.mouse_unlocked);
         }
 
         Self::render_recording_notification(ui, ctx, (screen.w / 7.0) * 4.0 + 10.0);
@@ -2134,6 +2307,7 @@ impl Component for Scoreboard {
 
     fn on_reset(&mut self, _ctx: &mut Ctx<'_>) {
         self.active = false;
+        self.was_active = false;
         self.mouse_unlocked = false;
         self.last_mouse_pos = None;
     }
@@ -2178,7 +2352,26 @@ impl Component for Scoreboard {
             return true;
         }
 
-        is_active_state(self.active, ctx) && self.mouse_unlocked
+        if is_active_state(self.active, ctx) && self.mouse_unlocked {
+            if (renet_console::keys::KEY_FIRST..renet_console::keys::KEY_LAST).contains(&event.key)
+            {
+                let mods = renet_console::binds::modifier_mask(|k| {
+                    ctx.client.input.key_is_pressed(k)
+                });
+                let mask = mods & !renet_console::binds::modifier_mask_of_key(event.key);
+                let binds = ctx.comps.binds().shared.borrow();
+                let is_cursor_toggle = binds.get(event.key, mask).contains("toggle_scoreboard_cursor")
+                    || binds
+                        .get(event.key, renet_console::binds::key_modifier::NONE)
+                        .contains("toggle_scoreboard_cursor");
+                if is_cursor_toggle {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        false
     }
 
     fn on_render(&mut self, ctx: &mut Ctx<'_>) {
@@ -2192,8 +2385,11 @@ impl Component for Scoreboard {
             if self.mouse_unlocked {
                 self.lock_mouse_ctx(ctx);
             }
+            self.was_active = false;
             return;
         }
+
+        self.sync_always_cursor(ctx);
 
         // if the score board is active, then we should clear the motd message as well
         // (done before the UI takes the graphics; the original clears it

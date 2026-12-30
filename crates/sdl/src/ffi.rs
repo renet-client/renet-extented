@@ -50,6 +50,7 @@ pub const SDL_KEYDOWN: u32 = 0x300;
 pub const SDL_KEYUP: u32 = 0x301;
 pub const SDL_TEXTEDITING: u32 = 0x302;
 pub const SDL_TEXTINPUT: u32 = 0x303;
+pub const SDL_KEYMAPCHANGED: u32 = 0x304;
 pub const SDL_TEXTEDITING_EXT: u32 = 0x305;
 pub const SDL_MOUSEMOTION: u32 = 0x400;
 pub const SDL_MOUSEBUTTONDOWN: u32 = 0x401;
@@ -341,6 +342,7 @@ unsafe extern "C" {
     pub fn SDL_GetMouseState(x: *mut c_int, y: *mut c_int) -> u32;
     pub fn SDL_GetModState() -> u16;
     pub fn SDL_GetScancodeFromKey(key: i32) -> c_int;
+    pub fn SDL_GetKeyFromScancode(scancode: c_int) -> i32;
     pub fn SDL_StartTextInput();
     pub fn SDL_StopTextInput();
     pub fn SDL_HasScreenKeyboardSupport() -> c_int;

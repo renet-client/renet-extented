@@ -88,6 +88,8 @@ pub struct BackendCaps {
     pub quad_container_buffering: bool,
     pub uses_2d_texture_arrays: bool,
     pub texture_arrays_support: bool,
+    pub vulkan_fx_shaders: bool,
+    pub vulkan_supported: bool,
 }
 
 /// A graphics backend (`IGraphicsBackend`). All methods are called from the
@@ -142,6 +144,10 @@ pub trait Backend {
     /// `GetDisplayCutoutInsets`: (left, right), zero except on iOS.
     fn display_cutout_insets(&mut self) -> (i32, i32);
     fn notify_window(&mut self);
+    fn notify_desktop(&mut self, _title: &str, _message: &str) {}
+    fn set_motion_blur(&mut self, _enabled: bool, _strength: i32) {}
+    fn set_color_lut(&mut self, _enabled: bool, _version: u64, _lut_rgba: &[u8]) {}
+    fn set_shockwaves(&mut self, _aspect: f32, _waves: &[[f32; 4]]) {}
     fn is_screen_keyboard_shown(&mut self) -> bool;
 
     fn window_destroy_ntf(&mut self, window_id: u32);

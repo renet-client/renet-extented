@@ -35,6 +35,7 @@ const BIND_OPTION_SPACING: f32 = 4.0;
 enum Group {
     Movement,
     Weapon,
+    Extented,
     Voting,
     Chat,
     Dummy,
@@ -42,7 +43,7 @@ enum Group {
     Miscellaneous,
     Custom,
 }
-const NUM_GROUPS: usize = 8;
+const NUM_GROUPS: usize = 9;
 
 /// `str_utf8_comp_nocase`.
 fn str_utf8_comp_nocase(a: &str, b: &str) -> i32 {
@@ -172,6 +173,17 @@ impl Default for ControlsState {
             (Weapon, "Laser", "+weapon5"),
             (Weapon, "Next weapon", "+nextweapon"),
             (Weapon, "Prev. weapon", "+prevweapon"),
+            (Extented, "Show jump height", "+re_jump_height"),
+            (Extented, "Draw at cursor", "+re_bg_draw"),
+            (Extented, "Erase cursor drawings", "+re_bg_draw_erase"),
+            (Extented, "Clear cursor drawings", "re_bg_draw_clear"),
+            (Extented, "Chat player picker", "+re_chat_player_picker"),
+            (Extented, "Chat multi-select", "+re_chat_multi_select"),
+            (Extented, "Open translate chat", "+show_chat; re_chat_translate"),
+            (Extented, "Undo chat translation", "+re_chat_translate_undo"),
+            (Extented, "Cancel queued vote", renet_extented::CMD_VOTE_CANCEL_QUEUE_NAME),
+            (Extented, "Open bind wheel", renet_extented::CMD_BINDWHEEL_HOLD_NAME),
+            (Extented, "Toggle bind wheel", renet_extented::CMD_BINDWHEEL_TOGGLE_KEY_NAME),
             (Voting, "Vote yes", "vote yes"),
             (Voting, "Vote no", "vote no"),
             (Chat, "Chat", "+show_chat; chat all"),
@@ -650,6 +662,14 @@ impl Menus {
             "Movement",
         );
         self.render_settings_binds_block(ui, ctx, st, Group::Weapon, &mut left_column, "Weapon");
+        self.render_settings_binds_block(
+            ui,
+            ctx,
+            st,
+            Group::Extented,
+            &mut left_column,
+            "ReNet Extented",
+        );
 
         // Right column
         self.render_settings_binds_block(ui, ctx, st, Group::Voting, &mut right_column, "Voting");
@@ -827,6 +847,9 @@ impl Menus {
                             result.bind.modifier_mask,
                         );
                     }
+                    drop(binds);
+                    sync_extented_binds(ctx);
+                    ctx.gs.extented.save(&ctx.client.storage);
                 }
             }
 
@@ -852,13 +875,14 @@ impl Menus {
     fn render_settings_mouse(&mut self, ui: &mut UiCtx<'_>, ctx: &mut Ctx<'_>, view: UiRect) {
         let (button, view) = view.h_split_top(BUTTON_HEIGHT);
         let mut v = ctx.config().inp_mousesens;
-        if ui.do_scrollbar_option(
+        if ui.do_scrollbar_option_with_reset(
             UiId::of(&ctx.config().inp_mousesens),
             &mut v,
             &button,
             &localize("Ingame mouse sens."),
             1,
             500,
+            renet_console::Config::default().inp_mousesens,
             &LOGARITHMIC_SCROLLBAR_SCALE,
             SCROLLBAR_OPTION_NOCLAMPVALUE,
             "",
@@ -870,13 +894,14 @@ impl Menus {
 
         let (button, _) = view.h_split_top(BUTTON_HEIGHT);
         let mut v = ctx.config().ui_mousesens;
-        if ui.do_scrollbar_option(
+        if ui.do_scrollbar_option_with_reset(
             UiId::of(&ctx.config().ui_mousesens),
             &mut v,
             &button,
             &localize("UI mouse sens."),
             1,
             500,
+            renet_console::Config::default().ui_mousesens,
             &LOGARITHMIC_SCROLLBAR_SCALE,
             SCROLLBAR_OPTION_NOCLAMPVALUE | SCROLLBAR_OPTION_DELAYUPDATE,
             "",
@@ -992,13 +1017,14 @@ impl Menus {
                 let button;
                 (button, view) = view.h_split_top(BUTTON_HEIGHT);
                 let mut v = ctx.config().inp_controller_sens;
-                if ui.do_scrollbar_option(
+                if ui.do_scrollbar_option_with_reset(
                     UiId::of(&ctx.config().inp_controller_sens),
                     &mut v,
                     &button,
                     &localize("Ingame controller sens."),
                     1,
                     500,
+                    renet_console::Config::default().inp_controller_sens,
                     &LOGARITHMIC_SCROLLBAR_SCALE,
                     SCROLLBAR_OPTION_NOCLAMPVALUE,
                     "",
@@ -1011,13 +1037,14 @@ impl Menus {
             let button;
             (button, view) = view.h_split_top(BUTTON_HEIGHT);
             let mut v = ctx.config().ui_controller_sens;
-            if ui.do_scrollbar_option(
+            if ui.do_scrollbar_option_with_reset(
                 UiId::of(&ctx.config().ui_controller_sens),
                 &mut v,
                 &button,
                 &localize("UI controller sens."),
                 1,
                 500,
+                renet_console::Config::default().ui_controller_sens,
                 &LOGARITHMIC_SCROLLBAR_SCALE,
                 SCROLLBAR_OPTION_NOCLAMPVALUE,
                 "",
@@ -1029,13 +1056,14 @@ impl Menus {
             let button;
             (button, view) = view.h_split_top(BUTTON_HEIGHT);
             let mut v = ctx.config().inp_controller_tolerance;
-            if ui.do_scrollbar_option(
+            if ui.do_scrollbar_option_with_reset(
                 UiId::of(&ctx.config().inp_controller_tolerance),
                 &mut v,
                 &button,
                 &localize("Controller jitter tolerance"),
                 0,
                 50,
+                renet_console::Config::default().inp_controller_tolerance,
                 &renet_ui::LINEAR_SCROLLBAR_SCALE,
                 0,
                 "",
@@ -1195,6 +1223,44 @@ impl Menus {
         config.inp_controller_y = 1;
         config.inp_controller_tolerance = 5;
         config.ui_controller_sens = 100;
+        sync_extented_binds(ctx);
+        ctx.gs.extented.save(&ctx.client.storage);
+    }
+}
+
+/// Snapshots all active `re_*` binds into `ExtentedConfig` for persistence in `settings_extented.cfg`.
+pub(crate) fn sync_extented_binds(ctx: &mut Ctx<'_>) {
+    let shared = ctx.comps.binds().shared.clone();
+    let binds = shared.borrow();
+    ctx.gs.extented.extented_binds.clear();
+    for modifier in km::NONE..km::COMBINATION_COUNT {
+        for key in KEY_FIRST..KEY_LAST {
+            let cmd = binds.get(key, modifier);
+            if !cmd.is_empty() && renet_extented::config::is_extented_bind_command(cmd) {
+                let key_name = renet_console::binds::key_bind_name(key, modifier, 128);
+                ctx.gs.extented.set_extented_bind(&key_name, cmd);
+            }
+        }
+    }
+}
+
+/// Restores saved `re_*` binds from `settings_extented.cfg` after `settings_ddnet.cfg` loads.
+pub(crate) fn apply_extented_binds(ctx: &mut Ctx<'_>) {
+    let saved = ctx.gs.extented.extented_binds.clone();
+    if saved.is_empty() {
+        return;
+    }
+    let shared = ctx.comps.binds().shared.clone();
+    let mut binds = shared.borrow_mut();
+    for (key_name, cmd) in saved {
+        let slot = renet_console::binds::get_bind_slot(&key_name);
+        if slot.key == KEY_UNKNOWN {
+            continue;
+        }
+        let cur = binds.get(slot.key, slot.modifier_mask);
+        if cur.is_empty() || renet_extented::config::is_extented_bind_command(cur) {
+            binds.bind(&ctx.client.console, slot.key, &cmd, false, slot.modifier_mask);
+        }
     }
 }
 

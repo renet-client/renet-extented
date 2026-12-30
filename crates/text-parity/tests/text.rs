@@ -1512,6 +1512,7 @@ fn configs() -> Vec<Config> {
         quad_container_buffering: true,
         uses_2d_texture_arrays: true,
         texture_arrays_support: true,
+        vulkan_fx_shaders: false,
     };
     let none = BackendCaps::default();
     let mixed = BackendCaps {

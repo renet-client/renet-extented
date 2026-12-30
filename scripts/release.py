@@ -384,7 +384,7 @@ def packTzstMax(stageDir, outFile):
 def buildTarget(triple, osName, version, env, cargoArgs, includeServer):
     print(f"\n=== Building {triple} ({version}) ===")
     targetEnv = env.copy()
-    artifactBase = f"ReNet-{triple}-{version}"
+    artifactBase = f"ReNet-Extented-{triple}-{version}"
     if osName == "android":
         outDir = rootDir / "build/output"
         outDir.mkdir(parents=True, exist_ok=True)
@@ -478,6 +478,18 @@ def buildTarget(triple, osName, version, env, cargoArgs, includeServer):
 
         copyTreeClean(resDir / "data", stageDir / "data")
         copyTreeClean(rootDir / "data/languages", stageDir / "data/languages")
+        fontsSrc = rootDir / "data/fonts"
+        if fontsSrc.is_dir():
+            shutil.copytree(fontsSrc, stageDir / "data/fonts", dirs_exist_ok=True)
+        skinsSrc = rootDir / "data/skins"
+        if skinsSrc.is_dir():
+            shutil.copytree(skinsSrc, stageDir / "data/skins", dirs_exist_ok=True)
+        audioSrc = rootDir / "data/audio"
+        if audioSrc.is_dir():
+            shutil.copytree(audioSrc, stageDir / "data/audio", dirs_exist_ok=True)
+        assetsSrc = rootDir / "data/assets"
+        if assetsSrc.is_dir():
+            shutil.copytree(assetsSrc, stageDir / "data/assets", dirs_exist_ok=True)
 
         for cfgFile, dstName in [
             (resDir / "storage.cfg", "storage.cfg"),

@@ -197,11 +197,21 @@ pub const FLAG_PRESS: i32 = 1 << 0;
 pub const FLAG_RELEASE: i32 = 1 << 1;
 
 /// `CBinds`.
+/// Metadata recorded when a keyboard/mouse bind executes on initial press.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BindTriggerEvent {
+    pub key: i32,
+    pub modifier_mask: i32,
+    pub key_name: String,
+    pub command: String,
+}
+
 pub struct Binds {
     bindings: Vec<Option<String>>,
     active: Vec<BindSlot>,
     /// `m_HandlingNewBind`.
     pub handling_new_bind: bool,
+    recent_triggers: Vec<BindTriggerEvent>,
 }
 
 pub type SharedBinds = Rc<RefCell<Binds>>;
@@ -227,7 +237,29 @@ impl Binds {
             bindings: vec![None; (km::COMBINATION_COUNT * KEY_LAST) as usize],
             active: Vec::new(),
             handling_new_bind: false,
+            recent_triggers: Vec::new(),
         }
+    }
+
+    pub fn drain_triggered_binds(&mut self) -> Vec<BindTriggerEvent> {
+        std::mem::take(&mut self.recent_triggers)
+    }
+
+    pub fn active_bindings(&self) -> Vec<BindTriggerEvent> {
+        let mut out = Vec::with_capacity(self.active.len());
+        for b in &self.active {
+            if let Some(cmd) = &self.bindings[slot(b.key, b.modifier_mask)]
+                && !cmd.is_empty()
+            {
+                out.push(BindTriggerEvent {
+                    key: b.key,
+                    modifier_mask: b.modifier_mask,
+                    key_name: key_bind_name(b.key, b.modifier_mask, 128),
+                    command: cmd.clone(),
+                });
+            }
+        }
+        out
     }
 
     /// `Bind` (an empty string unbinds).
@@ -552,6 +584,18 @@ pub fn on_input(
                 this.borrow_mut().handling_new_bind = true;
                 let press = |m: i32, console: &mut Console| {
                     let copy = get(m, key).unwrap_or_default();
+                    if !copy.is_empty() {
+                        let mut b = this.borrow_mut();
+                        if b.recent_triggers.len() >= 64 {
+                            b.recent_triggers.remove(0);
+                        }
+                        b.recent_triggers.push(BindTriggerEvent {
+                            key,
+                            modifier_mask: m,
+                            key_name: key_bind_name(key, m, 128),
+                            command: copy.clone(),
+                        });
+                    }
                     console.execute_line_stroked(true, &copy, CLIENT_ID_UNSPECIFIED, true);
                     this.borrow_mut().active.push(BindSlot {
                         key,

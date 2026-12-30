@@ -354,6 +354,8 @@ pub struct ClientData {
     pub evolved: NetObjCharacter,
 
     pub pre_inputs: Box<[NetMsgSvPreInput; 200]>,
+    pub latest_pre_input: Option<NetMsgSvPreInput>,
+    pub last_unfrozen_weapon: i32,
 
     // rendered characters
     pub render_cur: NetObjCharacter,
@@ -368,6 +370,12 @@ pub struct ClientData {
     pub spec_char_present: bool,
     pub spec_char: renet_game::vmath::Vec2,
 
+    /// Extended improved antiping state (`m_TcAntiPingImproved`).
+    pub improved_antiping: renet_extented::ImprovedAntiPingClientState,
+    /// Extended multi-mode ring buffer (`vel`, `hook_pos`, `hook_state`, `hooked_player`, `frozen`).
+    pub pred_ring: renet_extented::ClientPredRing,
+    /// `F` mode smoothed extrapolation state.
+    pub f_mode_smoother: renet_extented::FModeSmoother,
     /// 0.7 skin (`m_aSixup`).
     pub sixup: [ClientSixup; NUM_DUMMIES],
 }
@@ -427,6 +435,8 @@ impl ClientData {
             snapped: NetObjCharacter::default(),
             evolved: NetObjCharacter::default(),
             pre_inputs: Box::new(std::array::from_fn(|_| NetMsgSvPreInput::default())),
+            latest_pre_input: None,
+            last_unfrozen_weapon: -1,
             render_cur: NetObjCharacter::default(),
             render_prev: NetObjCharacter::default(),
             render_pos: Default::default(),
@@ -438,6 +448,9 @@ impl ClientData {
             pred_tick: Box::new([0; 200]),
             spec_char_present: false,
             spec_char: Default::default(),
+            improved_antiping: renet_extented::ImprovedAntiPingClientState::default(),
+            pred_ring: renet_extented::ClientPredRing::default(),
+            f_mode_smoother: renet_extented::FModeSmoother::default(),
             sixup: Default::default(),
         }
     }
@@ -513,6 +526,8 @@ impl ClientData {
         for pre_input in self.pre_inputs.iter_mut() {
             pre_input.intended_tick = -1;
         }
+        self.latest_pre_input = None;
+        self.last_unfrozen_weapon = -1;
 
         self.render_cur.character_core.tick = -1;
         self.render_prev.character_core.tick = -1;
@@ -525,6 +540,9 @@ impl ClientData {
         self.pred_tick.fill(0);
         self.spec_char_present = false;
         self.spec_char = Default::default();
+        self.improved_antiping = renet_extented::ImprovedAntiPingClientState::default();
+        self.pred_ring.reset();
+        self.f_mode_smoother = renet_extented::FModeSmoother::default();
 
         for info in &mut self.sixup {
             info.reset();
@@ -802,6 +820,19 @@ pub struct GameState {
     pub game_world: GameWorld,
     pub predicted_world: GameWorld,
     pub prev_predicted_world: GameWorld,
+    pub regular_predicted_world: GameWorld,
+    pub extra_predicted_world: GameWorld,
+    pub pred_smoothing_world: GameWorld,
+    pub is_local_frozen: bool,
+    pub smooth_tick: i32,
+    pub smooth_intra_tick: f32,
+    pub antiping_prev_game_tick: i32,
+    pub fast_inputs: [NetObjPlayerInput; NUM_DUMMIES],
+    pub received_pre_input: bool,
+    pub snow_render_hook_logic: bool,
+    pub network_timing: renet_extented::NetworkTimingTracker,
+    pub auto_margin: renet_extented::AutoMarginTracker,
+    pub predicted_death: renet_extented::PredictedDeathTracker,
 
     pub map_best_time_seconds: i32,
     pub map_best_time_millis: i32,
@@ -841,6 +872,7 @@ pub struct GameState {
     pub(crate) enable_spectator_count: [i32; NUM_DUMMIES],
 
     pub(crate) managed_tee_render_infos: Vec<SharedTeeRenderInfo>,
+    pub(crate) default_tee_render_info: Option<SharedTeeRenderInfo>,
 
     pub(crate) last_update_tick: [i32; MAX],
     pub(crate) is_dummy_swapping: i32,
@@ -883,6 +915,52 @@ pub struct GameState {
     /// The game type of the server info (`Client()->GetServerInfo().m_aGameType`)
     /// seen by `DetectServerMode`.
     pub server_game_type: String,
+    pub extented: renet_extented::ExtentedConfig,
+    pub jump_height_hold: bool,
+    pub toggled_re_strokes: std::collections::HashSet<String>,
+    pub pending_editor_test_tile: Option<(i32, i32)>,
+    pub rgb_animator: renet_extented::RgbColorAnimator,
+    pub outline_grid: renet_extented::OutlineMapGrid,
+    pub tee_tail: renet_extented::TeeTailTracker,
+    pub cursor_trail: renet_extented::GameCursorTrailTracker,
+    pub cursor_click_fx: renet_extented::CursorClickFxTracker,
+    pub menu_cursor_click_fx: renet_extented::CursorClickFxTracker,
+    pub bind_feed: renet_extented::BindFeedTracker,
+    pub particles_3d: renet_extented::Particles3DTracker,
+    pub cursor_draw: renet_extented::CursorDrawState,
+    pub hammer_hit_fx: renet_extented::HammerHitFxTracker,
+    pub death_spawn_fx: renet_extented::DeathSpawnFxTracker,
+    pub hook_fx: renet_extented::HookFxTracker,
+    pub weapon_anim: renet_extented::WeaponAnimTracker,
+    pub freeze_frost: renet_extented::FreezeFrostState,
+    pub freeze_world_fx: renet_extented::FreezeWorldFxTracker,
+    pub color_lut_cache: renet_extented::ColorLutCache,
+    pub pistol_fx: renet_extented::PistolFxTracker,
+    pub tee_elastic: renet_extented::TeeElasticState,
+    pub shockwaves: renet_extented::ShockwaveTracker,
+    pub notifications: renet_extented::NotificationCenter<TeeRenderInfo>,
+    pub notifications_last_friend_time: Option<f32>,
+    pub floating_chat: renet_extented::FloatingChatTracker,
+    pub vote_ext: renet_extented::VoteExtTracker,
+    pub desktop_moved_tracker: renet_extented::PositionChangeTracker,
+    pub unpause_move_tracker: renet_extented::PositionChangeTracker,
+    pub close_chat_move_tracker: renet_extented::PositionChangeTracker,
+    pub close_menu_move_tracker: renet_extented::PositionChangeTracker,
+    pub hooked_tracker: renet_extented::HookedByPlayerTracker,
+    pub freeze_alone_tracker: renet_extented::FreezeAloneTracker,
+    pub auto_reply_tracker: renet_extented::AutoReplyTracker,
+    pub mention_bubbles: renet_extented::MentionBubblesState,
+    pub chat_filter: renet_extented::ChatFilterState,
+    pub hook_wheel: renet_extented::HookWheelTracker,
+    pub pet_state: renet_extented::PetState,
+    pub freeze_kill_tracker: renet_extented::FreezeKillTracker,
+    pub local_death_seq: [u64; NUM_DUMMIES],
+    pub ui_sounds: crate::ui_sounds::UiSounds,
+    pub key_sounds: crate::key_sounds::KeySounds,
+    pub keystrokes_state: renet_extented::KeystrokesState,
+    pub reshell: renet_extented::resh::ReShellRuntime,
+    pub reshell_events: crate::reshell_glue::ReShellEventTracker,
+    pub reshell_enabled_flag: std::rc::Rc<std::cell::Cell<bool>>,
 }
 
 impl GameState {
@@ -920,6 +998,19 @@ impl GameState {
             game_world: GameWorld::new(1),
             predicted_world: GameWorld::new(1),
             prev_predicted_world: GameWorld::new(1),
+            regular_predicted_world: GameWorld::new(1),
+            extra_predicted_world: GameWorld::new(1),
+            pred_smoothing_world: GameWorld::new(1),
+            is_local_frozen: false,
+            smooth_tick: 0,
+            smooth_intra_tick: 0.0,
+            antiping_prev_game_tick: 0,
+            fast_inputs: [NetObjPlayerInput::default(); NUM_DUMMIES],
+            received_pre_input: false,
+            snow_render_hook_logic: false,
+            network_timing: renet_extented::NetworkTimingTracker::default(),
+            auto_margin: renet_extented::AutoMarginTracker::default(),
+            predicted_death: renet_extented::PredictedDeathTracker::default(),
             map_best_time_seconds: finish_time::UNSET,
             map_best_time_millis: 0,
             map_description: String::new(),
@@ -946,6 +1037,7 @@ impl GameState {
             show_others: [SHOW_OTHERS_NOT_SET; NUM_DUMMIES],
             enable_spectator_count: [-1; NUM_DUMMIES],
             managed_tee_render_infos: Vec::new(),
+            default_tee_render_info: None,
             last_update_tick: [0; MAX],
             is_dummy_swapping: 0,
             char_order: CharOrder::default(),
@@ -973,6 +1065,52 @@ impl GameState {
             asset_arrows: String::from("default"),
             assets_initialized: false,
             server_game_type: String::new(),
+            extented: renet_extented::ExtentedConfig::default(),
+            jump_height_hold: false,
+            toggled_re_strokes: std::collections::HashSet::new(),
+            pending_editor_test_tile: None,
+            rgb_animator: renet_extented::RgbColorAnimator::default(),
+            outline_grid: renet_extented::OutlineMapGrid::default(),
+            tee_tail: renet_extented::TeeTailTracker::default(),
+            cursor_trail: renet_extented::GameCursorTrailTracker::default(),
+            cursor_click_fx: renet_extented::CursorClickFxTracker::default(),
+            menu_cursor_click_fx: renet_extented::CursorClickFxTracker::default(),
+            bind_feed: renet_extented::BindFeedTracker::default(),
+            particles_3d: renet_extented::Particles3DTracker::default(),
+            cursor_draw: renet_extented::CursorDrawState::default(),
+            hammer_hit_fx: renet_extented::HammerHitFxTracker::default(),
+            death_spawn_fx: renet_extented::DeathSpawnFxTracker::default(),
+            hook_fx: renet_extented::HookFxTracker::default(),
+            weapon_anim: renet_extented::WeaponAnimTracker::default(),
+            freeze_frost: renet_extented::FreezeFrostState::default(),
+            freeze_world_fx: renet_extented::FreezeWorldFxTracker::default(),
+            color_lut_cache: renet_extented::ColorLutCache::default(),
+            pistol_fx: renet_extented::PistolFxTracker::default(),
+            tee_elastic: renet_extented::TeeElasticState::default(),
+            shockwaves: renet_extented::ShockwaveTracker::default(),
+            notifications: renet_extented::NotificationCenter::new(),
+            notifications_last_friend_time: None,
+            floating_chat: renet_extented::FloatingChatTracker::new(),
+            vote_ext: renet_extented::VoteExtTracker::default(),
+            desktop_moved_tracker: renet_extented::PositionChangeTracker::with_cooldown(5.0),
+            unpause_move_tracker: renet_extented::PositionChangeTracker::with_cooldown(1.5),
+            close_chat_move_tracker: renet_extented::PositionChangeTracker::with_cooldown(0.3),
+            close_menu_move_tracker: renet_extented::PositionChangeTracker::with_cooldown(0.3),
+            hooked_tracker: renet_extented::HookedByPlayerTracker::default(),
+            freeze_alone_tracker: renet_extented::FreezeAloneTracker::default(),
+            auto_reply_tracker: renet_extented::AutoReplyTracker::default(),
+            mention_bubbles: renet_extented::MentionBubblesState::default(),
+            chat_filter: renet_extented::ChatFilterState::default(),
+            hook_wheel: renet_extented::HookWheelTracker::default(),
+            pet_state: renet_extented::PetState::default(),
+            freeze_kill_tracker: renet_extented::FreezeKillTracker::default(),
+            local_death_seq: [0; NUM_DUMMIES],
+            ui_sounds: crate::ui_sounds::UiSounds::new(),
+            key_sounds: crate::key_sounds::KeySounds::new(),
+            keystrokes_state: renet_extented::KeystrokesState::default(),
+            reshell: renet_extented::resh::ReShellRuntime::new(),
+            reshell_events: crate::reshell_glue::ReShellEventTracker::default(),
+            reshell_enabled_flag: std::rc::Rc::new(std::cell::Cell::new(true)),
         }
     }
 }

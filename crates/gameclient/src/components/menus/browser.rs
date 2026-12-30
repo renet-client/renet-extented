@@ -199,6 +199,9 @@ pub struct BrowserState {
     pub remove_friend: Option<(i32, String, String)>,
     /// `m_aNextServer`.
     pub next_server: String,
+    visible_name_w: f32,
+    visible_type_w: f32,
+    visible_map_w: f32,
 }
 
 impl Default for BrowserState {
@@ -246,8 +249,32 @@ impl Default for BrowserState {
             clan_input: LineInput::with_size(12),
             remove_friend: None,
             next_server: String::new(),
+            visible_name_w: 0.0,
+            visible_type_w: 0.0,
+            visible_map_w: 0.0,
         }
     }
+}
+
+/// Reclaims unused slack from `Type` and `Map` columns when `Name` overflows
+/// (e.g. in 4:3 stretch) without shrinking `Type` or `Map` below their needed widths.
+fn rebalance_serverbrowser_column_widths(
+    base_name_w: f32,
+    base_type_w: f32,
+    base_map_w: f32,
+    needed_name_w: f32,
+    needed_type_w: f32,
+    needed_map_w: f32,
+) -> (f32, f32) {
+    let overflow = (needed_name_w - base_name_w).max(0.0);
+    if overflow <= 0.0 {
+        return (base_type_w, base_map_w);
+    }
+    let map_slack = (base_map_w - needed_map_w).max(0.0);
+    let type_slack = (base_type_w - needed_type_w).max(0.0);
+    let take_map = overflow.min(map_slack);
+    let take_type = (overflow - take_map).min(type_slack);
+    (base_type_w - take_type, base_map_w - take_map)
 }
 
 /// Grows `ids` to `n` unique ids.
@@ -526,7 +553,7 @@ impl Menus {
                 sort: SORT_MAP,
                 caption: "Map",
                 direction: 1,
-                width: 120.0 + (headers.w - 480.0) / 8.0,
+                width: (120.0 + (headers.w - 480.0) / 8.0).clamp(72.0, 140.0),
                 rect: z,
             },
             Column {
@@ -562,13 +589,32 @@ impl Menus {
                 rect: z,
             },
         ];
-        // `static SColumn s_aCols[]`: the column width of the map column is
-        // computed once, from the first frame's header width
-        if self.browser_map_col_width < 0.0 {
-            self.browser_map_col_width = cols[6].width;
-        }
-        cols[6].width = self.browser_map_col_width;
         let num_cols = cols.len();
+        let fixed_other_w: f32 = cols
+            .iter()
+            .filter(|c| c.id != COL_NAME)
+            .map(|c| c.width + 2.0)
+            .sum();
+        let base_name_w = (headers.w - fixed_other_w).max(0.0);
+        let header_font_size = LISTHEADER_HEIGHT * FONTMOD_HEIGHT;
+        let type_header_min =
+            ui.text
+                .text_width(ui.gfx, header_font_size, &localize("Type"), None, -1.0, 0)
+                + 12.0;
+        let map_header_min =
+            ui.text
+                .text_width(ui.gfx, header_font_size, &localize("Map"), None, -1.0, 0)
+                + 12.0;
+        let (adj_type_w, adj_map_w) = rebalance_serverbrowser_column_widths(
+            base_name_w,
+            cols[5].width,
+            cols[6].width,
+            self.browser.visible_name_w,
+            self.browser.visible_type_w.max(type_header_min),
+            self.browser.visible_map_w.max(map_header_min),
+        );
+        cols[5].width = adj_type_w;
+        cols[6].width = adj_map_w;
 
         // do layout
         for i in 0..num_cols {
@@ -797,6 +843,9 @@ impl Menus {
         let cfg = ctx.config().clone();
         let filter_string = cfg.br_filter_string.clone();
         let sb = sb_rc.borrow();
+        let mut max_vis_name_w = 0.0f32;
+        let mut max_vis_type_w = 0.0f32;
+        let mut max_vis_map_w = 0.0f32;
         for i in 0..num_servers as usize {
             let Some(item) = sb.sorted_get(i) else {
                 continue;
@@ -821,6 +870,23 @@ impl Menus {
             }
 
             let font_size = 12.0;
+            max_vis_name_w = max_vis_name_w.max(
+                ui.text
+                    .text_width(ui.gfx, font_size, &item.name, None, -1.0, 0)
+                    + 6.0,
+            );
+            max_vis_type_w = max_vis_type_w.max(
+                ui.text
+                    .text_width(ui.gfx, font_size, &item.game_type, None, -1.0, 0)
+                    + 6.0,
+            );
+            max_vis_map_w = max_vis_map_w.max(
+                ui.text
+                    .text_width(ui.gfx, font_size, &item.map, None, -1.0, 0)
+                    + 8.0
+                    + list_item.rect.h
+                    + 4.0,
+            );
             for col in &cols {
                 let mut button =
                     UiRect::new(col.rect.x, list_item.rect.y, col.rect.w, list_item.rect.h);
@@ -1067,6 +1133,9 @@ impl Menus {
 
         let activated = list_box.was_item_activated();
         self.browser.list_box = list_box;
+        self.browser.visible_name_w = max_vis_name_w;
+        self.browser.visible_type_w = max_vis_type_w;
+        self.browser.visible_map_w = max_vis_map_w;
         activated
     }
 
@@ -3387,4 +3456,117 @@ fn popup_country_selection(
     }
 
     PopupResult::KeepOpen
+}
+
+#[cfg(test)]
+mod tests {
+    use super::rebalance_serverbrowser_column_widths;
+    use crate::components::menus::{
+        Menus, PAGE_GAME, PAGE_INTERNET, PAGE_NETWORK, PAGE_NEWS, PAGE_SETTINGS,
+    };
+    use renet_client::ClientState;
+
+    #[test]
+    fn serverbrowser_rebalance_shifts_only_unused_type_and_map_slack() {
+        // When Name fits, Type and Map keep their default widths.
+        assert_eq!(
+            rebalance_serverbrowser_column_widths(120.0, 50.0, 110.0, 90.0, 30.0, 70.0),
+            (50.0, 110.0)
+        );
+
+        // When Name overflows by 50 px, Map gives 40 px slack and Type gives 10 px slack without truncating either.
+        assert_eq!(
+            rebalance_serverbrowser_column_widths(100.0, 50.0, 110.0, 150.0, 34.0, 70.0),
+            (40.0, 70.0)
+        );
+
+        // When Map already needs more than its base width, it does not shrink below base.
+        assert_eq!(
+            rebalance_serverbrowser_column_widths(100.0, 50.0, 110.0, 150.0, 35.0, 130.0),
+            (35.0, 110.0)
+        );
+    }
+
+    #[test]
+    fn serverbrowser_visibility_matches_offline_and_online_pages() {
+        assert!(!Menus::is_serverbrowser_visible(
+            ClientState::Offline,
+            true,
+            true,
+            PAGE_INTERNET,
+            PAGE_GAME,
+        ));
+        assert!(!Menus::is_serverbrowser_visible(
+            ClientState::Offline,
+            false,
+            true,
+            PAGE_SETTINGS,
+            PAGE_GAME,
+        ));
+        assert!(Menus::is_serverbrowser_visible(
+            ClientState::Offline,
+            false,
+            true,
+            PAGE_INTERNET,
+            PAGE_GAME,
+        ));
+        assert!(!Menus::is_serverbrowser_visible(
+            ClientState::Online,
+            false,
+            false,
+            PAGE_NEWS,
+            PAGE_NETWORK,
+        ));
+        assert!(!Menus::is_serverbrowser_visible(
+            ClientState::Online,
+            false,
+            true,
+            PAGE_NEWS,
+            PAGE_GAME,
+        ));
+        assert!(Menus::is_serverbrowser_visible(
+            ClientState::Online,
+            false,
+            true,
+            PAGE_NEWS,
+            PAGE_NETWORK,
+        ));
+    }
+
+    #[test]
+    fn serverbrowser_auto_refresh_triggers_once_per_open_and_respects_dedup() {
+        // First frame already refreshes; even if visible, do not trigger again.
+        assert_eq!(
+            Menus::next_browser_open_refresh(false, true, true, true, true),
+            (false, true, true)
+        );
+        // Opening browser triggers refresh once and stays quiet on following frames.
+        assert_eq!(
+            Menus::next_browser_open_refresh(false, true, false, false, true),
+            (true, true, true)
+        );
+        assert_eq!(
+            Menus::next_browser_open_refresh(true, true, true, false, true),
+            (false, true, true)
+        );
+        // Tab-switch refresh during transition sets refreshed_since_hidden; skip duplicate.
+        assert_eq!(
+            Menus::next_browser_open_refresh(false, true, true, false, true),
+            (false, true, true)
+        );
+        // Hiding resets state so next open refreshes again.
+        assert_eq!(
+            Menus::next_browser_open_refresh(true, false, true, false, true),
+            (false, false, false)
+        );
+        assert_eq!(
+            Menus::next_browser_open_refresh(false, true, false, false, true),
+            (true, true, true)
+        );
+        // Disabled setting never refreshes on open.
+        assert_eq!(
+            Menus::next_browser_open_refresh(false, true, false, false, false),
+            (false, true, false)
+        );
+    }
 }

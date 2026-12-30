@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-	<string name="app_name">ReNet</string>
+	<string name="app_name">ReNet Extented</string>
 	<string name="shortcut_play_vulkan_short">啟動 (Vulkan)</string>
 	<string name="shortcut_play_gles_short">啟動 (OpenGL ES)</string>
 	<string name="server_name">DDNet-Server</string>
@@ -9,6 +9,8 @@
 	<string name="server_notification_action_stop">停止</string>
 	<string name="server_notification_action_run_command">執行命令</string>
 	<string name="server_notification_channel_description">本地 DDNet 伺服器控制用通知。</string>
+	<string name="client_notification_channel_name">遊戲通知</string>
+	<string name="client_notification_channel_description">應用程式在背景時接收提及、投票與遊戲事件通知。</string>
 	<string name="server_error_external_files_inaccessible">啟動 DDNet 伺服器錯誤：無法訪問外部文件目錄。</string>
 	<string name="server_error_exit_code">DDNet 伺服器異常退出，錯誤代碼為 \'%1$d\'。</string>
 	<string name="asset_import_picker_error">無法開啟檔案選擇器。</string>

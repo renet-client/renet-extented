@@ -88,6 +88,8 @@ const ID_LASER_DRAGGER_IN: usize = 30;
 const ID_ALL_TO_RIFLE: usize = 31;
 const ID_ALL_TO_DEFAULT: usize = 32;
 const ID_DUMMY_NAME_PLATE_PREVIEW: usize = 33;
+const ID_KILL_OVERRIDDEN: usize = 34;
+const ID_FINISH_OVERRIDDEN: usize = 35;
 
 fn hsla_rgb(packed: u32, alpha: bool) -> ColorRgba {
     let c = ColorHSLA::from_packed(packed, alpha).to_rgba();
@@ -283,13 +285,14 @@ impl Menus {
         macro_rules! scrollbar {
             ($field:ident, $rect:expr, $label:expr, $min:expr, $max:expr, $flags:expr, $suffix:expr) => {{
                 let mut v = ctx.config().$field;
-                let changed = ui.do_scrollbar_option(
+                let changed = ui.do_scrollbar_option_with_reset(
                     UiId::of(&ctx.config().$field),
                     &mut v,
                     $rect,
                     $label,
                     $min,
                     $max,
+                    renet_console::Config::default().$field,
                     &LINEAR_SCROLLBAR_SCALE,
                     $flags,
                     $suffix,
@@ -1060,9 +1063,27 @@ impl Menus {
             left_view = left_view.h_split_top(MARGIN_SMALL).1;
 
             // General info messages settings
+            let override_kill = renet_extented::notifications_override_kill(&ctx.gs.extented);
             let (button, rest) = left_view.h_split_top(LINE_SIZE);
             left_view = rest;
-            if checkbox!(
+            if override_kill {
+                ui.text.set_text_color(ColorRgba::new(0.6, 0.6, 0.6, 0.65));
+                let _ = self.do_button_checkbox_common(
+                    ui,
+                    st.ids[ID_KILL_OVERRIDDEN],
+                    &localize("Show kill messages"),
+                    "",
+                    &button,
+                    BUTTONFLAG_NONE,
+                );
+                ui.text.set_text_color(renet_text::DEFAULT_TEXT_COLOR);
+                ui.do_tooltip(
+                    st.ids[ID_KILL_OVERRIDDEN],
+                    &button,
+                    &localize("Controlled by Extented -> QoL -> Notification center"),
+                    -1.0,
+                );
+            } else if checkbox!(
                 cl_showkillmessages,
                 &localize("Show kill messages"),
                 ctx.config().cl_showkillmessages != 0,
@@ -1071,9 +1092,27 @@ impl Menus {
                 ctx.client.config_mut().cl_showkillmessages ^= 1;
             }
 
+            let override_finish = renet_extented::notifications_override_finish(&ctx.gs.extented);
             let (button, rest) = left_view.h_split_top(LINE_SIZE);
             left_view = rest;
-            if checkbox!(
+            if override_finish {
+                ui.text.set_text_color(ColorRgba::new(0.6, 0.6, 0.6, 0.65));
+                let _ = self.do_button_checkbox_common(
+                    ui,
+                    st.ids[ID_FINISH_OVERRIDDEN],
+                    &localize("Show finish messages"),
+                    "",
+                    &button,
+                    BUTTONFLAG_NONE,
+                );
+                ui.text.set_text_color(renet_text::DEFAULT_TEXT_COLOR);
+                ui.do_tooltip(
+                    st.ids[ID_FINISH_OVERRIDDEN],
+                    &button,
+                    &localize("Controlled by Extented -> QoL -> Notification center"),
+                    -1.0,
+                );
+            } else if checkbox!(
                 cl_show_finish_messages,
                 &localize("Show finish messages"),
                 ctx.config().cl_show_finish_messages != 0,
@@ -1294,7 +1333,7 @@ impl Menus {
         let line_width =
             cfg.cl_chat_width as f32 * 2.0 - (real_msg_padding_x * 1.5) - real_msg_padding_tee;
 
-        let player_name = ctx.client.player_name().to_string();
+        let player_name = crate::gameclient::mask_identity_str(ctx, ctx.client.player_name());
 
         let idle = AnimState::idle();
         let real_tee_size = Chat::message_tee_size(&cfg) * 2.0;
@@ -1856,7 +1895,7 @@ impl Menus {
     }
 
     /// `DoLaserPreview`.
-    fn do_laser_preview(
+    pub(crate) fn do_laser_preview(
         &mut self,
         ui: &mut UiCtx<'_>,
         ctx: &mut Ctx<'_>,

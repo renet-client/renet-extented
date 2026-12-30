@@ -24,6 +24,7 @@ use crate::component::Ctx;
 
 pub(crate) mod browser;
 mod comp;
+mod config_editor;
 pub(crate) mod demo;
 mod ingame;
 mod render;
@@ -33,10 +34,12 @@ mod settings_assets;
 mod settings_controls;
 mod settings_ddnet;
 mod settings_graphics;
+mod settings_profiles;
 mod settings_tee;
 mod settings_tee7;
 mod start;
 pub(crate) mod touch_editor;
+pub(crate) use settings_controls::{apply_extented_binds, sync_extented_binds};
 
 pub const PAGE_NEWS: i32 = 1;
 pub const PAGE_GAME: i32 = 2;
@@ -54,7 +57,7 @@ pub const PAGE_NETWORK: i32 = 16;
 pub const PAGE_GHOST: i32 = 17;
 
 pub const SETTINGS_LANGUAGE: usize = 0;
-pub const SETTINGS_LENGTH: usize = 11;
+pub const SETTINGS_LENGTH: usize = 13;
 
 pub const BIG_TAB_INTERNET: usize = 1;
 pub const BIG_TAB_LAN: usize = 2;
@@ -211,6 +214,8 @@ pub enum PopupCallback {
     TouchTurnOffEditor,
     /// `PopupConfirmOpenWiki`.
     TouchOpenWiki,
+    /// Opens an arbitrary URL from a section help dialog.
+    OpenHelpLink,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -366,12 +371,25 @@ pub struct Menus {
     browser: browser::BrowserState,
     /// The static widget state of the settings page.
     settings: settings::SettingsState,
-    /// `s_aCols[COL_MAP].m_Width` (computed by the first frame).
-    browser_map_col_width: f32,
+    /// Modal `re_config_ui_editor` overlay state.
+    pub(crate) config_editor: renet_extented::ConfigEditorUiState,
+    /// Pending documentation URL for `PopupCallback::OpenHelpLink`.
+    pub(super) pending_help_link: Option<String>,
     /// `&Language.m_Name` ids of the language list items.
     language_item_ids: Vec<UiId>,
     /// `m_ControlPageOpening`.
     pub control_page_opening: bool,
+
+    in_settings_page: bool,
+    start_menu_alpha: f32,
+    start_menu_open_anim: f32,
+    was_show_start: bool,
+    last_popup: i32,
+    popup_open_anim: f32,
+    last_settings_page: i32,
+    settings_page_anim: f32,
+    browser_was_visible: bool,
+    browser_refreshed_since_hidden: bool,
 
     /// Engine calls queued during the UI pass (they need the engine).
     pending: Vec<Pending>,
@@ -489,9 +507,20 @@ impl Menus {
             language_list_box: ListBox::new(),
             browser: browser::BrowserState::default(),
             settings: settings::SettingsState::default(),
-            browser_map_col_width: -1.0,
+            config_editor: renet_extented::ConfigEditorUiState::default(),
+            pending_help_link: None,
             language_item_ids: Vec::new(),
             control_page_opening: false,
+            in_settings_page: false,
+            start_menu_alpha: 1.0,
+            start_menu_open_anim: 0.0,
+            was_show_start: false,
+            last_popup: POPUP_NONE,
+            popup_open_anim: 1.0,
+            last_settings_page: -1,
+            settings_page_anim: 1.0,
+            browser_was_visible: false,
+            browser_refreshed_since_hidden: false,
             pending: Vec::new(),
         }
     }
@@ -587,23 +616,38 @@ impl Menus {
         mut color: ColorRgba,
         image_hot_id: Option<UiId>,
     ) -> i32 {
-        let mut text_rect = *rect;
+        let base_color = if checked != 0 {
+            ColorRgba::new(0.6, 0.6, 0.6, 0.5)
+        } else {
+            color
+        };
+        let hot = ui.ui.hot_item() == Some(id);
+        let active = ui.ui.check_active_item(id);
+        let anim_hover = ui.ui.anim_config.menu_anim_hover;
+        let anim_other = ui.ui.anim_config.menu_anim_other;
+        let (draw_rect, mul, pulse) = if anim_hover {
+            let sample = ui.ui.anim.step_button(id, hot, active, checked != 0);
+            let m = (1.0 + 0.5 * sample.hover) * (1.0 - sample.press) + 0.5 * sample.press;
+            let limit = rect.w.min(rect.h) * 0.04;
+            let inset = (sample.press * 1.1 - sample.hover * 0.55).clamp(-limit, limit);
+            (rect.margin(inset), m, sample.pulse)
+        } else {
+            (*rect, ui.ui.button_color_mul(id), 0.0)
+        };
+        color = base_color;
+        color.a = (color.a * mul + if anim_other { 0.25 * pulse } else { 0.0 }).min(0.95);
+        color.a *= self.start_menu_alpha;
 
-        if checked != 0 {
-            color = ColorRgba::new(0.6, 0.6, 0.6, 0.5);
-        }
-        color.a *= ui.ui.button_color_mul(id);
+        draw_rect.draw(ui.gfx, color, corners, rounding);
 
-        rect.draw(ui.gfx, color, corners, rounding);
-
+        let mut text_rect = draw_rect;
         if let Some(image_name) = image_name {
-            let (t, image) = rect.v_split_right(rect.h * BUTTON_IMAGE_WIDTH_FACTOR); // always correct ratio for image
+            let (t, image) = draw_rect.v_split_right(draw_rect.h * BUTTON_IMAGE_WIDTH_FACTOR); // always correct ratio for image
             text_rect = t;
 
             // render image
             if let Some(img) = self.find_menu_image(image_name) {
-                let image_hot = ui.ui.hot_item() == Some(id)
-                    || (image_hot_id.is_some() && ui.ui.hot_item() == image_hot_id);
+                let image_hot = hot || (image_hot_id.is_some() && ui.ui.hot_item() == image_hot_id);
                 ui.gfx.texture_set(if image_hot {
                     img.org_texture
                 } else {
@@ -611,7 +655,7 @@ impl Menus {
                 });
                 ui.gfx.wrap_clamp();
                 ui.gfx.quads_begin();
-                ui.gfx.set_color(ColorRgba::new(1.0, 1.0, 1.0, 1.0));
+                ui.gfx.set_color(ColorRgba::new(1.0, 1.0, 1.0, self.start_menu_alpha));
                 ui.gfx
                     .quads_draw_tl(&[QuadItem::new(image.x, image.y, image.w, image.h)]);
                 ui.gfx.quads_end();
@@ -619,8 +663,14 @@ impl Menus {
             }
         }
 
-        text_rect = text_rect.h_margin(if rect.h >= 20.0 { 2.0 } else { 1.0 });
+        text_rect = text_rect.h_margin(if draw_rect.h >= 20.0 { 2.0 } else { 1.0 });
         text_rect = text_rect.h_margin((text_rect.h * font_factor) / 2.0);
+        if self.start_menu_alpha < 0.999 {
+            ui.text
+                .set_text_color(ColorRgba::new(1.0, 1.0, 1.0, self.start_menu_alpha));
+            ui.text
+                .set_text_outline_color(ColorRgba::new(0.0, 0.0, 0.0, 0.5 * self.start_menu_alpha));
+        }
         ui.do_label(
             &text_rect,
             text,
@@ -628,6 +678,11 @@ impl Menus {
             TEXTALIGN_MC,
             &LabelProperties::default(),
         );
+        if self.start_menu_alpha < 0.999 {
+            ui.text.set_text_color(renet_text::DEFAULT_TEXT_COLOR);
+            ui.text
+                .set_text_outline_color(renet_text::DEFAULT_TEXT_OUTLINE_COLOR);
+        }
 
         ui.do_button_logic(id, checked, rect, flags)
     }
@@ -682,26 +737,52 @@ impl Menus {
         community_icon: Option<&crate::components::community_icons::CommunityIcon>,
     ) -> i32 {
         let mouse_inside = ui.ui.hot_item() == Some(id);
+        let pressed = ui.ui.check_active_item(id);
+        let animate_tab = if self.in_settings_page {
+            ui.ui.anim_config.menu_anim_settings
+        } else {
+            ui.ui.anim_config.menu_anim_hover
+        };
+
         let mut r = *rect;
         let has_animator = animator.is_some();
         let mut reposition_label = false;
         let mut scale_label = false;
 
+        let sample = if animate_tab {
+            Some(ui.ui.anim.step_button(id, mouse_inside, pressed, checked))
+        } else {
+            None
+        };
+
         if let Some(a) = animator {
-            let time = time_get_nanoseconds();
-
-            if a.time + 100_000_000 < time {
-                a.value = if a.active { 1.0 } else { 0.0 };
-                a.time = time;
-            }
-
-            a.active = checked || mouse_inside;
-
-            let step = ((time - a.time) as f64 / 100_000_000.0) as f32;
-            if a.active {
-                a.value = (a.value + step).clamp(0.0, 1.0);
+            if let Some(s) = sample {
+                let target = if checked || mouse_inside { 1.0 } else { 0.0 };
+                let amount = s.active.max(s.hover);
+                a.active = checked || mouse_inside;
+                a.value = if amount > 0.001 || target > 0.0 {
+                    amount
+                } else {
+                    0.0
+                };
+                a.time = time_get_nanoseconds();
             } else {
-                a.value = (a.value - step).clamp(0.0, 1.0);
+                let time = time_get_nanoseconds();
+
+                if a.time + 100_000_000 < time {
+                    a.value = if a.active { 1.0 } else { 0.0 };
+                    a.time = time;
+                }
+
+                a.active = checked || mouse_inside;
+
+                let step = ((time - a.time) as f64 / 100_000_000.0) as f32;
+                if a.active {
+                    a.value = (a.value + step).clamp(0.0, 1.0);
+                } else {
+                    a.value = (a.value - step).clamp(0.0, 1.0);
+                }
+                a.time = time;
             }
 
             r.w += a.value * a.w_offset;
@@ -709,21 +790,38 @@ impl Menus {
             r.x += a.value * a.x_offset;
             r.y += a.value * a.y_offset;
 
-            a.time = time;
             reposition_label = a.reposition_label;
             scale_label = a.scale_label;
         }
 
-        if checked {
-            let c = active_color.unwrap_or(self.colors.tabbar_active);
-            r.draw(ui.gfx, c, corners, edge_rounding);
+        let draw_color = if let Some(s) = sample {
+            let def_c = default_color.unwrap_or(self.colors.tabbar_inactive);
+            let hov_c = hover_color.unwrap_or(self.colors.tabbar_hover);
+            let act_c = active_color.unwrap_or(self.colors.tabbar_active);
+            let lerp_c = |a: ColorRgba, b: ColorRgba, t: f32| ColorRgba::new(
+                a.r + (b.r - a.r) * t,
+                a.g + (b.g - a.g) * t,
+                a.b + (b.b - a.b) * t,
+                a.a + (b.a - a.a) * t,
+            );
+            let base = lerp_c(def_c, hov_c, s.hover);
+            let mut blended = lerp_c(base, act_c, s.active);
+            let press_dim = 1.0 - 0.18 * s.press;
+            blended.r *= press_dim;
+            blended.g *= press_dim;
+            blended.b *= press_dim;
+            if s.press > 0.01 {
+                r = r.margin(s.press * 0.7);
+            }
+            blended
+        } else if checked {
+            active_color.unwrap_or(self.colors.tabbar_active)
         } else if mouse_inside {
-            let c = hover_color.unwrap_or(self.colors.tabbar_hover);
-            r.draw(ui.gfx, c, corners, edge_rounding);
+            hover_color.unwrap_or(self.colors.tabbar_hover)
         } else {
-            let c = default_color.unwrap_or(self.colors.tabbar_inactive);
-            r.draw(ui.gfx, c, corners, edge_rounding);
-        }
+            default_color.unwrap_or(self.colors.tabbar_inactive)
+        };
+        r.draw(ui.gfx, draw_color, corners, edge_rounding);
 
         if has_animator {
             if reposition_label {
@@ -756,7 +854,11 @@ impl Menus {
             );
         }
 
-        ui.do_button_logic(id, if checked { 1 } else { 0 }, rect, BUTTONFLAG_LEFT)
+        let ret = ui.do_button_logic(id, if checked { 1 } else { 0 }, rect, BUTTONFLAG_LEFT);
+        if ret != 0 && !checked {
+            ui.ui.emit_sound(renet_ui::UiSoundKind::Tab);
+        }
+        ret
     }
 
     /// `DoButton_GridHeader`.
@@ -804,8 +906,24 @@ impl Menus {
         let (b, label) = rect.v_split_left(rect.h);
         let (_, label) = label.v_split_left(5.0);
 
-        let b = b.margin(2.0);
-        let mul = ui.ui.button_color_mul(id);
+        let b_base = b.margin(2.0);
+        let checkable = box_text.starts_with('X');
+        let anim_other = ui.ui.anim_config.menu_anim_other;
+        let (b, mul, check_anim) = if anim_other {
+            let checked_target = if checkable { 1.0 } else { 0.0 };
+            let hot = ui.ui.hot_item() == Some(id);
+            let pressed = ui.ui.check_active_item(id);
+            let sample = ui.ui.anim.step_checkbox(id, checked_target, hot, pressed);
+            let m = (1.0 + 0.5 * sample.hover) * (1.0 - sample.press) + 0.5 * sample.press;
+            (b_base.margin(sample.press * 0.9), m, sample.checked)
+        } else {
+            (
+                b_base,
+                ui.ui.button_color_mul(id),
+                if checkable { 1.0 } else { 0.0 },
+            )
+        };
+
         b.draw(
             ui.gfx,
             ColorRgba::new(1.0, 1.0, 1.0, 0.25 * mul),
@@ -813,8 +931,10 @@ impl Menus {
             3.0,
         );
 
-        let checkable = box_text.starts_with('X');
-        if checkable {
+        let is_toggle_box = checkable || box_text.is_empty();
+        if is_toggle_box && check_anim > 0.02 {
+            let scale = 0.40 + 0.60 * check_anim;
+            let mark_rect = b.margin((b.h * (1.0 - scale)) * 0.5);
             ui.text.set_render_flags(
                 TEXT_RENDER_FLAG_ONLY_ADVANCE_WIDTH
                     | TEXT_RENDER_FLAG_NO_X_BEARING
@@ -823,15 +943,22 @@ impl Menus {
                     | TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT,
             );
             ui.text.set_font_preset(FontPreset::IconFont);
+            ui.text
+                .set_text_color(ColorRgba::new(1.0, 1.0, 1.0, check_anim));
+            ui.text
+                .set_text_outline_color(ColorRgba::new(0.0, 0.0, 0.0, 0.5 * check_anim));
             ui.do_label(
-                &b,
+                &mark_rect,
                 font_icon::XMARK,
-                b.h * FONTMOD_HEIGHT,
+                mark_rect.h * FONTMOD_HEIGHT,
                 TEXTALIGN_MC,
                 &LabelProperties::default(),
             );
+            ui.text.set_text_color(renet_text::DEFAULT_TEXT_COLOR);
+            ui.text
+                .set_text_outline_color(renet_text::DEFAULT_TEXT_OUTLINE_COLOR);
             ui.text.set_font_preset(FontPreset::DefaultFont);
-        } else {
+        } else if !is_toggle_box {
             ui.do_label(
                 &b,
                 box_text,
@@ -845,12 +972,16 @@ impl Menus {
         ui.do_label(
             &label,
             text,
-            b.h * FONTMOD_HEIGHT,
+            b_base.h * FONTMOD_HEIGHT,
             TEXTALIGN_ML,
             &LabelProperties::default(),
         );
 
-        ui.do_button_logic(id, 0, rect, flags)
+        let ret = ui.do_button_logic(id, 0, rect, flags);
+        if ret != 0 {
+            ui.ui.emit_sound(renet_ui::UiSoundKind::Checkbox);
+        }
+        ret
     }
 
     /// `DoLine_ColorPicker`: `value` is the packed HSLA config variable,
@@ -918,6 +1049,9 @@ impl Menus {
         ) != 0
         {
             *value = renet_ui::color::rgb_to_hsl(default_color).pack(alpha);
+            if ui.ui.anim_config.menu_anim_other {
+                ui.ui.anim.trigger_pulse(reset_id);
+            }
         }
 
         picked
@@ -1198,6 +1332,11 @@ impl Menus {
             PopupCallback::DemoReplaceVideo => self.popup_confirm_demo_replace_video(ctx),
             PopupCallback::DeleteSkin7 => self.popup_confirm_delete_skin7(ui, ctx),
             PopupCallback::DeleteAsset => self.popup_confirm_delete_asset(ui, ctx),
+            PopupCallback::OpenHelpLink => {
+                if let Some(url) = self.pending_help_link.take() {
+                    ctx.client.view_link(&url);
+                }
+            }
             cb => self.run_touch_popup_callback(ui, ctx, cb),
         }
     }
@@ -1243,7 +1382,41 @@ impl Menus {
             }
             ctx.client.server_browser_refresh(browser_type, false);
             self.update_community_cache(ctx, true);
+            self.browser_refreshed_since_hidden = true;
         }
+    }
+
+    pub(super) fn is_serverbrowser_visible(
+        client_state: renet_client::ClientState,
+        show_start: bool,
+        menu_active: bool,
+        menu_page: i32,
+        game_page: i32,
+    ) -> bool {
+        match client_state {
+            renet_client::ClientState::Offline => {
+                !show_start && (PAGE_INTERNET..=PAGE_FAVORITE_COMMUNITY_5).contains(&menu_page)
+            }
+            renet_client::ClientState::Online => menu_active && game_page == PAGE_NETWORK,
+            _ => false,
+        }
+    }
+
+    pub(super) fn next_browser_open_refresh(
+        was_visible: bool,
+        is_visible: bool,
+        refreshed_since_hidden: bool,
+        is_first_frame: bool,
+        auto_refresh: bool,
+    ) -> (bool, bool, bool) {
+        let should_refresh =
+            !is_first_frame && is_visible && !was_visible && !refreshed_since_hidden && auto_refresh;
+        let new_refreshed = if !is_visible {
+            false
+        } else {
+            refreshed_since_hidden || should_refresh
+        };
+        (should_refresh, is_visible, new_refreshed)
     }
 
     /// `UpdateCommunityCache` (the browser page caches its community

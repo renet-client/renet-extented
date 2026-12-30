@@ -227,13 +227,26 @@ impl GameWorld {
         let ct = (tick - p.start_tick) as f32 / speed as f32;
         let prev_pos = p.get_pos(base, ctx, pt);
         let cur_pos = p.get_pos(base, ctx, ct);
-        let inter = ctx.collision.intersect_line(prev_pos, cur_pos);
+        let wc = self.world_config;
+        let (inter, tele_nr) = if wc.predict_grenade_gores_tele && p.type_ == WEAPON_GRENADE {
+            ctx.collision
+                .intersect_line_tele_weapon(prev_pos, cur_pos, true)
+        } else {
+            (ctx.collision.intersect_line(prev_pos, cur_pos), None)
+        };
+        if let Some(nr) = tele_nr
+            && nr > 0
+            && ctx.collision.tele_outs(nr - 1).len() == 1
+        {
+            let dest = ctx.collision.tele_outs(nr - 1)[0];
+            self.base_mut(i).pos = dest;
+            self.projectile_mut(i).start_tick = tick;
+            return;
+        }
         let collide = inter.tile;
         let mut col_pos = inter.collision;
         let new_pos = inter.before_collision;
         let mut owner_char = self.char_idx(p.owner);
-
-        let wc = self.world_config;
         let mut target = None;
         if (!wc.is_solo || (p.type_ == WEAPON_SHOTGUN && wc.is_ddrace))
             && let Some((t, at)) = self.intersect_character(

@@ -28,6 +28,7 @@ unsafe extern "C" {
     fn renet_android_supported_refresh_rates(p_out: *mut i32, cap: i32) -> i32;
     fn renet_android_current_refresh_rate() -> i32;
     fn renet_android_apply_display_mode(width: i32, height: i32, refresh_rate: i32) -> bool;
+    fn renet_android_show_notification(p_title: *const c_char, p_message: *const c_char);
 }
 
 /// Initializes Android external storage and unpacks APK assets into `data/`.
@@ -165,4 +166,12 @@ pub fn current_refresh_rate() -> i32 {
 pub fn apply_display_mode(width: i32, height: i32, refresh_rate: i32) -> bool {
     // SAFETY: JNI call to `ClientActivity.applyDisplayMode`.
     unsafe { renet_android_apply_display_mode(width, height, refresh_rate) }
+}
+
+/// Dispatches an Android notification through `ClientActivity.showNotification`.
+pub fn show_notification(title: &str, message: &str) {
+    let c_title = CString::new(title.replace('\0', "")).unwrap_or_default();
+    let c_msg = CString::new(message.replace('\0', "")).unwrap_or_default();
+    // SAFETY: valid NUL-terminated UTF-8 strings passed to JNI shim.
+    unsafe { renet_android_show_notification(c_title.as_ptr(), c_msg.as_ptr()) };
 }

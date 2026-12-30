@@ -18,6 +18,16 @@ fn main() {
     let prefer_bundled = env::var("RENET_PREFER_BUNDLED_LIBS").is_ok_and(|v| v == "1");
 
     if os == "windows" {
+        let win_c = manifest.join("cpp/win_notify.c");
+        println!("cargo::rerun-if-changed={}", win_c.display());
+        let mut c = cc::Build::new();
+        c.warnings(false)
+            .include(res_dir.join("ddnet-libs/sdl/include/windows"))
+            .file(&win_c);
+        c.compile("renet_sdl_win_notify");
+        println!("cargo::rustc-link-lib=shell32");
+        println!("cargo::rustc-link-lib=user32");
+
         let sub = if arch == "x86" { "lib32" } else { "lib64" };
         let dir = res_dir.join("ddnet-libs/sdl/windows").join(sub);
         println!("cargo::rustc-link-search=native={}", dir.display());
@@ -54,7 +64,7 @@ fn main() {
             .include(&res_src)
             .define("CONF_FAMILY_UNIX", None)
             .define("CONF_PLATFORM_ANDROID", None)
-            .define("ANDROID_PACKAGE_NAME", "\"de.shareui.renet\"")
+            .define("ANDROID_PACKAGE_NAME", "\"de.shareui.renet_e\"")
             .file(res_src.join("engine/external/md5/md5.c"));
         c.compile("renet_sdl_android_c");
 
@@ -67,7 +77,7 @@ fn main() {
             .include(res_dir.join("ddnet-libs/sdl/include/android"))
             .define("CONF_FAMILY_UNIX", None)
             .define("CONF_PLATFORM_ANDROID", None)
-            .define("ANDROID_PACKAGE_NAME", "\"de.shareui.renet\"")
+            .define("ANDROID_PACKAGE_NAME", "\"de.shareui.renet_e\"")
             .file(&shim);
         for rel in [
             "android/android_main.cpp",

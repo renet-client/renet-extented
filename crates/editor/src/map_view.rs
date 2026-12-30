@@ -809,11 +809,28 @@ impl Editor {
             // release mouse
             if !ui.mouse_button(0) {
                 if self.map().ed.map_view.active_op == ActiveOp::BrushDraw {
-                    let action =
-                        crate::history::BrushDrawAction::new(self.map(), self.map().selected_group);
-                    // Avoid recording tile draw action when placing quads only
-                    if !crate::history::EditorAction::is_empty(&action) {
-                        self.record_action(crate::history::HistoryType::Editor, Box::new(action));
+                    if self.ext.geom_dragging {
+                        self.ext.geom_dragging = false;
+                        let start = self.ext.geom_start_tile;
+                        let end = self.ext.geom_end_tile;
+                        self.apply_geometry_brush(
+                            &edit_layers,
+                            start,
+                            end,
+                            ui.input.shift_is_pressed(),
+                        );
+                    } else {
+                        let action = crate::history::BrushDrawAction::new(
+                            self.map(),
+                            self.map().selected_group,
+                        );
+                        // Avoid recording tile draw action when placing quads only
+                        if !crate::history::EditorAction::is_empty(&action) {
+                            self.record_action(
+                                crate::history::HistoryType::Editor,
+                                Box::new(action),
+                            );
+                        }
                     }
                 }
                 self.map_mut().ed.map_view.active_op = ActiveOp::None;
@@ -838,9 +855,13 @@ impl Editor {
             .draw_outline(ui.gfx, ColorRgba::new(1.0, 0.0, 0.0, 1.0));
         }
 
+        self.render_ext_world_overlays(ui, view);
+
         if !self.show_picker {
             self.proof_mode_render_screen_sizes(ui);
         }
+
+        self.render_ext_screen_overlays(ui, view);
 
         if !self.show_picker
             && self.show_envelope_preview
@@ -924,7 +945,9 @@ impl Editor {
 
             match self.map().ed.map_view.active_op {
                 ActiveOp::BrushDraw => {
-                    if !self.brush.borrow().is_empty() {
+                    if self.ext.geom_dragging {
+                        self.ext.geom_end_tile = ((wx / 32.0).floor() as i32, (wy / 32.0).floor() as i32);
+                    } else if !self.brush.borrow().is_empty() {
                         // draw with brush
                         let brush_layers = self.brush.borrow().layers.clone();
                         for (k, (_, layer)) in edit_layers.iter().enumerate() {
@@ -945,7 +968,11 @@ impl Editor {
                                         && (!l.has_tune || b.has_tune)
                                 };
                                 if ok {
-                                    self.brush_draw(layer, brush_layer, Vec2::new(wx, wy));
+                                    self.ext_brush_draw_with_mirror(
+                                        layer,
+                                        brush_layer,
+                                        Vec2::new(wx, wy),
+                                    );
                                 }
                             } else {
                                 self.brush_draw(layer, brush_layer, Vec2::new(wx, wy));
@@ -1033,7 +1060,16 @@ impl Editor {
             {
                 ui.set_active_item(Some(map_view_id));
 
-                if self.brush.borrow().is_empty() {
+                if self.ext.cfg.brush_tools
+                    && self.ext.tool != renet_extented::features::editor_ext::geometry::BrushGeomTool::Normal
+                    && self.map().selected_layer_type(0, LAYERTYPE_TILES).is_some()
+                {
+                    let tile = ((wx / 32.0).floor() as i32, (wy / 32.0).floor() as i32);
+                    self.ext.geom_dragging = true;
+                    self.ext.geom_start_tile = tile;
+                    self.ext.geom_end_tile = tile;
+                    self.map_mut().ed.map_view.active_op = ActiveOp::BrushDraw;
+                } else if self.brush.borrow().is_empty() {
                     self.map_mut().ed.map_view.active_op = ActiveOp::BrushGrab;
                 } else {
                     self.map_mut().ed.map_view.active_op = ActiveOp::BrushDraw;

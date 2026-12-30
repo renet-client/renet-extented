@@ -8,6 +8,7 @@
 //! (the original reaches them through the kernel).
 
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::rc::{Rc, Weak};
 
 use renet_graphics::math::PI;
@@ -22,6 +23,7 @@ use renet_text::{
     TextRender,
 };
 
+use crate::anim::{UiAnimConfig, UiAnimState};
 use crate::color::multiply;
 use crate::elements::{CachedText, UiElement, UiElementData, UiElementRect};
 use crate::id::UiId;
@@ -371,6 +373,19 @@ impl Default for ValueSelectorProperties {
     }
 }
 
+/// Semantic UI sound effect event emitted during a frame.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UiSoundKind {
+    Hover,
+    Activate,
+    Checkbox,
+    Adjust,
+    Open,
+    Close,
+    Focus,
+    Tab,
+}
+
 /// `SProgressSpinnerProperties`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ProgressSpinnerProperties {
@@ -556,6 +571,17 @@ pub struct Ui {
 
     /// The config variables the UI uses.
     pub config: UiConfig,
+    /// UI animation flags synced from `ExtentedConfig`.
+    pub anim_config: UiAnimConfig,
+    /// Persistent per-widget animation state.
+    pub anim: UiAnimState,
+    /// Whether UI sound events should be recorded for this frame.
+    pub ui_sounds_enabled: bool,
+    sound_events: Vec<UiSoundKind>,
+    sound_previews: Vec<i32>,
+    last_sound_hot_item: Option<UiId>,
+    suppress_hover_sound_frames: u8,
+    scrollbar_reset_ids: HashMap<UiId, UiId>,
     localize: LocalizeFn,
     clock: TimeFn,
     time_freq: i64,
@@ -662,6 +688,14 @@ impl Ui {
             tooltips: Tooltips::new(),
             pending_touch_scroll: None,
             config: UiConfig::default(),
+            anim_config: UiAnimConfig::default(),
+            anim: UiAnimState::default(),
+            ui_sounds_enabled: false,
+            sound_events: Vec::new(),
+            sound_previews: Vec::new(),
+            last_sound_hot_item: None,
+            suppress_hover_sound_frames: 0,
+            scrollbar_reset_ids: HashMap::new(),
             localize: Box::new(str::to_owned),
             clock,
             time_freq: freq,
@@ -879,6 +913,10 @@ impl Ui {
         self.hotkeys_pressed &= !hotkey;
         pressed
     }
+    /// Sets a hotkey bit (used to restore hotkeys shielded from background layers).
+    pub fn set_hotkey(&mut self, hotkey: u32) {
+        self.hotkeys_pressed |= hotkey;
+    }
     /// `ClearHotkeys`.
     pub fn clear_hotkeys(&mut self) {
         self.hotkeys_pressed = 0;
@@ -895,13 +933,26 @@ impl Ui {
     }
     /// `ButtonColorMul`.
     pub fn button_color_mul(&mut self, id: UiId) -> f32 {
-        if self.check_active_item(id) {
+        let active = self.check_active_item(id);
+        let hot = self.hot_item == Some(id);
+        if self.anim_config.menu_anim_hover {
+            return self.anim.button_color_mul(id, hot, active);
+        }
+        if active {
             self.button_color_mul_active()
-        } else if self.hot_item == Some(id) {
+        } else if hot {
             self.button_color_mul_hot()
         } else {
             self.button_color_mul_default()
         }
+    }
+
+    /// Returns a stable reset-button [`UiId`] paired with `slider_id`.
+    pub fn scrollbar_reset_id(&mut self, slider_id: UiId) -> UiId {
+        *self
+            .scrollbar_reset_ids
+            .entry(slider_id)
+            .or_insert_with(UiId::new_unique)
     }
 
     /// `Screen`: 600 units high, as wide as the aspect ratio says.
@@ -926,25 +977,40 @@ impl Ui {
 
     /// `IsPopupOpen()`.
     pub fn is_popup_open(&self) -> bool {
-        !self.popup_menus.is_empty()
+        self.popup_menus.iter().any(|p| !p.closing)
     }
     /// `IsPopupOpen(pId)`.
     pub fn is_popup_open_id(&self, id: UiId) -> bool {
-        self.popup_menus.iter().any(|p| p.id == id)
+        self.popup_menus.iter().any(|p| !p.closing && p.id == id)
     }
     /// `IsPopupHovered`.
     pub fn is_popup_hovered(&self) -> bool {
-        self.popup_menus.iter().any(|p| self.mouse_hovered(&p.rect))
+        self.popup_menus
+            .iter()
+            .any(|p| !p.closing && self.mouse_hovered(&p.rect))
     }
     /// `ClosePopupMenu`.
     pub fn close_popup_menu(&mut self, id: UiId, include_descendants: bool) {
-        if let Some(i) = self.popup_menus.iter().position(|p| p.id == id) {
-            if include_descendants {
+        let animate = self.anim_config.menu_anim_other;
+        if let Some(i) = self
+            .popup_menus
+            .iter()
+            .position(|p| !p.closing && p.id == id)
+        {
+            if animate {
+                self.popup_menus[i].closing = true;
+                if include_descendants {
+                    for p in &mut self.popup_menus[i + 1..] {
+                        p.closing = true;
+                    }
+                }
+            } else if include_descendants {
                 self.popup_menus.truncate(i);
             } else {
                 self.popup_menus.remove(i);
             }
             self.set_active_item(None);
+            self.emit_sound(UiSoundKind::Close);
         }
     }
     /// `ClosePopupMenus`.
@@ -952,8 +1018,12 @@ impl Ui {
         if self.popup_menus.is_empty() {
             return;
         }
+        let had_open = self.popup_menus.iter().any(|p| !p.closing);
         self.popup_menus.clear();
         self.set_active_item(None);
+        if had_open {
+            self.emit_sound(UiSoundKind::Close);
+        }
     }
 
     /// `SetDispatchInputCallback` (the back button sends Escape through it).
@@ -963,6 +1033,50 @@ impl Ui {
     /// `SetOnBackButtonPressedCallback`.
     pub fn set_on_back_button_pressed_callback(&mut self, f: Option<Box<dyn FnMut()>>) {
         self.on_back_button_pressed = f;
+    }
+
+    /// Suppresses hover SFX for the next two frames (used after menu/popup open).
+    pub fn suppress_hover_sound(&mut self) {
+        self.suppress_hover_sound_frames = self.suppress_hover_sound_frames.max(2);
+    }
+
+    /// Records a UI sound event when `ui_sounds_enabled` is true.
+    pub fn emit_sound(&mut self, kind: UiSoundKind) {
+        if !self.ui_sounds_enabled {
+            return;
+        }
+        // Specific semantic actions override the generic click sound from do_button_logic.
+        let overrides_activate = matches!(
+            kind,
+            UiSoundKind::Tab
+                | UiSoundKind::Checkbox
+                | UiSoundKind::Adjust
+                | UiSoundKind::Focus
+                | UiSoundKind::Open
+                | UiSoundKind::Close
+        );
+        if overrides_activate && self.sound_events.last() == Some(&UiSoundKind::Activate) {
+            self.sound_events.pop();
+        }
+        if matches!(kind, UiSoundKind::Open | UiSoundKind::Close) {
+            self.suppress_hover_sound();
+        }
+        self.sound_events.push(kind);
+    }
+
+    /// Queues an immediate sound clip preview index (from UI sound selector dropdowns).
+    pub fn preview_sound_clip(&mut self, clip_choice: i32) {
+        self.sound_previews.push(clip_choice);
+    }
+
+    /// Drains all UI sound events queued during the current UI pass.
+    pub fn take_sound_events(&mut self) -> Vec<UiSoundKind> {
+        std::mem::take(&mut self.sound_events)
+    }
+
+    /// Drains all clip preview requests queued during the current UI pass.
+    pub fn take_sound_previews(&mut self) -> Vec<i32> {
+        std::mem::take(&mut self.sound_previews)
     }
 
     /// `OnReset` (tooltips).
@@ -1148,10 +1262,32 @@ impl UiCtx<'_> {
         ui.hot_scroll_region = ui.becoming_hot_scroll_region;
         ui.becoming_hot_scroll_region = None;
 
+        let hovered_popup_bg = ui
+            .hot_item
+            .is_some_and(|hot| ui.popup_menus.iter().any(|p| p.id == hot));
+        if ui.suppress_hover_sound_frames > 0 {
+            ui.suppress_hover_sound_frames -= 1;
+            ui.last_sound_hot_item = ui.hot_item;
+        } else {
+            let moved = ui.mouse_delta.x.abs() > 0.01 || ui.mouse_delta.y.abs() > 0.01;
+            if ui.enabled
+                && ui.active_item.is_none()
+                && ui.mouse_buttons == 0
+                && ui.hot_item != ui.last_sound_hot_item
+                && ui.hot_item.is_some()
+                && !hovered_popup_bg
+                && moved
+            {
+                ui.emit_sound(UiSoundKind::Hover);
+            }
+            ui.last_sound_hot_item = ui.hot_item;
+        }
+
         if ui.enabled {
             let last = ui.last_active_item;
-            if let Some(active) =
-                LineInput::active_input().filter(|a| last.is_some() && Some(a.id()) != last)
+            if LineInput::active_priority() == InputPriority::Ui
+                && let Some(active) =
+                    LineInput::active_input().filter(|a| last.is_some() && Some(a.id()) != last)
             {
                 active.deactivate(self.input);
             }
@@ -1161,8 +1297,10 @@ impl UiCtx<'_> {
             ui.hot_scroll_region = None;
         }
 
+        let frame_time = self.client.render_frame_time();
         let ui = &mut *self.ui;
-        ui.progress_spinner_offset += self.client.render_frame_time() * 1.5;
+        ui.anim.advance_frame(frame_time);
+        ui.progress_spinner_offset += frame_time * 1.5;
         ui.progress_spinner_offset %= 1.0;
     }
 
@@ -1364,6 +1502,7 @@ impl UiCtx<'_> {
             if !ui.mouse_button(ui.active_button_logic_button) {
                 if inside && checked >= 0 {
                     ret = 1 + ui.active_button_logic_button;
+                    ui.emit_sound(UiSoundKind::Activate);
                 }
                 ui.set_active_item(None);
                 ui.active_button_logic_button = -1;
@@ -1848,6 +1987,7 @@ impl UiCtx<'_> {
         } else if self.ui.hot_item == Some(id) && self.ui.mouse_button(0) {
             if !active {
                 just_got_active = true;
+                self.ui.emit_sound(UiSoundKind::Focus);
             }
             self.ui.set_active_item(Some(id));
         }
@@ -1889,15 +2029,44 @@ impl UiCtx<'_> {
 
         // Render
         let hot = self.ui.hot_item == Some(id);
-        rect.draw(
-            self.gfx,
-            LightButtonColorFunction.color(active, hot),
-            corners,
-            3.0,
-        );
+        let anim_other = self.ui.anim_config.menu_anim_other;
+        let use_smooth_caret = anim_other
+            && active
+            && !line_input.has_selection()
+            && !self.input.has_composition();
+        let (focus_anim, hover_anim, _type_pulse) = if anim_other {
+            let text_len = line_input.string().len();
+            self.ui
+                .anim
+                .step_input_box(id, active, hot, text_len, None)
+        } else {
+            (if active { 1.0 } else { 0.0 }, if hot { 1.0 } else { 0.0 }, 0.0)
+        };
+        let box_color = if anim_other {
+            let idle_hot_a = 0.50 + 0.10 * hover_anim;
+            let a = idle_hot_a * (1.0 - focus_anim) + 0.40 * focus_anim;
+            ColorRgba::new(1.0, 1.0, 1.0, a)
+        } else {
+            LightButtonColorFunction.color(active, hot)
+        };
+        rect.draw(self.gfx, box_color, corners, 3.0);
+        if anim_other && focus_anim > 0.01 {
+            let border = UiRect::new(
+                rect.x,
+                rect.y + rect.h - 1.5,
+                rect.w * (0.2 + 0.8 * focus_anim),
+                1.5,
+            );
+            border.draw(
+                self.gfx,
+                ColorRgba::new(1.0, 1.0, 1.0, 0.45 * focus_anim),
+                Corners::NONE,
+                0.0,
+            );
+        }
         self.clip_enable(rect);
         textbox.x -= scroll_offset;
-        let bounding_box = line_input.render(
+        let bounding_box = line_input.render_with_caret(
             self.gfx,
             self.text,
             self.input,
@@ -1908,7 +2077,34 @@ impl UiCtx<'_> {
             -1.0,
             0.0,
             color_splits,
+            !use_smooth_caret,
         );
+        if anim_other {
+            let caret_target = line_input.caret_position();
+            let caret_sample = self
+                .ui
+                .anim
+                .step_input_caret(id, caret_target, use_smooth_caret);
+            if caret_sample.caret_ready && focus_anim > 0.05 {
+                let moving = (caret_sample.caret.x - caret_target.x).abs() > 0.35;
+                let blink_on = moving
+                    || changed
+                    || cursor_changed
+                    || caret_sample.type_pulse > 0.02
+                    || (self.client.global_time().rem_euclid(1.0)) < 0.55;
+                if blink_on {
+                    let h = line_input.caret_line_height().max(font_size * 0.9);
+                    let caret_rect =
+                        UiRect::new(caret_sample.caret.x, caret_sample.caret.y, 1.6, h);
+                    caret_rect.draw(
+                        self.gfx,
+                        ColorRgba::new(1.0, 1.0, 1.0, 0.92 * focus_anim),
+                        Corners::NONE,
+                        0.0,
+                    );
+                }
+            }
+        }
         self.clip_disable();
 
         // Scroll left or right if necessary
@@ -2144,16 +2340,28 @@ impl UiCtx<'_> {
             }
         }
         // render
-        let index = if self.ui.check_active_item(id) {
-            0
-        } else if self.ui.hot_item == Some(id) {
-            1
-        } else {
-            2
-        };
         self.gfx.texture_clear();
-        let quad_container = element.0.borrow().rects[index].quad_container;
-        self.gfx.render_quad_container_all(quad_container, -1);
+        if self.ui.anim_config.menu_anim_hover {
+            let active = self.ui.check_active_item(id);
+            let hot = self.ui.hot_item == Some(id);
+            let sample = self.ui.anim.step_button(id, hot, active, false);
+            let mul = (1.0 + 0.5 * sample.hover) * (1.0 - sample.press) + 0.5 * sample.press;
+            let mut color = props.color;
+            color.a *= mul;
+            let inset = sample.press * 0.9 - sample.hover * 0.4;
+            let anim_rect = rect.margin(inset);
+            anim_rect.draw(self.gfx, color, props.corners, props.rounding);
+        } else {
+            let index = if self.ui.check_active_item(id) {
+                0
+            } else if self.ui.hot_item == Some(id) {
+                1
+            } else {
+                2
+            };
+            let quad_container = element.0.borrow().rects[index].quad_container;
+            self.gfx.render_quad_container_all(quad_container, -1);
+        }
         if props.show_drop_down_icon {
             self.text.set_font_preset(FontPreset::IconFont);
             self.text.set_render_flags(
@@ -2340,6 +2548,7 @@ impl UiCtx<'_> {
                     || vs_button == 1)
             {
                 self.ui.value_selector.last_text_id = Some(id);
+                self.ui.emit_sound(UiSoundKind::Focus);
                 let input = self.ui.value_selector.number_input.clone();
                 input.set_integer64(current, base, props.hex_prefix);
                 input.select_all();
@@ -2384,6 +2593,7 @@ impl UiCtx<'_> {
                     vs.scroll_value += delta * factor;
 
                     if absolute(vs.scroll_value) > props.scale {
+                        let prev = current;
                         let count = (vs.scroll_value / props.scale) as i64;
                         vs.scroll_value %= props.scale;
                         current = current.wrapping_add(props.step.wrapping_mul(count));
@@ -2396,6 +2606,9 @@ impl UiCtx<'_> {
                         } else {
                             current = ((current as f32 / props.step as f32).ceil()
                                 * props.step as f32) as i64;
+                        }
+                        if current != prev {
+                            self.ui.emit_sound(UiSoundKind::Adjust);
                         }
                     }
                 }
@@ -2566,11 +2779,13 @@ impl UiCtx<'_> {
         } else {
             rect.h_margin(5.0)
         };
-        let (mut handle, _) = rail.v_split_left(if color_inner.is_some() {
+        let handle_w = if color_inner.is_some() {
             8.0
         } else {
             clampf(33.0, rail.h, rail.w / 3.0)
-        });
+        };
+        let (base_handle, _) = rail.v_split_left(handle_w);
+        let mut handle = base_handle;
         handle.x += (rail.w - handle.w) * current;
 
         let mut handle_area = handle;
@@ -2611,13 +2826,9 @@ impl UiCtx<'_> {
             }
         }
 
-        if color_inner.is_none()
+        let grow_static = color_inner.is_none()
             && (inside_handle || grabbed)
-            && (self.ui.check_active_item(id) || self.ui.hot_item == Some(id))
-        {
-            handle.h += 3.0;
-            handle.y -= 1.5;
-        }
+            && (self.ui.check_active_item(id) || self.ui.hot_item == Some(id));
 
         if inside_rail && !self.ui.mouse_button(0) {
             self.ui.set_hot_item(Some(id));
@@ -2629,6 +2840,9 @@ impl UiCtx<'_> {
             let max = rail.w - handle.w;
             let cur = self.ui.mouse_x() - self.ui.active_scrollbar_offset;
             ret = clampf((cur - min) / max, 0.0, 1.0);
+            if color_inner.is_some() && (ret - current).abs() > 0.002 {
+                self.ui.emit_sound(UiSoundKind::Adjust);
+            }
 
             let text = self.ui.localize("Hold Shift to be more precise.");
             self.do_tooltip_ex(Tooltip::new(
@@ -2644,9 +2858,25 @@ impl UiCtx<'_> {
         // render
         let active = self.ui.check_active_item(id);
         let hot = self.ui.hot_item == Some(id);
-        let handle_color = ScrollBarColorFunction.color(active, hot);
+        let mut render_handle = handle;
+        let handle_color = if self.ui.anim_config.menu_anim_other && color_inner.is_none() {
+            let (smooth_pos, hover_anim, active_anim) =
+                self.ui.anim.step_scrollbar(id, ret, hot, active, grabbed);
+            render_handle.x = base_handle.x + (rail.w - base_handle.w) * smooth_pos;
+            let grow = 3.0 * hover_anim.max(active_anim);
+            render_handle.h += grow;
+            render_handle.y -= grow * 0.5;
+            let b = 0.8 + 0.2 * hover_anim - 0.1 * active_anim;
+            ColorRgba::new(b, b, b, 1.0)
+        } else {
+            if grow_static {
+                render_handle.h += 3.0;
+                render_handle.y -= 1.5;
+            }
+            ScrollBarColorFunction.color(active, hot)
+        };
         if let Some(inner) = color_inner {
-            let mut slider = handle.v_margin(-2.0);
+            let mut slider = render_handle.v_margin(-2.0);
             slider = slider.h_margin(-3.0);
             slider.draw(
                 self.gfx,
@@ -2663,7 +2893,7 @@ impl UiCtx<'_> {
                 Corners::ALL,
                 rail.h / 2.0,
             );
-            handle.draw(self.gfx, handle_color, Corners::ALL, rail.h / 2.0);
+            render_handle.draw(self.gfx, handle_color, Corners::ALL, rail.h / 2.0);
         }
 
         ret
@@ -2679,10 +2909,56 @@ impl UiCtx<'_> {
         rect: &UiRect,
         label: &str,
         min: i32,
+        max: i32,
+        scale: &dyn ScrollbarScale,
+        flags: u32,
+        suffix: &str,
+    ) -> bool {
+        self.do_scrollbar_option_inner(id, option, rect, label, min, max, scale, flags, suffix, None)
+    }
+
+    /// `DoScrollbarOption` with a built-in right-hand reset icon button.
+    #[allow(clippy::too_many_arguments)]
+    pub fn do_scrollbar_option_with_reset(
+        &mut self,
+        id: UiId,
+        option: &mut i32,
+        rect: &UiRect,
+        label: &str,
+        min: i32,
+        max: i32,
+        default_value: i32,
+        scale: &dyn ScrollbarScale,
+        flags: u32,
+        suffix: &str,
+    ) -> bool {
+        self.do_scrollbar_option_inner(
+            id,
+            option,
+            rect,
+            label,
+            min,
+            max,
+            scale,
+            flags,
+            suffix,
+            Some(default_value),
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn do_scrollbar_option_inner(
+        &mut self,
+        id: UiId,
+        option: &mut i32,
+        rect: &UiRect,
+        label: &str,
+        min: i32,
         mut max: i32,
         scale: &dyn ScrollbarScale,
         flags: u32,
         suffix: &str,
+        reset_default: Option<i32>,
     ) -> bool {
         let infinite = flags & SCROLLBAR_OPTION_INFINITE != 0;
         let no_clamp_value = flags & SCROLLBAR_OPTION_NOCLAMPVALUE != 0;
@@ -2725,6 +3001,21 @@ impl UiCtx<'_> {
         let font_size = label_rect.h * FONTMOD_HEIGHT * 0.8;
         self.label(&label_rect, &text, font_size, TEXTALIGN_ML);
 
+        let scroll_bar = if let Some(default_val) = reset_default {
+            let v_pad = minf(2.0, scroll_bar.h * 0.12);
+            let reset_h = clampf(scroll_bar.h - 2.0 * v_pad, 14.0, 18.0);
+            let (track_and_gap, reset_slot) = scroll_bar.v_split_right(reset_h);
+            let reset_rect = reset_slot.h_margin(v_pad);
+            let track = track_and_gap.v_split_right(4.0).0;
+            if self.do_slider_reset_button(id, &reset_rect, *option == default_val, option, default_val)
+            {
+                return true;
+            }
+            track
+        } else {
+            scroll_bar
+        };
+
         let relative = scale.to_relative(value, min, max);
         value = scale.to_absolute(
             self.do_scrollbar_h(id, &scroll_bar, relative, None),
@@ -2749,6 +3040,94 @@ impl UiCtx<'_> {
 
         if *option != value {
             *option = value;
+            self.ui.emit_sound(UiSoundKind::Adjust);
+            return true;
+        }
+        false
+    }
+
+    fn do_slider_reset_button(
+        &mut self,
+        slider_id: UiId,
+        rect: &UiRect,
+        at_default: bool,
+        option: &mut i32,
+        default_value: i32,
+    ) -> bool {
+        let reset_id = self.ui.scrollbar_reset_id(slider_id);
+        let active = self.ui.check_active_item(reset_id);
+        let hot = self.ui.hot_item == Some(reset_id);
+        let animate_other = self.ui.anim_config.menu_anim_other;
+        let animate_hover = self.ui.anim_config.menu_anim_hover || animate_other;
+
+        let sample = if animate_hover {
+            self.ui.anim.step_button(reset_id, hot, active, false)
+        } else {
+            crate::anim::ButtonAnimSample {
+                hover: if hot { 1.0 } else { 0.0 },
+                press: if active { 1.0 } else { 0.0 },
+                active: 0.0,
+                pulse: 0.0,
+            }
+        };
+
+        let bg_alpha = if at_default {
+            0.12 + 0.08 * sample.hover
+        } else {
+            let mul = (1.0 + 0.5 * sample.hover) * (1.0 - sample.press) + 0.5 * sample.press;
+            (0.32 * mul + 0.25 * sample.pulse).min(0.85)
+        };
+        let draw_rect = if animate_other {
+            rect.margin(sample.press * 0.8)
+        } else {
+            *rect
+        };
+        draw_rect.draw(
+            self.gfx,
+            ColorRgba::new(1.0, 1.0, 1.0, bg_alpha),
+            Corners::ALL,
+            4.0,
+        );
+
+        let icon_alpha = if at_default { 0.40 + 0.20 * sample.hover } else { 1.0 };
+        self.text.set_font_preset(FontPreset::IconFont);
+        self.text.set_render_flags(
+            TEXT_RENDER_FLAG_ONLY_ADVANCE_WIDTH
+                | TEXT_RENDER_FLAG_NO_X_BEARING
+                | TEXT_RENDER_FLAG_NO_Y_BEARING,
+        );
+        self.text
+            .set_text_color(ColorRgba::new(1.0, 1.0, 1.0, icon_alpha));
+        self.text.set_text_outline_color(ColorRgba::new(
+            0.0,
+            0.0,
+            0.0,
+            0.5 * icon_alpha,
+        ));
+        let label = draw_rect.h_margin(2.0);
+        self.label(
+            &label,
+            font_icon::ARROW_ROTATE_LEFT,
+            label.h * FONTMOD_HEIGHT * 0.85,
+            TEXTALIGN_MC,
+        );
+        self.text.set_text_color(DEFAULT_TEXT_COLOR);
+        self.text.set_text_outline_color(DEFAULT_TEXT_OUTLINE_COLOR);
+        self.text.set_render_flags(0);
+        self.text.set_font_preset(FontPreset::DefaultFont);
+
+        let tip = self.ui.localize("Reset");
+        self.do_tooltip(reset_id, rect, &tip, -1.0);
+
+        if self.do_button_logic(reset_id, if at_default { -1 } else { 0 }, rect, BUTTONFLAG_LEFT)
+            != 0
+            && !at_default
+        {
+            *option = default_value;
+            self.ui.emit_sound(UiSoundKind::Adjust);
+            if animate_other {
+                self.ui.anim.trigger_pulse(reset_id);
+            }
             return true;
         }
         false
@@ -3065,4 +3444,32 @@ fn str_comp_num(a: &[u8], b: &[u8], n: usize) -> bool {
         }
     }
     false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ui_sound_queue_respects_toggle_and_semantic_overrides() {
+        let mut ui = Ui::new();
+        ui.emit_sound(UiSoundKind::Activate);
+        assert!(ui.take_sound_events().is_empty());
+
+        ui.ui_sounds_enabled = true;
+        ui.emit_sound(UiSoundKind::Hover);
+        ui.emit_sound(UiSoundKind::Activate);
+        ui.emit_sound(UiSoundKind::Tab);
+        ui.emit_sound(UiSoundKind::Activate);
+        ui.emit_sound(UiSoundKind::Checkbox);
+        assert_eq!(
+            ui.take_sound_events(),
+            vec![UiSoundKind::Hover, UiSoundKind::Tab, UiSoundKind::Checkbox]
+        );
+        assert!(ui.take_sound_events().is_empty());
+
+        ui.preview_sound_clip(2);
+        assert_eq!(ui.take_sound_previews(), vec![2]);
+        assert!(ui.take_sound_previews().is_empty());
+    }
 }

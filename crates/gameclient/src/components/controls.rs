@@ -1,6 +1,8 @@
 //! `CControls` (`components/controls.{h,cpp}`): the local input state, the
 //! console commands that change it (`+left`, `+fire`, ...) and `SnapInput`.
 
+mod gores;
+
 use renet_client::{CONN_DUMMY, CONN_MAIN, ClientState};
 use renet_console::{CFGFLAG_CLIENT, Config};
 use renet_game::vmath::*;
@@ -37,7 +39,29 @@ pub struct Controls {
     pub last_data: [NetObjPlayerInput; NUM_DUMMIES],
     pub input_direction_left: [i32; NUM_DUMMIES],
     pub input_direction_right: [i32; NUM_DUMMIES],
+    pub raw_move_left: [bool; NUM_DUMMIES],
+    pub raw_move_right: [bool; NUM_DUMMIES],
+    pub raw_move_jump: [bool; NUM_DUMMIES],
     pub show_hook_coll: [i32; NUM_DUMMIES],
+    pub fast_input: renet_extented::FastInputState,
+    pub gores: [renet_extented::features::gores::GoresState; NUM_DUMMIES],
+    pub debounce: [renet_extented::InputDebounceState; NUM_DUMMIES],
+    pub snap_tap: [renet_extented::SnapTapState; NUM_DUMMIES],
+    pub micro_tap: [renet_extented::MicroTapState; NUM_DUMMIES],
+    pub ext_input_cfg: ExtInputCfg,
+    pub ext_pred_tick: i32,
+    pub ext_local_grounded: bool,
+    pub pending_auto_hammer: [bool; NUM_DUMMIES],
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct ExtInputCfg {
+    pub input_debounce: bool,
+    pub snap_tap: bool,
+    pub snap_tap_delay_ms: i32,
+    pub micro_tap: bool,
+    pub micro_tap_condition: i32,
+    pub micro_tap_ticks: i32,
 }
 
 impl Default for Controls {
@@ -57,7 +81,19 @@ impl Default for Controls {
             last_data: [NetObjPlayerInput::default(); NUM_DUMMIES],
             input_direction_left: [0; NUM_DUMMIES],
             input_direction_right: [0; NUM_DUMMIES],
+            raw_move_left: [false; NUM_DUMMIES],
+            raw_move_right: [false; NUM_DUMMIES],
+            raw_move_jump: [false; NUM_DUMMIES],
             show_hook_coll: [0; NUM_DUMMIES],
+            fast_input: renet_extented::FastInputState::default(),
+            gores: std::array::from_fn(|_| Default::default()),
+            debounce: Default::default(),
+            snap_tap: Default::default(),
+            micro_tap: Default::default(),
+            ext_input_cfg: ExtInputCfg::default(),
+            ext_pred_tick: 0,
+            ext_local_grounded: false,
+            pending_auto_hammer: [true; NUM_DUMMIES],
         }
     }
 }
@@ -101,14 +137,24 @@ impl Controls {
         self.last_data[dummy].fire &= INPUT_STATE_MASK;
         self.last_data[dummy].jump = 0;
         self.input_data[dummy] = self.last_data[dummy];
+        self.gores[dummy].reset(&self.input_data[dummy]);
 
         self.input_direction_left[dummy] = 0;
         self.input_direction_right[dummy] = 0;
+        self.raw_move_left[dummy] = false;
+        self.raw_move_right[dummy] = false;
+        self.raw_move_jump[dummy] = false;
+        self.debounce[dummy].reset();
+        self.snap_tap[dummy].reset();
+        self.micro_tap[dummy].reset();
     }
 
     /// `OnPlayerDeath`.
     pub fn on_player_death(&mut self) {
         self.ammo_count = [0; NUM_WEAPONS as usize];
+        for i in 0..NUM_DUMMIES {
+            self.gores[i].cancel_hit(&self.input_data[i]);
+        }
     }
 
     /// `ConKeyInputState`.
@@ -123,8 +169,71 @@ impl Controls {
         sub_tick_aiming: bool,
         handling_new_bind: bool,
     ) {
+        self.key_input_state_ex(
+            bug_ddrace_input_and_spec,
+            var,
+            dummy,
+            stroke,
+            is_mouse_action,
+            sub_tick_aiming,
+            handling_new_bind,
+            false,
+        );
+    }
+
+    /// `ConKeyInputState` with sub-tick debounce and Snap Tap tracking.
+    #[allow(clippy::too_many_arguments)]
+    pub fn key_input_state_ex(
+        &mut self,
+        bug_ddrace_input_and_spec: bool,
+        var: InputVar,
+        dummy: usize,
+        stroke: i32,
+        is_mouse_action: bool,
+        sub_tick_aiming: bool,
+        handling_new_bind: bool,
+        debounce_enabled: bool,
+    ) {
+        // track raw left/right/jump before early return so pause and spec warnings still fire
+        let pressed = stroke != 0;
+        match var {
+            InputVar::DirectionLeft => self.raw_move_left[dummy] = pressed,
+            InputVar::DirectionRight => self.raw_move_right[dummy] = pressed,
+            InputVar::Jump => self.raw_move_jump[dummy] = pressed,
+            _ => {}
+        }
         if bug_ddrace_input_and_spec {
             return;
+        }
+        let now_ms = time_get() * 1000 / time_freq().max(1);
+        match var {
+            InputVar::DirectionLeft => {
+                self.snap_tap[dummy].update_key(-1, stroke != 0, now_ms);
+                self.micro_tap[dummy].on_key(-1, stroke != 0);
+            }
+            InputVar::DirectionRight => {
+                self.snap_tap[dummy].update_key(1, stroke != 0, now_ms);
+                self.micro_tap[dummy].on_key(1, stroke != 0);
+            }
+            _ => {}
+        }
+        let prev_val = *self.var(var, dummy);
+        if stroke == 0 && prev_val != 0 && debounce_enabled {
+            let action = match var {
+                InputVar::DirectionLeft => Some(renet_extented::DebounceAction::Left),
+                InputVar::DirectionRight => Some(renet_extented::DebounceAction::Right),
+                InputVar::Jump => Some(renet_extented::DebounceAction::Jump),
+                InputVar::Hook => Some(renet_extented::DebounceAction::Hook),
+                _ => None,
+            };
+            if let Some(action) = action {
+                self.debounce[dummy].record_release(
+                    self.input_direction_left[dummy] != 0,
+                    self.input_direction_right[dummy] != 0,
+                    &self.last_data[dummy],
+                    action,
+                );
+            }
         }
         *self.var(var, dummy) = stroke;
         if stroke != 0 && is_mouse_action && sub_tick_aiming && handling_new_bind {
@@ -274,7 +383,9 @@ impl Controls {
         let d = ctx.dummy();
         let chat_active = ctx.comps.chat().is_active();
         let menus_active = ctx.comps.menus().is_active();
-        let scoreboard_active = crate::components::scoreboard::is_active(ctx);
+        let scoreboard_active = crate::components::scoreboard::is_active(ctx)
+            || ctx.gs.extented.nameplate_ping_circle != 0
+            || (ctx.gs.extented.info_panel != 0 && ctx.gs.extented.info_panel_show_ping != 0);
         let cam_spec = ctx.comps.camera().cam_type() == super::camera::CAMTYPE_SPEC;
         let cap_any_flag = ctx.client.server_cap_any_player_flag();
         let now = time_get();
@@ -286,13 +397,52 @@ impl Controls {
         let spec_info = snap.spec_info;
         let bug_ddrace_input = ctx.gs.game_info.bug_ddrace_input;
         let cfg = ctx.client.config().clone();
+        self.ext_input_cfg = ExtInputCfg {
+            input_debounce: ctx.gs.extented.input_debounce != 0,
+            snap_tap: ctx.gs.extented.snap_tap != 0,
+            snap_tap_delay_ms: ctx.gs.extented.snap_tap_delay_ms,
+            micro_tap: ctx.gs.extented.micro_tap != 0,
+            micro_tap_condition: ctx.gs.extented.micro_tap_condition,
+            micro_tap_ticks: ctx.gs.extented.micro_tap_ticks,
+        };
+        self.ext_pred_tick = ctx.client.pred_game_tick(d);
+        self.ext_local_grounded = ctx
+            .gs
+            .predicted_world
+            .character(ctx.gs.snap.local_client_id)
+            .is_some_and(|c| {
+                ctx.gs
+                    .collision
+                    .is_on_ground(c.core.pos, renet_game::gamecore::PHYSICAL_SIZE)
+            });
+        let gores_settings = (&ctx.gs.extented).into();
+        let gores_env = gores::input_env(ctx, !chat_active && !menus_active);
         let dummy_input = &mut ctx.gs.dummy_input;
-        self.snap_input_with(
+        let chat_text = if chat_active
+            && ctx.gs.extented.hide_chat_status != 0
+            && ctx.gs.extented.hide_chat_status_commands_only != 0
+        {
+            ctx.comps
+                .chat()
+                .as_any()
+                .downcast_ref::<crate::components::chat::Chat>()
+                .map_or(String::new(), |c| c.raw_input_string())
+        } else {
+            String::new()
+        };
+        let hide_chat_status = renet_extented::should_hide_chat_status(
+            ctx.gs.extented.hide_chat_status != 0,
+            ctx.gs.extented.hide_chat_status_commands_only != 0,
+            &chat_text,
+        );
+        let (size, fire) = self.snap_input_with_gores(
             &cfg,
             d,
             SnapInputEnv {
                 chat_active,
                 menus_active,
+                hide_chat_status,
+                hide_menu_status: ctx.gs.extented.hide_menu_status != 0,
                 scoreboard_active,
                 cam_spec,
                 cap_any_flag,
@@ -303,9 +453,15 @@ impl Controls {
                 spec_id: spec_info.spectator_id,
                 bug_ddrace_input,
             },
+            gores_settings,
+            gores_env,
             dummy_input,
             data,
-        )
+        );
+        if fire {
+            self.record_gores_shot(ctx, gores_env.tick, data);
+        }
+        size
     }
 
     /// `SnapInput` over explicit inputs (see [`SnapInputEnv`]).
@@ -318,10 +474,11 @@ impl Controls {
         data: &mut [i32],
     ) -> i32 {
         let nd = 1 - d;
-        // update player state
-        if env.chat_active {
+        // update player state (local freeze always tracks raw chat/menu state)
+        let ui_frozen = env.chat_active || env.menus_active;
+        if env.chat_active && !env.hide_chat_status {
             self.input_data[d].player_flags = PLAYERFLAG_CHATTING;
-        } else if env.menus_active {
+        } else if env.menus_active && !env.hide_menu_status {
             self.input_data[d].player_flags = PLAYERFLAG_IN_MENU;
         } else {
             self.input_data[d].player_flags = PLAYERFLAG_PLAYING;
@@ -357,7 +514,7 @@ impl Controls {
         self.last_data[d].player_flags = self.input_data[d].player_flags;
 
         // we freeze the input if chat or menu is activated
-        if self.input_data[d].player_flags & PLAYERFLAG_PLAYING == 0 {
+        if ui_frozen {
             if !env.bug_ddrace_input {
                 self.reset_input(d);
             }
@@ -381,19 +538,32 @@ impl Controls {
                 self.mouse_pos_on_action[d] = Vec2::new(0.0, 0.0);
             }
 
+            self.fast_input.reset_actions();
+
             if self.input_data[d].target_x == 0 && self.input_data[d].target_y == 0 {
                 self.input_data[d].target_x = 1;
                 self.mouse_pos[d].x = 1.0;
             }
 
-            // set direction
-            self.input_data[d].direction = 0;
-            if self.input_direction_left[d] != 0 && self.input_direction_right[d] == 0 {
-                self.input_data[d].direction = -1;
-            }
-            if self.input_direction_left[d] == 0 && self.input_direction_right[d] != 0 {
-                self.input_data[d].direction = 1;
-            }
+            // set direction (with Snap Tap, Input Debounce, and A/D Micro-Tap)
+            let now_ms = env.now * 1000 / time_freq().max(1);
+            self.input_data[d].direction = self.snap_tap[d].resolve_direction(
+                self.ext_input_cfg.snap_tap,
+                self.ext_input_cfg.snap_tap_delay_ms,
+                self.input_direction_left[d] != 0,
+                self.input_direction_right[d] != 0,
+                now_ms,
+            );
+            self.debounce[d]
+                .apply_and_clear(self.ext_input_cfg.input_debounce, &mut self.input_data[d]);
+            self.input_data[d].direction = self.micro_tap[d].resolve_direction(
+                self.ext_input_cfg.micro_tap,
+                self.ext_input_cfg.micro_tap_condition,
+                self.ext_input_cfg.micro_tap_ticks,
+                self.ext_local_grounded,
+                self.ext_pred_tick,
+                self.input_data[d].direction,
+            );
 
             // dummy copy moves
             if cfg.cl_dummy_copy_moves != 0 {
@@ -479,6 +649,53 @@ impl Controls {
         copy_input(data, &self.input_data[d]);
         std::mem::size_of::<NetObjPlayerInput>() as i32
     }
+
+    /// Returns true while any movement key (left, right, jump) is held.
+    pub fn is_movement_held(&self, dummy: usize) -> bool {
+        let d = dummy.min(NUM_DUMMIES - 1);
+        self.raw_move_left[d] || self.raw_move_right[d] || self.raw_move_jump[d]
+    }
+
+    /// Detects mid-tick input changes and updates buffered fast-input state.
+    pub fn check_new_input(&mut self, ctx: &Ctx<'_>) -> bool {
+        let d = ctx.dummy();
+        let mut input_data = self.input_data;
+        input_data[1 - d] = ctx.gs.dummy_input;
+        input_data[d] = self.gores[d].prediction_input(
+            &input_data[d],
+            ctx.gs.extented.gores_mode != 0,
+            gores::character(ctx),
+        );
+        let mut resolved_left = self.input_direction_left;
+        let mut resolved_right = self.input_direction_right;
+        let now_ms = time_get() * 1000 / time_freq().max(1);
+        let st_dir = self.snap_tap[d].resolve_direction(
+            ctx.gs.extented.snap_tap != 0,
+            ctx.gs.extented.snap_tap_delay_ms,
+            self.input_direction_left[d] != 0,
+            self.input_direction_right[d] != 0,
+            now_ms,
+        );
+        let deb_dir = self.debounce[d].peek_direction(ctx.gs.extented.input_debounce != 0, st_dir);
+        let eff_dir = self.micro_tap[d].peek_direction(
+            ctx.gs.extented.micro_tap != 0,
+            ctx.gs.extented.micro_tap_condition,
+            self.ext_local_grounded,
+            deb_dir,
+        );
+        resolved_left[d] = i32::from(eff_dir < 0);
+        resolved_right[d] = i32::from(eff_dir > 0);
+        self.fast_input.check_new_input(
+            d,
+            &input_data,
+            &resolved_left,
+            &resolved_right,
+            &self.mouse_pos,
+            &self.last_data,
+            ctx.gs.extented.fast_input_repredict_hook != 0,
+            ctx.config().cl_sub_tick_aiming != 0,
+        )
+    }
 }
 
 /// What `SnapInput` reads from the rest of the game client.
@@ -486,6 +703,8 @@ impl Controls {
 pub struct SnapInputEnv {
     pub chat_active: bool,
     pub menus_active: bool,
+    pub hide_chat_status: bool,
+    pub hide_menu_status: bool,
     pub scoreboard_active: bool,
     pub cam_spec: bool,
     pub cap_any_flag: bool,
@@ -515,6 +734,7 @@ impl Component for Controls {
         self.ammo_count = [0; NUM_WEAPONS as usize];
 
         self.last_send_time = 0;
+        self.pending_auto_hammer = [true; NUM_DUMMIES];
     }
 
     fn on_console_init(&mut self, ctx: &mut Ctx<'_>) {
@@ -554,7 +774,8 @@ impl Component for Controls {
                             handling_new_bind,
                         );
                     } else {
-                        ctx.comps.controls().key_input_state(
+                        let debounce = ctx.gs.extented.input_debounce != 0;
+                        ctx.comps.controls().key_input_state_ex(
                             bug,
                             var,
                             dummy,
@@ -562,6 +783,7 @@ impl Component for Controls {
                             mouse_action,
                             sub_tick,
                             handling_new_bind,
+                            debounce,
                         );
                     }
                 }))
@@ -585,7 +807,13 @@ impl Component for Controls {
                     return None;
                 }
                 Some(Box::new(move |ctx: &mut Ctx<'_>| {
-                    ctx.comps.controls().input_data[dummy].wanted_weapon = value;
+                    let character = gores::character(ctx);
+                    let controls = ctx.comps.controls();
+                    if character.is_some_and(|character| character.weapons[(value - 1) as usize]) {
+                        controls.gores[dummy].select_weapon(value - 1);
+                    }
+                    controls.input_data[dummy].wanted_weapon = value;
+                    controls.pending_auto_hammer[dummy] = false;
                 }))
             });
         }
@@ -622,6 +850,7 @@ impl Component for Controls {
                         handling_new_bind,
                     );
                     controls.input_data[dummy].wanted_weapon = 0;
+                    controls.pending_auto_hammer[dummy] = false;
                 }))
             });
         }
@@ -695,6 +924,19 @@ impl Component for Controls {
             return;
         }
         let d = ctx.dummy();
+
+        if state == ClientState::Online
+            && ctx.gs.extented.auto_select_hammer != 0
+            && self.pending_auto_hammer[d]
+            && !ctx.gs.snap.spec_info.active
+            && gores::character(ctx).is_some_and(|ch| ch.weapons[WEAPON_HAMMER as usize])
+        {
+            if self.input_data[d].wanted_weapon == 0 {
+                self.input_data[d].wanted_weapon = WEAPON_HAMMER + 1;
+                self.gores[d].select_weapon(WEAPON_HAMMER);
+            }
+            self.pending_auto_hammer[d] = false;
+        }
 
         if ctx.config().cl_autoswitch_weapons_out_of_ammo != 0
             && !ctx.gs.game_info.unlimited_ammo
@@ -775,7 +1017,9 @@ impl Component for Controls {
             factor *= ctx.comps.camera().zoom;
         }
 
-        self.mouse_pos[d] += Vec2::new(x, y) * factor;
+        let raw_aspect = ctx.media.graphics.borrow().raw_screen_aspect();
+        let dx = renet_extented::stretch_mouse_dx(&ctx.gs.extented, x, raw_aspect);
+        self.mouse_pos[d] += Vec2::new(dx, y) * factor;
         self.mouse_input_type[d] = MouseInputType::Relative;
         self.clamp_mouse_pos_ctx(ctx);
         true

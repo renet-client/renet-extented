@@ -294,6 +294,10 @@ impl ConfigWriter {
 /// `SAVECALLBACKFUNC`.
 pub type SaveCallback = Rc<dyn Fn(&Console, &mut ConfigWriter)>;
 
+/// Fallback handler for custom/extended variables and stroke commands in `toggle` / `+toggle`.
+/// Arguments: `(console, is_stroke, stroke_pressed, name, value1, value2) -> handled`.
+pub type ExtraToggleCallback = Rc<dyn Fn(&mut Console, bool, bool, &str, &str, &str) -> bool>;
+
 /// What [`ConfigManager::save`] needs from the storage (`IStorage` with
 /// `TYPE_SAVE`).
 pub trait ConfigStorage {
@@ -309,6 +313,8 @@ pub struct ConfigManager {
     game_vars: Vec<usize>,
     unknown_commands: Vec<String>,
     callbacks: Vec<SaveCallback>,
+    extra_toggle: Option<ExtraToggleCallback>,
+    extra_setting_names: Vec<&'static str>,
 }
 
 pub type SharedConfigManager = Rc<RefCell<ConfigManager>>;
@@ -327,6 +333,8 @@ impl ConfigManager {
             game_vars: Vec::new(),
             unknown_commands: Vec::new(),
             callbacks: Vec::new(),
+            extra_toggle: None,
+            extra_setting_names: Vec::new(),
         }));
         for (i, def) in VARIABLES.iter().enumerate() {
             let old = match def.kind {
@@ -466,6 +474,16 @@ impl ConfigManager {
         self.unknown_commands.push(command.to_string());
     }
 
+    /// Registers a fallback handler for `toggle` / `+toggle` on custom settings.
+    pub fn set_extra_toggle_callback(&mut self, cb: ExtraToggleCallback) {
+        self.extra_toggle = Some(cb);
+    }
+
+    /// Registers additional client setting/stroke names for `Setting` completion.
+    pub fn register_extra_setting_names(&mut self, names: &[&'static str]) {
+        self.extra_setting_names.extend_from_slice(names);
+    }
+
     /// `PossibleConfigVariables`.
     pub fn possible_config_variables(&self, s: &str, flag_mask: i32) -> Vec<&'static VarDef> {
         self.vars
@@ -478,9 +496,58 @@ impl ConfigManager {
             .collect()
     }
 
+    /// Matching setting names including registered extended settings (when client flag is active).
+    pub fn possible_setting_names(&self, s: &str, flag_mask: i32) -> Vec<String> {
+        let mut out: Vec<String> = self
+            .possible_config_variables(s, flag_mask)
+            .into_iter()
+            .map(|v| v.script_name.to_string())
+            .collect();
+        if flag_mask & CFGFLAG_CLIENT != 0 {
+            for &name in &self.extra_setting_names {
+                if cstr::find_nocase(name.as_bytes(), s.as_bytes()).is_some()
+                    && !out.iter().any(|existing| existing == name)
+                {
+                    out.push(name.to_string());
+                }
+            }
+        }
+        out
+    }
+
     /// `FindVariable`.
     pub fn find_variable(&self, name: &str) -> Option<&'static VarDef> {
         index_of(&self.vars, name).map(|i| self.vars[i].def)
+    }
+
+    /// Returns whether the variable `name` is currently read-only.
+    pub fn is_read_only(&self, name: &str) -> bool {
+        index_of(&self.vars, name).is_some_and(|i| self.vars[i].read_only)
+    }
+
+    /// Unknown config lines kept from loading `settings_ddnet.cfg`.
+    pub fn unknown_commands(&self) -> &[String] {
+        &self.unknown_commands
+    }
+
+    /// Updates an unknown command line by index.
+    pub fn set_unknown_command(&mut self, index: usize, value: String) -> bool {
+        if let Some(slot) = self.unknown_commands.get_mut(index) {
+            *slot = value;
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Removes an unknown command line by index.
+    pub fn remove_unknown_command(&mut self, index: usize) -> bool {
+        if index < self.unknown_commands.len() {
+            self.unknown_commands.remove(index);
+            true
+        } else {
+            false
+        }
     }
 
     /// The lines `Save` writes: changed savable variables, then the save
@@ -698,6 +765,12 @@ fn con_toggle(this: &SharedConfigManager, console: &mut Console, r: &mut ConResu
             .position(|v| v.def.flags & console.flag_mask() != 0 && v.def.script_name == name)
     };
     let Some(i) = found else {
+        let extra = this.borrow().extra_toggle.clone();
+        if let Some(cb) = extra
+            && cb(console, false, true, &name, r.get_string(1), r.get_string(2))
+        {
+            return;
+        }
         console.log_error("config", &format!("Invalid config variable: '{name}'"));
         return;
     };
@@ -733,6 +806,19 @@ fn con_toggle_stroke(this: &SharedConfigManager, console: &mut Console, r: &mut 
         })
     };
     let Some(i) = found else {
+        let extra = this.borrow().extra_toggle.clone();
+        if let Some(cb) = extra
+            && cb(
+                console,
+                true,
+                r.get_integer(0) != 0,
+                &name,
+                r.get_string(2),
+                r.get_string(3),
+            )
+        {
+            return;
+        }
         console.log_error("config", &format!("Invalid config variable: '{name}'"));
         return;
     };

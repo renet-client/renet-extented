@@ -426,6 +426,10 @@ struct ButtonGeom {
     shape: ButtonShape,
 }
 
+fn is_bindwheel_command(cmd: &str) -> bool {
+    cmd.contains("re_bindwheel")
+}
+
 fn exec_stroked(ctx: &mut Ctx<'_>, stroke: bool, line: &str) {
     ctx.client
         .console
@@ -762,6 +766,9 @@ impl Behavior {
                 accumulated_repeating_time,
                 ..
             } => {
+                if is_bindwheel_command(command) {
+                    return;
+                }
                 let now = now_ns();
                 if *repeating {
                     *accumulated_repeating_time += now - *last_update_time;
@@ -1262,16 +1269,81 @@ impl TouchControls {
         }
     }
 
+    /// Returns active held touch buttons/direct-touch actions as bind-feed entries.
+    pub fn active_bind_feed_entries(&self) -> Vec<renet_console::binds::BindTriggerEvent> {
+        let mut out = Vec::new();
+        let mut next_key = -1000i32;
+        for (idx, b) in self.touch_buttons.iter().enumerate() {
+            if !b.behavior.is_active() {
+                continue;
+            }
+            let cmd = match &b.behavior.kind {
+                BehaviorKind::Bind { command, .. } => command.as_str(),
+                BehaviorKind::BindToggle {
+                    commands,
+                    active_command_index,
+                } => {
+                    if commands.is_empty() {
+                        continue;
+                    }
+                    let prev_idx = (*active_command_index + commands.len() - 1) % commands.len();
+                    commands[prev_idx].command.as_str()
+                }
+                BehaviorKind::UseAction { active_action }
+                | BehaviorKind::SwapAction { active_action }
+                | BehaviorKind::Joystick { active_action, .. } => {
+                    if *active_action == NUM_ACTIONS || *active_action == ACTION_AIM {
+                        continue;
+                    }
+                    ACTION_COMMANDS[*active_action]
+                }
+                BehaviorKind::Emoticon => "+emote",
+                BehaviorKind::Spectate => "+spectate",
+                BehaviorKind::IngameMenu | BehaviorKind::ExtraMenu { .. } => continue,
+            };
+            let trimmed = cmd.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            let label = b.behavior.label(&self.sh);
+            let key_name = match label.ty {
+                LabelType::Plain => label.label,
+                LabelType::Localized => localize(&label.label),
+                LabelType::Icon => "Touch".to_owned(),
+            };
+            out.push(renet_console::binds::BindTriggerEvent {
+                key: next_key - idx as i32,
+                modifier_mask: 0,
+                key_name,
+                command: trimmed.to_owned(),
+            });
+        }
+        next_key -= self.touch_buttons.len() as i32;
+        for (action, st) in self.direct_touch_action_states.iter().enumerate() {
+            if !st.active || action == ACTION_AIM {
+                continue;
+            }
+            out.push(renet_console::binds::BindTriggerEvent {
+                key: next_key - action as i32,
+                modifier_mask: 0,
+                key_name: localize(ACTION_NAMES[action]),
+                command: ACTION_COMMANDS[action].to_owned(),
+            });
+        }
+        out
+    }
+
     /// `UpdateButtonsGame`.
     fn update_buttons_game(&mut self, ctx: &mut Ctx<'_>, states: &[TouchFingerState]) {
+        let screen_size = self.screen_size;
         let values = self.visibility_values(ctx);
         for b in &mut self.touch_buttons {
             b.update_visibility(&values);
+            b.update_screen_from_unit_rect(screen_size);
         }
 
         let spec_active = ctx.gs.snap.spec_info.active;
         let direct_touch_action = self.next_direct_touch_action(spec_active);
-        let screen_size = self.screen_size;
 
         let mut remaining: Vec<TouchFingerState> = states.to_vec();
 
@@ -1770,6 +1842,7 @@ impl TouchControls {
         let vv = self.virtual_visibilities;
         for b in &mut self.touch_buttons {
             b.update_visibility(&vv);
+            b.update_screen_from_unit_rect(screen_size);
         }
 
         if states.is_empty() {
@@ -2348,8 +2421,10 @@ impl TouchControls {
     /// `GetButtonsEditor` (updates the editor visibilities).
     pub fn update_buttons_visibility_editor(&mut self) {
         let vv = self.virtual_visibilities;
+        let screen_size = self.screen_size;
         for b in &mut self.touch_buttons {
             b.update_visibility(&vv);
+            b.update_screen_from_unit_rect(screen_size);
         }
     }
 
@@ -2875,6 +2950,7 @@ impl Component for TouchControls {
             || ctx.comps.game_console().is_active()
             || ctx.comps.menus().is_active()
             || ctx.comps.emoticon().is_active()
+            || ctx.comps.bind_wheel().is_active()
             || ctx.comps.spectator().is_active()
             || self.preview_all_buttons
         {
@@ -2903,6 +2979,7 @@ impl Component for TouchControls {
         }
         if ctx.comps.chat().is_active()
             || ctx.comps.emoticon().is_active()
+            || ctx.comps.bind_wheel().is_active()
             || ctx.comps.spectator().is_active()
         {
             return;

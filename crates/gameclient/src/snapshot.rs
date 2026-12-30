@@ -22,6 +22,7 @@ use renet_snapshot::Snapshot;
 
 use crate::component::Ctx;
 use crate::gameclient::{PredictEnv, is_other_team, is_team_play};
+use crate::localization::localize;
 use crate::state::*;
 use crate::util::*;
 
@@ -414,6 +415,10 @@ fn process_events(ctx: &mut Ctx<'_>) {
         } else if ty == NETEVENTTYPE_DEATH {
             let ev: NetEventDeath = read_obj(&data);
             let pos = Vec2::new(ev.common.x as f32, ev.common.y as f32);
+            let d = ctx.dummy();
+            if ev.client_id >= 0 && ev.client_id == ctx.gs.local_ids[d] {
+                ctx.gs.local_death_seq[d] = ctx.gs.local_death_seq[d].wrapping_add(1);
+            }
             crate::with_slot!(ctx, effects, |e, cx| e.player_death(
                 cx,
                 pos,
@@ -422,7 +427,17 @@ fn process_events(ctx: &mut Ctx<'_>) {
             ));
         } else if ty == NETEVENTTYPE_SOUNDWORLD {
             let ev: NetEventSoundWorld = read_obj(&data);
+            let pos = Vec2::new(ev.common.x as f32, ev.common.y as f32);
             let cfg = ctx.client.config();
+            let pred_handled = ctx
+                .gs
+                .predicted_world
+                .check_predicted_event_handled(&PredictedEvent::new(ty, pos, -1, tick, ev.sound_id));
+            if !pred_handled && ev.sound_id == renet_protocol::game::SOUND_PLAYER_JUMP {
+                ctx.gs
+                    .shockwaves
+                    .emit_jump(pos + Vec2::new(0.0, 14.0), false, &ctx.gs.extented);
+            }
             if cfg.snd_game == 0 {
                 continue;
             }
@@ -432,12 +447,7 @@ fn process_events(ctx: &mut Ctx<'_>) {
             {
                 continue;
             }
-            let pos = Vec2::new(ev.common.x as f32, ev.common.y as f32);
-            if !ctx
-                .gs
-                .predicted_world
-                .check_predicted_event_handled(&PredictedEvent::new(ty, pos, -1, tick, ev.sound_id))
-            {
+            if !pred_handled {
                 let mut s = ctx.comps.sounds.take().expect("sounds busy");
                 s.play_at(
                     ctx,
@@ -923,6 +933,15 @@ pub fn finish_snapshot_state(
         gs.clients[i].friend = not_self && is_friend(&gs.clients[i].name, &gs.clients[i].clan);
         // update foe state
         gs.clients[i].foe = not_self && is_foe(&gs.clients[i].name, &gs.clients[i].clan);
+        if !gs.snap.characters[i].active {
+            gs.clients[i].latest_pre_input = None;
+            gs.clients[i].last_unfrozen_weapon = -1;
+        } else if gs.clients[i].freeze_end == 0 && !gs.clients[i].deep_frozen {
+            let w = gs.snap.characters[i].cur.weapon;
+            if w != WEAPON_NINJA {
+                gs.clients[i].last_unfrozen_weapon = w;
+            }
+        }
     }
 
     // check if we received all finish times
@@ -1125,6 +1144,19 @@ pub fn on_new_snapshot(ctx: &mut Ctx<'_>, dummy_swapped: bool) {
         ctx.gs.local_ids[d] = local;
 
         let chr = ctx.gs.snap.characters[local as usize];
+        let local_ping = ctx
+            .gs
+            .snap
+            .player_infos
+            .get(local as usize)
+            .copied()
+            .flatten()
+            .map(|info| info.latency);
+        if ctx.client.state() == ClientState::Online {
+            ctx.gs.auto_margin.on_snapshot_ping(local_ping);
+        } else {
+            ctx.gs.auto_margin.reset_samples();
+        }
         if chr.active {
             if !ctx.gs.snap.spec_info.active {
                 ctx.gs.snap.local_character_id = Some(local as usize);
@@ -1139,6 +1171,8 @@ pub fn on_new_snapshot(ctx: &mut Ctx<'_>, dummy_swapped: bool) {
             .is_some()
         {
             // player died
+            ctx.gs.local_death_seq[d] = ctx.gs.local_death_seq[d].wrapping_add(1);
+            ctx.gs.predicted_death.reset_client(local);
             ctx.comps.controls().on_player_death();
         }
     }
@@ -1186,6 +1220,8 @@ pub fn on_new_snapshot(ctx: &mut Ctx<'_>, dummy_swapped: bool) {
             &|n, c| foes.is_friend(n, c, true, ignore_clan),
         );
     }
+
+    update_friend_presence_notifications(ctx);
 
     let game_type = ctx.gs.server_game_type.clone();
     detect_server_mode(ctx.gs, &game_type, d);
@@ -1390,8 +1426,8 @@ pub(crate) fn send_tuning_to_demo(ctx: &mut Ctx<'_>) {
 fn send_camera_settings(ctx: &mut Ctx<'_>) {
     let cfg = ctx.config().clone();
     let camera = ctx.comps.camera();
-    let mut show_distance_zoom = camera.zoom;
-    let mut zoom = camera.zoom;
+    let mut show_distance_zoom = camera.base_zoom();
+    let mut zoom = camera.base_zoom();
     if camera.zooming {
         if camera.zoom_smoothing_target > camera.zoom {
             // Zooming out
@@ -1543,6 +1579,111 @@ pub fn process_demo_snapshot(snap: &mut Snapshot, zoom: f32, deadzone: i32, foll
 #[allow(dead_code)]
 fn is_team_play_gs(gs: &GameState) -> bool {
     is_team_play(gs)
+}
+
+fn update_friend_presence_notifications(ctx: &mut Ctx<'_>) {
+    let online = ctx.client.state() == ClientState::Online;
+    if !online {
+        ctx.gs.notifications_last_friend_time = None;
+        ctx.gs.notifications.friend_tracker.reset();
+        return;
+    }
+
+    let now = ctx.client.global_time();
+    let dt_s = ctx
+        .gs
+        .notifications_last_friend_time
+        .map_or(0.0, |prev| (now - prev).max(0.0));
+    ctx.gs.notifications_last_friend_time = Some(now);
+
+    let local_ready = ctx.gs.snap.local_client_id >= 0;
+    let tracked: Vec<renet_extented::TrackedClientSnapshot<renet_render::render_tools::TeeRenderInfo>> =
+        (0..MAX)
+            .map(|i| {
+                let cid = i as i32;
+                let c = &ctx.gs.clients[i];
+                let is_local = cid == ctx.gs.snap.local_client_id
+                    || cid == ctx.gs.local_ids[0]
+                    || cid == ctx.gs.local_ids[1];
+                renet_extented::TrackedClientSnapshot {
+                    active: c.active && ctx.gs.snap.player_infos[i].is_some(),
+                    is_local,
+                    is_friend: c.friend,
+                    name: c.name.clone(),
+                    tee: c.render_info,
+                }
+            })
+            .collect();
+
+    let events = ctx
+        .gs
+        .notifications
+        .friend_tracker
+        .update(dt_s, true, local_ready, &tracked);
+
+    let ext = ctx.gs.extented.clone();
+    let active_clients: Vec<bool> = tracked.iter().map(|t| t.active).collect();
+    ctx.gs
+        .notifications
+        .prune_disconnected_pending_friend_deaths(&active_clients);
+
+    for ev in events {
+        if ev.joined && ext.desktop_notify != 0 && ext.desktop_notify_friend_join != 0 {
+            ctx.client
+                .notify_desktop_event(&localize("Friend joined"), &ev.name);
+        }
+        if ext.notify_center == 0 {
+            continue;
+        }
+        if !ev.joined {
+            ctx.gs.notifications.on_friend_left(&ext, &ev.name);
+        }
+        if ev.joined && ext.notify_friend_join != 0 {
+            ctx.gs.notifications.push(
+                &ext,
+                renet_extented::NotificationRequest {
+                    category: renet_extented::NotificationCategory::FriendJoin,
+                    title: localize("Friend joined"),
+                    body: ev.name,
+                    visual: renet_extented::NotificationVisual::Tee {
+                        tee: renet_extented::NotificationTee {
+                            payload: ev.tee,
+                            emote: EMOTE_HAPPY,
+                            facing_x: 1.0,
+                        },
+                        badge: Some(renet_extented::NotificationIcon::Font(
+                            renet_ui::font_icon::RIGHT_TO_BRACKET,
+                        )),
+                    },
+                    accent_override: None,
+                    dedup_key: None,
+                    duration_ms_override: None,
+                },
+            );
+        } else if !ev.joined && ext.notify_friend_leave != 0 {
+            ctx.gs.notifications.push(
+                &ext,
+                renet_extented::NotificationRequest {
+                    category: renet_extented::NotificationCategory::FriendLeave,
+                    title: localize("Friend left"),
+                    body: ev.name,
+                    visual: renet_extented::NotificationVisual::Tee {
+                        tee: renet_extented::NotificationTee {
+                            payload: ev.tee,
+                            emote: EMOTE_PAIN,
+                            facing_x: -1.0,
+                        },
+                        badge: Some(renet_extented::NotificationIcon::Font(
+                            renet_ui::font_icon::RIGHT_FROM_BRACKET,
+                        )),
+                    },
+                    accent_override: None,
+                    dedup_key: None,
+                    duration_ms_override: None,
+                },
+            );
+        }
+    }
 }
 
 #[cfg(test)]

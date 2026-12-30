@@ -11,10 +11,10 @@ ReNet is organized as a Rust Cargo workspace under `crates/`, paired with reposi
 | `Cargo.toml`, `Cargo.lock` | Workspace definition (`version = "20.4.0"`, Rust edition `2024`, profiles) and locked dependencies |
 | `LICENSE`, `README.md` | Project licenses (`MIT` for ReNet; preserved `zlib`, `CC-BY-SA 3.0`, and `SIL OFL 1.1` upstream notices) and overview |
 | `crates/` | All workspace crates (production client, engine, server wrapper, and parity test crates) |
-| `android/` | Android Gradle application (`de.shareui.renet`), `AndroidManifest.xml`, Kotlin `ClientActivity.kt` & `ServerService.kt`, editable SDL2 Java sources (`org.libsdl.app`), and app icons/strings |
-| `data/` | Repository-owned runtime data: YAML localization files in `data/languages/` |
+| `android/` | Android Gradle application (`de.shareui.renet_e`), `AndroidManifest.xml`, Kotlin `ClientActivity.kt` & `ServerService.kt`, editable SDL2 Java sources (`org.libsdl.app`), and app icons/strings |
+| `data/` | Repository-owned runtime data: YAML localization files in `data/languages/`, custom fonts in `data/fonts/`, audio in `data/audio/`, custom assets in `data/assets/`, and bundled skins in `data/skins/` |
 | `scripts/` | Build scripts (`dev.py` for host/Android dev builds, `androidBuild.py` for `cargo-ndk` + Gradle staging, `release.py` for portable `.tzst`/`.zip`/`.apk` artifacts) |
-| `docs/` | Developer documentation (`build.md`, `resources.md`, `map.md`, `diff.md`) |
+| `docs/` | Developer documentation (`build.md`, `resources.md`, `map.md`, `features.md`) |
 | `build/` | Build-time artifacts (gitignored): `ddnet-resources/`, `res.json` manifest, `android/stage/` APK staging, and release outputs in `build/output/` |
 | `target/` | Cargo build outputs, `target/vendor-gen/` generated reference C++ files, and staged `data/` next to binaries |
 
@@ -37,9 +37,9 @@ ReNet is organized as a Rust Cargo workspace under `crates/`, paired with reposi
 | Crate | Package Name | Role |
 | --- | --- | --- |
 | `crates/image` | `renet-image` | Image structures, color/pixel manipulation, and PNG load/save (`CImageInfo`, `image_manipulation`, `image_loader`) |
-| `crates/graphics` | `renet-graphics` | Graphics command-buffer frontend (`CGraphics_Threaded`), `Backend` trait, GPU capabilities/list types, and primitive batching |
-| `crates/backend-gl` | `renet-backend-gl` | Pure-Rust OpenGL 3.3 backend (`CCommandProcessorFragment_OpenGL3_3` + GLSL compiler/preprocessor) using `glow` |
-| `crates/backend-vulkan` | `renet-backend-vulkan` | Vulkan graphics backend compiling DDNet's Vulkan fragment C++ (`cpp/`) and GLSL->SPIR-V shaders (`shaders/`) |
+| `crates/graphics` | `renet-graphics` | Graphics command-buffer frontend (`CGraphics_Threaded`), `Backend` trait, GPU capabilities/list types (including `vulkan_fx_shaders`), primitive batching, and Vulkan-only custom FX quad submission (`FxShaderId`, `Command::RenderFxQuad`, `Graphics::supports_vulkan_fx`, `draw_fx_quad*`) |
+| `crates/backend-gl` | `renet-backend-gl` | Pure-Rust OpenGL 3.3 backend (`CCommandProcessorFragment_OpenGL3_3` + GLSL compiler/preprocessor) using `glow` (reports `vulkan_fx_shaders = false` and safely ignores `Command::RenderFxQuad`) |
+| `crates/backend-vulkan` | `renet-backend-vulkan` | Vulkan graphics backend compiling DDNet's Vulkan fragment C++ (`cpp/`), isolated custom FX helpers (`cpp/vulkan_fx.{h,inl}`), and GLSL->SPIR-V shaders (`shaders/`, including `shaders/fx/*.frag` with fragment push constants) |
 | `crates/sdl` | `renet-sdl` | SDL2 windowing, OpenGL context creation, Vulkan surface/extension glue, Android JNI/asset unpack helpers (`android.rs`), and input handling (`backend_sdl`, `input`) |
 | `crates/text` | `renet-text` | FreeType font loading (`fonts/index.json`), glyph atlas packing, and text layout/containers (`CTextRender`) |
 | `crates/render` | `renet-render` | Map renderer (`render_map`, `render_layer`, envelopes) and shared tee/particle/entity render tools (`game/client/render`) |
@@ -53,7 +53,8 @@ ReNet is organized as a Rust Cargo workspace under `crates/`, paired with reposi
 | `crates/client` | `renet-client` | Core engine client loop (`engine/client/client.cpp`): server connection, map download, snapshots, demo/rcon integration; also builds `renet-engine-stub` |
 | `crates/game` | `renet-game` | Shared game physics (`gamecore`), tuning parameters, DDRace teams, and client-side prediction world |
 | `crates/ui` | `renet-ui` | Immediate-mode UI framework (`CUi`, `CUIRect`, `CScrollRegion`, `CListBox`, `CLineInput`, tooltips, built-in popups); optional `parity` feature |
-| `crates/editor` | `renet-editor` | In-game map editor (`game/editor`): layers, tiles, quads, envelopes, brushes, automap, file browser, embedded local server runner |
+| `crates/editor` | `renet-editor` | In-game map editor (`game/editor`): layers, tiles, quads, envelopes, brushes, automap, file browser, embedded local server runner, and extended editor modules (`src/ext/`: linter, link/physics/minimap overlays, brush geometry/mirror/find-replace, quad/envelope helpers, command palette, backups) |
+| `crates/extented` | `renet-extented` | Modular extended client features (`src/features/`, including `enhanced_chat.rs`, `enhanced_console.rs`, `resh/`, `config_editor.rs`, `editor_ext/`, `input_prediction.rs`, `input_enhancements.rs`, `auto_margin.rs`, `world_prediction.rs`, `gores.rs`, `gores_prediction.rs`, `keystrokes.rs`, `key_sounds.rs`, `death_spawn_fx.rs`, `hook_fx/`, `weapon_anim.rs`, `freeze_frost.rs`, `freeze_world_fx.rs`, `tee_hitboxes.rs`, `screen_center.rs`, and `bind_feed.rs`), `re_*` command registry (`src/commands.rs`), tooltip-enforced `Extented` settings UI & `Config UI Editor` overlay (`src/ui/`, shared warning/help section headings & Vulkan-only fallback helper `begin_vulkan_only_section_box` in `widgets.rs`, `config_editor/`, `enhanced_console.rs`, `qol_hud.rs`, `qol_editor.rs`, `other.rs`, `keystrokes_keysounds.rs`, `network_input.rs` / `network_input_latency.rs`, `jump_height.rs`, `gores.rs`, `visuals_anim.rs`, and `visuals_freeze.rs`), and persistent `settings_extented.cfg` config (`src/config.rs`, separate from `settings_ddnet.cfg`) |
 | `crates/gameclient` | `renet-gameclient` | Top-level game client (`game/client/gameclient.cpp`), HUD, menus, scoreboard, chat, camera, YAML localization loader, desktop **`renet`** binary, and Android `librenet.so` (`SDL_main`) `cdylib` |
 
 ### 2.4 Server & Build Infrastructure
@@ -96,6 +97,17 @@ renet-shared -> renet-protocol -> renet-snapshot / renet-map / renet-net
                   renet-text -> renet-render -> renet-sdl               renet-engine -> renet-client
                                        |                                        |
                                        +----> renet-ui ----+---> renet-editor --+--> renet-gameclient (`renet`)
-                                                           |
-                                                      renet-game
+                                       |                   |     ^              |
+                                       |              renet-game |              |
+                                       |                         |              |
+                                       +----> renet-engine / renet-game / renet-protocol ---> renet-extented --+
 ```
+
+---
+
+## 4. Vulkan-Only Custom FX Shader Layer (`extented`)
+
+Heavy visual shaders are kept isolated and Vulkan-only so OpenGL parity/rendering remains untouched:
+- **Capabilities & Command (`crates/graphics/`):** `BackendCaps.vulkan_fx_shaders` (`false` in `renet-backend-gl`, `true` in `renet-backend-vulkan`) exposed via `Graphics::supports_vulkan_fx()`, alongside `BackendCaps.vulkan_supported` / `Graphics::supports_vulkan_device()` (populated via `renet_backend_vulkan::probe_vulkan_supported()` when OpenGL is active, powering the first-launch Vulkan recommendation notice). Custom shader quads submit `Command::RenderFxQuad { state, shader_id: FxShaderId, params: [f32; 16], vertices: [Vertex; 4] }` through `Graphics::draw_fx_quad` / `Graphics::draw_fx_quad_tl` / `Graphics::draw_fx_freeform` (immediate no-op when unsupported; explicitly skipped in `renet-backend-gl`).
+- **Vulkan Shader & Pipeline Table (`crates/backend-vulkan/`):** Fragment shaders live under `shaders/fx/*.frag` (`fx_base_glow.frag`, `fx_hook_magic_tip.frag`, `fx_hook_magic_rope.frag`, `fx_hook_wind.frag`, `fx_hook_rainbow.frag`, `fx_hook_lightning.frag`, `fx_hook_tether.frag`, `fx_hook_burst.frag`, `fx_hook_glow.frag`, `fx_spawn_fx.frag`, `fx_hammer_hit.frag`, `fx_tee_tail.frag`, `fx_weapon_laser.frag`, `fx_cursor_trail.frag`, `fx_cursor_click.frag`, `fx_frost_overlay.frag`, `fx_ice_block.frag`, compiled by `build.rs` into SPIR-V via `glslangValidator` and embedded in `shaders_embed.rs`) using `prim.vert` vertex attributes and fragment push constants (`layout(offset = 32) vec4 gParams[4]`). All C++ pipeline table and command dispatch logic is isolated in `cpp/vulkan_fx.h` and `cpp/vulkan_fx.inl` with minimal hooks in `cpp/shim.cpp` and `cpp/engine/client/backend/vulkan/backend_vulkan.cpp`.
+- **Settings UI Guard (`crates/extented/src/ui/widgets.rs`):** Vulkan-only Settings sections use `begin_vulkan_only_section_box(...)`, rendering normal controls on Vulkan and replacing section contents with the localized `"Unavailable on OpenGL, select Vulkan in graphics settings."` notice on OpenGL. Sections with an OpenGL visual fallback (`Hook glow`, `Hammer hit`, `Tee tail`, `Weapon Lasers`, and legacy OpenGL `Game cursor FX` / `Menu cursor FX`) use `begin_opengl_warn_section_box(...)` / `begin_opengl_warn_section_box_with(...)` to display an OpenGL warning behind the section `?` icon.

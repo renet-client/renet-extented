@@ -287,6 +287,9 @@ impl MultiView {
             let c = ctx.comps.camera();
             (c.center, c.zoom)
         };
+        if ctx.gs.extented.smooth_spec_transition != 0 {
+            self.old_pos = cam_center;
+        }
         let (width, height) = renet_graphics::screen::calc_screen_params(aspect, cam_zoom);
         let axis_x = Vec2::new(cam_center.x - width / 2.0, cam_center.x + width / 2.0);
         let axis_y = Vec2::new(cam_center.y - height / 2.0, cam_center.y + height / 2.0);

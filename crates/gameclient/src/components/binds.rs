@@ -62,6 +62,9 @@ impl Component for Binds {
             mods,
             ui,
         );
+        let _ = shared.borrow_mut().drain_triggered_binds();
+        let active = shared.borrow().active_bindings();
+        ctx.gs.bind_feed.sync_held(&active);
         ctx.run_pending();
         r
     }
@@ -88,6 +91,9 @@ impl Component for BindsSpecial {
             ui,
             menus,
         );
+        let _ = shared.borrow_mut().drain_triggered_binds();
+        let active = shared.borrow().active_bindings();
+        ctx.gs.bind_feed.sync_held(&active);
         // the deferred effects of the bind (e.g. closing the console, which
         // releases every component, this one included) run once this
         // component is back in place: `on_input` runs them after each

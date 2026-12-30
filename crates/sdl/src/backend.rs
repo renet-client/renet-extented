@@ -24,6 +24,13 @@ use crate::ffi::*;
 /// `Graphics()` in the C++).
 pub(crate) static WINDOW: AtomicPtr<SDL_Window> = AtomicPtr::new(ptr::null_mut());
 
+/// Queries whether the platform on-screen keyboard is currently shown without borrowing `Graphics`.
+pub(crate) fn is_screen_keyboard_shown() -> bool {
+    let w = WINDOW.load(Ordering::Relaxed);
+    // SAFETY: `w` is null or a live SDL_Window created on the main thread.
+    !w.is_null() && unsafe { SDL_IsScreenKeyboardShown(w) != 0 }
+}
+
 /// The config values `CGraphicsBackend_SDL_GL` reads from `g_Config`
 /// directly (not through `Init`'s arguments).
 #[derive(Clone, Debug, Default)]
@@ -940,6 +947,7 @@ impl Backend for SdlBackend {
                 }
                 Err(_) => {
                     log::warn!(target: "gfx", "Vulkan initialization failed, falling back to OpenGL 3.3");
+                    self.pending_warnings = None;
                     init.gl_major = 3;
                     init.gl_minor = 3;
                     init.gl_patch = 0;
@@ -949,6 +957,7 @@ impl Backend for SdlBackend {
         self.init_opengl(init)
     }
     fn shutdown(&mut self) -> i32 {
+        crate::desktop_notify::shutdown();
         match self.active.take() {
             Some(ActiveBackend::Gl(mut b)) => {
                 let r = b.shutdown();
@@ -1101,10 +1110,33 @@ impl Backend for SdlBackend {
             a.window_mut().notify_window();
         }
     }
-    fn is_screen_keyboard_shown(&mut self) -> bool {
+    fn notify_desktop(&mut self, title: &str, message: &str) {
         let w = WINDOW.load(Ordering::Relaxed);
-        // SAFETY: `w` is null or a live SDL_Window created on this thread.
-        !w.is_null() && unsafe { SDL_IsScreenKeyboardShown(w) != 0 }
+        crate::desktop_notify::send(w, title, message);
+    }
+    fn set_motion_blur(&mut self, enabled: bool, strength: i32) {
+        match &mut self.active {
+            Some(ActiveBackend::Gl(b)) => b.set_motion_blur(enabled, strength),
+            Some(ActiveBackend::Vulkan { vk, .. }) => vk.set_motion_blur(enabled, strength),
+            None => {}
+        }
+    }
+    fn set_color_lut(&mut self, enabled: bool, version: u64, lut_rgba: &[u8]) {
+        match &mut self.active {
+            Some(ActiveBackend::Gl(b)) => b.set_color_lut(enabled, version, lut_rgba),
+            Some(ActiveBackend::Vulkan { vk, .. }) => vk.set_color_lut(enabled, version, lut_rgba),
+            None => {}
+        }
+    }
+    fn set_shockwaves(&mut self, aspect: f32, waves: &[[f32; 4]]) {
+        match &mut self.active {
+            Some(ActiveBackend::Gl(b)) => b.set_shockwaves(aspect, waves),
+            Some(ActiveBackend::Vulkan { vk, .. }) => vk.set_shockwaves(aspect, waves),
+            None => {}
+        }
+    }
+    fn is_screen_keyboard_shown(&mut self) -> bool {
+        is_screen_keyboard_shown()
     }
     fn window_destroy_ntf(&mut self, id: u32) {
         match &mut self.active {
@@ -1157,7 +1189,11 @@ impl Backend for SdlBackend {
     }
     fn caps(&self) -> BackendCaps {
         match &self.active {
-            Some(ActiveBackend::Gl(b)) => b.caps(),
+            Some(ActiveBackend::Gl(b)) => {
+                let mut caps = b.caps();
+                caps.vulkan_supported = renet_backend_vulkan::probe_vulkan_supported();
+                caps
+            }
             Some(ActiveBackend::Vulkan { vk, .. }) => vk.caps(),
             None => BackendCaps::default(),
         }

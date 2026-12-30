@@ -306,6 +306,7 @@ pub struct Client {
     pub(crate) map_download_name: String,
     pub(crate) map_download_file_temp: Option<File>,
     pub(crate) map_download_chunk: i32,
+    pub(crate) map_download_requested_chunk: i32,
     pub(crate) map_download_crc: i32,
     pub(crate) map_download_amount: i32,
     pub(crate) map_download_total_size: i32,
@@ -318,6 +319,7 @@ pub struct Client {
     // time
     pub(crate) game_time: [SmoothTime; NUM_DUMMIES],
     pub(crate) predicted_time: SmoothTime,
+    pub(crate) prediction_margin_override: Option<i32>,
 
     // input
     pub(crate) inputs: Box<[[InputEntry; INPUT_HISTORY]; NUM_DUMMIES]>,
@@ -530,6 +532,7 @@ impl Client {
             map_download_name: String::new(),
             map_download_file_temp: None,
             map_download_chunk: 0,
+            map_download_requested_chunk: 0,
             map_download_crc: 0,
             map_download_amount: -1,
             map_download_total_size: -1,
@@ -539,6 +542,7 @@ impl Client {
             ddnet_info_task: None,
             game_time: [SmoothTime::default(); 2],
             predicted_time: SmoothTime::default(),
+            prediction_margin_override: None,
             inputs: Box::new([[InputEntry::default(); INPUT_HISTORY]; NUM_DUMMIES]),
             current_input: [0; 2],
             last_dummy: false,
@@ -982,6 +986,7 @@ impl Client {
             let msg = MsgPacker::new(renet_protocol::system7::NETMSG_REQUEST_MAP_DATA, true, true);
             self.send_msg(CONN_MAIN, &msg, MSGFLAG_VITAL | MSGFLAG_FLUSH);
         } else {
+            self.map_download_requested_chunk = self.map_download_chunk + 1;
             let mut msg = MsgPacker::new(NETMSG_REQUEST_MAP_DATA, true, false);
             msg.add_int(self.map_download_chunk);
             self.send_msg(CONN_MAIN, &msg, MSGFLAG_VITAL | MSGFLAG_FLUSH);
@@ -1840,10 +1845,25 @@ impl Client {
     /// `PredictionMargin()`.
     pub fn prediction_margin(&self) -> i32 {
         if self.server_capabilities.sync_weapon_input {
-            self.config().cl_prediction_margin
+            self.prediction_margin_override
+                .unwrap_or_else(|| self.config().cl_prediction_margin)
         } else {
             10
         }
+    }
+
+    /// Overrides the dynamic prediction margin (e.g. while frozen).
+    pub fn set_prediction_margin_override(&mut self, margin: Option<i32>) {
+        self.prediction_margin_override = margin;
+    }
+
+    /// Returns `(game_time, predicted_time)` sampled at the current instant.
+    pub fn smooth_times_now(&self) -> (i64, i64) {
+        let now = time_get();
+        (
+            self.game_time[self.cl_dummy()].get(now),
+            self.predicted_time.get(now),
+        )
     }
 
     /// `GetPredictionTime()` in ms.

@@ -11,6 +11,7 @@ struct ShaderSpec {
 
 const SHADERS: &[ShaderSpec] = &[
     ShaderSpec { args: &[], input: "prim.frag", output: "prim.frag.spv" },
+    ShaderSpec { args: &[], input: "color_lut.frag", output: "color_lut.frag.spv" },
     ShaderSpec { args: &[], input: "prim.vert", output: "prim.vert.spv" },
     ShaderSpec { args: &["-DTW_TEXTURED"], input: "prim.frag", output: "prim_textured.frag.spv" },
     ShaderSpec { args: &["-DTW_TEXTURED"], input: "prim.vert", output: "prim_textured.vert.spv" },
@@ -48,6 +49,23 @@ const SHADERS: &[ShaderSpec] = &[
     ShaderSpec { args: &["-DTW_QUAD_TEXTURED"], input: "quad.vert", output: "quad_textured.vert.spv" },
     ShaderSpec { args: &["-DTW_QUAD_TEXTURED", "-DTW_QUAD_GROUPED"], input: "quad.frag", output: "quad_grouped_textured.frag.spv" },
     ShaderSpec { args: &["-DTW_QUAD_TEXTURED", "-DTW_QUAD_GROUPED"], input: "quad.vert", output: "quad_grouped_textured.vert.spv" },
+    ShaderSpec { args: &[], input: "fx/fx_base_glow.frag", output: "fx/fx_base_glow.frag.spv" },
+    ShaderSpec { args: &[], input: "fx/fx_hook_magic_tip.frag", output: "fx/fx_hook_magic_tip.frag.spv" },
+    ShaderSpec { args: &[], input: "fx/fx_hook_magic_rope.frag", output: "fx/fx_hook_magic_rope.frag.spv" },
+    ShaderSpec { args: &[], input: "fx/fx_hook_wind.frag", output: "fx/fx_hook_wind.frag.spv" },
+    ShaderSpec { args: &[], input: "fx/fx_hook_rainbow.frag", output: "fx/fx_hook_rainbow.frag.spv" },
+    ShaderSpec { args: &[], input: "fx/fx_hook_lightning.frag", output: "fx/fx_hook_lightning.frag.spv" },
+    ShaderSpec { args: &[], input: "fx/fx_hook_tether.frag", output: "fx/fx_hook_tether.frag.spv" },
+    ShaderSpec { args: &[], input: "fx/fx_hook_burst.frag", output: "fx/fx_hook_burst.frag.spv" },
+    ShaderSpec { args: &[], input: "fx/fx_hook_glow.frag", output: "fx/fx_hook_glow.frag.spv" },
+    ShaderSpec { args: &[], input: "fx/fx_spawn_fx.frag", output: "fx/fx_spawn_fx.frag.spv" },
+    ShaderSpec { args: &[], input: "fx/fx_hammer_hit.frag", output: "fx/fx_hammer_hit.frag.spv" },
+    ShaderSpec { args: &[], input: "fx/fx_tee_tail.frag", output: "fx/fx_tee_tail.frag.spv" },
+    ShaderSpec { args: &[], input: "fx/fx_weapon_laser.frag", output: "fx/fx_weapon_laser.frag.spv" },
+    ShaderSpec { args: &[], input: "fx/fx_cursor_trail.frag", output: "fx/fx_cursor_trail.frag.spv" },
+    ShaderSpec { args: &[], input: "fx/fx_cursor_click.frag", output: "fx/fx_cursor_click.frag.spv" },
+    ShaderSpec { args: &[], input: "fx/fx_frost_overlay.frag", output: "fx/fx_frost_overlay.frag.spv" },
+    ShaderSpec { args: &[], input: "fx/fx_ice_block.frag", output: "fx/fx_ice_block.frag.spv" },
 ];
 
 fn find_program(names: &[&str]) -> Option<String> {
@@ -76,7 +94,13 @@ fn compile_shaders(manifest: &Path, res_dir: &Path, out_dir: &Path) {
     for spec in SHADERS {
         let input = shader_dir.join(spec.input);
         let output = spv_dir.join(spec.output);
+        if let Some(parent) = output.parent() {
+            fs::create_dir_all(parent).unwrap();
+        }
         let tmp = spv_dir.join(format!("{}.tmp", spec.output));
+        if let Some(parent) = tmp.parent() {
+            fs::create_dir_all(parent).unwrap();
+        }
         println!("cargo::rerun-if-changed={}", input.display());
 
         let mut cmd = Command::new(&glslang);
@@ -149,6 +173,8 @@ fn main() {
     let cpp_dir = manifest.join("cpp");
     let res_src = res_dir.join("src");
     println!("cargo::rerun-if-changed={}", cpp_dir.join("shim.cpp").display());
+    println!("cargo::rerun-if-changed={}", cpp_dir.join("vulkan_fx.h").display());
+    println!("cargo::rerun-if-changed={}", cpp_dir.join("vulkan_fx.inl").display());
     println!(
         "cargo::rerun-if-changed={}",
         cpp_dir.join("engine/client/backend/backend_base.h").display()
@@ -223,7 +249,7 @@ fn main() {
     } else if target_os == "android" {
         b.define("CONF_FAMILY_UNIX", None)
             .define("CONF_PLATFORM_ANDROID", None)
-            .define("ANDROID_PACKAGE_NAME", "\"de.shareui.renet\"")
+            .define("ANDROID_PACKAGE_NAME", "\"de.shareui.renet_e\"")
             .include(res_dir.join("ddnet-libs/sdl/include/android"))
             .include(res_dir.join("ddnet-libs/vulkan/include"));
     } else {

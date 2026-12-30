@@ -19,6 +19,7 @@ use renet_game::prediction::{
     Character, ENTTYPE_PROJECTILE, EntityId, EntityKind, GameWorld, NetObj, WorldCtx, data,
 };
 use renet_game::vmath::*;
+use renet_map::mapitems::{TILE_DFREEZE, TILE_FREEZE, TILE_LFREEZE};
 use renet_net::time::{time_freq, time_get};
 use renet_protocol::game::*;
 use renet_protocol::system::{MAX_CLIENTS, tune_zone};
@@ -75,6 +76,7 @@ pub enum PredictionFx {
     Explosion(Vec2),
     HammerHit(Vec2),
     DamageIndicator(Vec2, Vec2),
+    Death(Vec2, i32),
 }
 
 /// Plays the collected effects and sounds.
@@ -94,12 +96,25 @@ pub fn play_fx(ctx: &mut Ctx<'_>, fx: Vec<PredictionFx>) {
             PredictionFx::DamageIndicator(pos, dir) => {
                 crate::with_slot!(ctx, effects, |e, cx| e.damage_indicator(cx, pos, dir, 1.0))
             }
+            PredictionFx::Death(pos, cid) => {
+                crate::with_slot!(ctx, effects, |e, cx| e.player_death(cx, pos, cid, 1.0))
+            }
             PredictionFx::PlayAndRecord(sound, pos) => {
+                if sound == SOUND_PLAYER_JUMP {
+                    ctx.gs
+                        .shockwaves
+                        .emit_jump(pos + Vec2::new(0.0, 14.0), true, &ctx.gs.extented);
+                }
                 let mut s = ctx.comps.sounds.take().expect("sounds busy");
                 s.play_and_record(ctx, CHN_WORLD, sound, 1.0, pos);
                 ctx.comps.sounds = Some(s);
             }
             PredictionFx::PlayAt(sound, pos) => {
+                if sound == SOUND_PLAYER_JUMP {
+                    ctx.gs
+                        .shockwaves
+                        .emit_jump(pos + Vec2::new(0.0, 14.0), true, &ctx.gs.extented);
+                }
                 let mut s = ctx.comps.sounds.take().expect("sounds busy");
                 s.play_at(ctx, CHN_WORLD, sound, 1.0, pos);
                 ctx.comps.sounds = Some(s);
@@ -253,32 +268,81 @@ fn apply_pre_inputs(
 }
 
 /// `GetSmoothPos(ClientId)`.
-pub fn get_smooth_pos(client: &Client, gs: &GameState, client_id: usize) -> Vec2 {
+pub fn get_smooth_pos(client: &Client, gs: &mut GameState, client_id: usize) -> Vec2 {
     let d = client.cl_dummy();
-    let c = &gs.clients[client_id];
-    let mut pos = mix(
-        c.prev_predicted.pos,
-        c.predicted.pos,
-        client.pred_intra_game_tick(d),
-    );
+    let is_local = client_id as i32 == gs.snap.local_client_id
+        || (PredictEnv::from_client(client).predict_dummy(gs)
+            && client_id as i32 == gs.local_ids[1 - d]);
+    let allowed_others = !is_local && can_predict_remote_fast_input(gs, client_id);
+    let offset_ticks = if is_local {
+        renet_extented::effective_move_offset_ticks(
+            &gs.extented,
+            &gs.network_timing,
+            false,
+            gs.received_pre_input,
+        )
+    } else if allowed_others {
+        renet_extented::effective_move_offset_ticks(
+            &gs.extented,
+            &gs.network_timing,
+            true,
+            gs.received_pre_input,
+        )
+    } else {
+        0.0
+    };
+    let fast_input_ticks = renet_extented::prediction_ticks_ceil(offset_ticks);
+    if !is_local && fast_input_ticks > 0 && renet_extented::immediate_others(&gs.extented) {
+        return get_fast_input_pos(client, gs, client_id, false);
+    }
+
+    let mut pos = {
+        let c = &gs.clients[client_id];
+        mix(
+            c.prev_predicted.pos,
+            c.predicted.pos,
+            client.pred_intra_game_tick(d),
+        )
+    };
+    let base_tick = client.pred_game_tick(d);
+    let prev_game_tick = client.prev_game_tick(d);
     let now = time_get();
     for i in 0..2 {
-        let len = c.smooth_len[i].clamp(1, time_freq());
-        let time_passed = now - c.smooth_start[i];
+        let (len, time_passed) = {
+            let c = &gs.clients[client_id];
+            (
+                c.smooth_len[i].clamp(1, time_freq()),
+                now - c.smooth_start[i],
+            )
+        };
         if (0..=len - 1).contains(&time_passed) {
             let mix_amount = 1.0 - (1.0 - time_passed as f32 / len as f32).powf(1.2);
             let (smooth_tick, smooth_intra) = client.get_smooth_tick(mix_amount);
-            if smooth_tick > 0
-                && c.pred_tick[((smooth_tick - 1) % 200) as usize] >= client.prev_game_tick(d)
-                && c.pred_tick[(smooth_tick % 200) as usize] <= client.pred_game_tick(d)
+            let eff_offset = if !is_local && allowed_others && fast_input_ticks > 0 {
+                offset_ticks
+            } else if is_local
+                && gs.extented.active_input_pred_mode() == renet_extented::INPUT_PRED_MEOW
             {
-                let a = c.pred_pos[((smooth_tick - 1) % 200) as usize];
-                let b = c.pred_pos[(smooth_tick % 200) as usize];
-                if i == 0 {
-                    pos.x = mix_f32(a.x, b.x, smooth_intra);
-                } else {
-                    pos.y = mix_f32(a.y, b.y, smooth_intra);
-                }
+                offset_ticks
+            } else {
+                0.0
+            };
+            let sampled = sample_client_ext_pos(
+                gs,
+                client_id,
+                pos,
+                base_tick,
+                prev_game_tick,
+                client.game_tick(d),
+                client.local_time(),
+                eff_offset,
+                smooth_tick,
+                smooth_intra,
+            );
+            if i == 0 {
+                pos.x = sampled.x;
+            } else {
+                pos.y = sampled.y;
             }
         }
     }
@@ -333,9 +397,40 @@ fn handle_predicted_events(
     }
 }
 
+fn handle_regular_predicted_events(
+    regular: &mut GameWorld,
+    predicted: &mut GameWorld,
+    local_cid: i32,
+    race_sounds: bool,
+    cfg: &renet_console::Config,
+    tick: i32,
+    tick_speed: i32,
+    fx: &mut Vec<PredictionFx>,
+) {
+    handle_predicted_events(
+        &mut predicted.predicted_events,
+        race_sounds,
+        cfg,
+        tick,
+        tick_speed,
+        fx,
+    );
+    regular.copy_world_clean(predicted);
+    regular.local_client_id = local_cid;
+}
+
 /// `OnPredict()`.
 pub fn on_predict(ctx: &mut Ctx<'_>) {
+    if let Some(controls) = &ctx.comps.controls {
+        ctx.gs.fast_inputs = controls.fast_input.inputs;
+    }
     let fx = predict_world(ctx.client, ctx.gs);
+    let margin = if ctx.gs.extented.pred_margin_in_freeze != 0 && ctx.gs.is_local_frozen {
+        Some(ctx.gs.extented.pred_margin_in_freeze_amount)
+    } else {
+        None
+    };
+    ctx.client.set_prediction_margin_override(margin);
     let new_predicted_tick = ctx.gs.new_predicted_tick;
     play_fx(ctx, fx.unwrap_or_default());
     if new_predicted_tick {
@@ -388,6 +483,21 @@ pub fn predict_world(client: &Client, gs: &mut GameState) -> Option<Vec<Predicti
 
     // PredictedEvents are only handled in predicted world, so update them here
     gs.game_world.predicted_events = gs.predicted_world.predicted_events.clone();
+    gs.game_world.world_config.unfreeze_lag_delay_ticks = if gs.extented.remove_anti != 0 {
+        gs.extented.remove_anti_delay_ticks
+    } else {
+        0
+    };
+    gs.game_world.world_config.predict_ddnet_teleport = gs.extented.predict_ddnet_teleport != 0;
+    gs.game_world.world_config.predict_tele_to_death = gs.extented.predict_tele_to_death != 0;
+    gs.game_world.world_config.predict_death_tiles = gs.extented.predict_death_tiles != 0;
+    gs.game_world.world_config.predict_grenade_gores_tele =
+        gs.extented.predict_grenade_gores_tele != 0;
+    gs.game_world.world_config.predict_vanilla_hammer_fix =
+        gs.extented.predict_vanilla_hammer_fix != 0;
+    for client_data in &mut gs.clients {
+        client_data.pred_ring.first_pred_freeze_tick = -1;
+    }
     gs.predicted_world.copy_world(&mut gs.game_world);
 
     // don't predict inactive players, or entities from other teams
@@ -438,17 +548,67 @@ pub fn predict_world(client: &Client, gs: &mut GameState) -> Option<Vec<Predicti
     let pred_game_tick = client.pred_game_tick(d);
     let dummy_connected = client.dummy_connected();
     let pre_input = cfg.cl_antiping_preinput != 0;
+    let move_offset_self = renet_extented::effective_move_offset_ticks(
+        &gs.extented,
+        &gs.network_timing,
+        false,
+        gs.received_pre_input,
+    );
+    let hook_offset_self = renet_extented::effective_hook_offset_ticks(
+        &gs.extented,
+        &gs.network_timing,
+        false,
+        gs.received_pre_input,
+    );
+    let others_offset = renet_extented::effective_move_offset_ticks(
+        &gs.extented,
+        &gs.network_timing,
+        true,
+        gs.received_pre_input,
+    );
+    let fast_input_ticks =
+        renet_extented::prediction_ticks_ceil(move_offset_self.max(hook_offset_self));
+    let lookahead_ticks = if fast_input_ticks > 0 {
+        renet_extented::self_lookahead_ticks(&gs.extented)
+    } else {
+        0
+    };
+    let fast_input_ticks_others = renet_extented::prediction_ticks_ceil(others_offset);
+    let final_tick_regular = pred_game_tick;
+    let final_tick_self = final_tick_regular + fast_input_ticks;
+    let final_tick_loop = final_tick_self + lookahead_ticks;
+    let final_tick_others = if fast_input_ticks > 0 && fast_input_ticks_others == 0 {
+        final_tick_regular
+    } else {
+        final_tick_self.min(final_tick_regular + fast_input_ticks_others)
+    };
+    let allows_dummy_fast = renet_extented::allows_dummy_fast_input(&gs.extented);
+    let local_tee = dummy & 1;
+    let dummy_tee = local_tee ^ 1;
+    let mut real_pred_tick = false;
 
     // predict
     let mut tick = client.game_tick(d) + 1;
-    while tick <= pred_game_tick {
+    while tick <= final_tick_loop {
         // fetch the previous characters
-        if tick == prediction_tick {
+        if fast_input_ticks == 0 && tick == prediction_tick {
             for i in 0..MAX_CLIENTS {
                 if let Some(c) = gs.predicted_world.character(i) {
                     gs.clients[i as usize].prev_predicted = c.core.clone();
                 }
             }
+        }
+        if fast_input_ticks > 0 && tick == final_tick_others {
+            for i in 0..MAX_CLIENTS {
+                if let Some(c) = gs.predicted_world.character(i) {
+                    gs.clients[i as usize].prev_predicted = c.core.clone();
+                }
+            }
+        }
+        if tick == final_tick_self {
+            let core = chr(&gs.predicted_world, local_char).core.clone();
+            gs.predicted_prev_char = core.clone();
+            gs.clients[local_cid as usize].prev_predicted = core;
         }
 
         if tick == pred_game_tick {
@@ -469,11 +629,39 @@ pub fn predict_world(client: &Client, gs: &mut GameState) -> Option<Vec<Predicti
         }
 
         // apply inputs and tick
-        let input_data = get_input(client, tick, gs.is_dummy_swapping != 0);
-        let dummy_input_data = match dummy_char {
+        let mut input_data = get_input(client, tick, gs.is_dummy_swapping != 0);
+        let mut dummy_input_data = match dummy_char {
             None => None,
             Some(_) => get_input(client, tick, (gs.is_dummy_swapping ^ 1) != 0),
         };
+        if gs.extented.active_input_pred_mode() != renet_extented::INPUT_PRED_OFF
+            && tick > final_tick_regular
+        {
+            input_data = Some(gs.fast_inputs[local_tee]);
+            if allows_dummy_fast
+                && let Some(dummy_fast) = renet_extented::dummy_fast_input(
+                    predict_dummy,
+                    dummy_char.is_some(),
+                    cfg.cl_dummy_hammer != 0,
+                    cfg.cl_dummy_copy_moves != 0,
+                    cfg.cl_dummy_control != 0,
+                    &gs.hammer_input,
+                    dummy_input_data.as_ref(),
+                    &gs.fast_inputs,
+                    local_tee,
+                    dummy_tee,
+                )
+            {
+                dummy_input_data = Some(dummy_fast);
+            }
+        }
+
+        // disable predicted events during fast-input overrun ticks
+        let temp_pred_events = gs.predicted_world.world_config.predict_events;
+        if tick > final_tick_regular {
+            gs.predicted_world.world_config.predict_events = false;
+        }
+
         let dummy_first =
             input_data.is_some() && dummy_input_data.is_some() && dummy_cid < local_cid;
 
@@ -527,9 +715,10 @@ pub fn predict_world(client: &Client, gs: &mut GameState) -> Option<Vec<Predicti
         );
 
         gs.predicted_world.tick(&mut wctx);
+        gs.predicted_world.world_config.predict_events = temp_pred_events;
 
         // fetch the current characters
-        if tick == prediction_tick {
+        if fast_input_ticks == 0 && tick == prediction_tick {
             gs.prev_predicted_world.copy_world(&mut gs.predicted_world);
 
             for i in 0..MAX_CLIENTS {
@@ -538,29 +727,94 @@ pub fn predict_world(client: &Client, gs: &mut GameState) -> Option<Vec<Predicti
                 }
             }
         }
-
-        if tick == pred_game_tick {
-            let core = chr(&gs.predicted_world, local_char).core.clone();
+        if fast_input_ticks > 0 && tick == prediction_tick {
+            gs.prev_predicted_world.copy_world(&mut gs.predicted_world);
+        }
+        if fast_input_ticks > 0 && tick == final_tick_others {
+            for i in 0..MAX_CLIENTS {
+                if let Some(c) = gs.predicted_world.character(i) {
+                    gs.clients[i as usize].predicted = c.core.clone();
+                }
+            }
+        }
+        if tick == final_tick_self {
+            let lc = chr(&gs.predicted_world, local_char);
+            let core = lc.core.clone();
             gs.predicted_char = core.clone();
             gs.clients[local_cid as usize].predicted = core;
+            if lc.dont_mix_predicted_pos {
+                gs.clients[local_cid as usize].prev_predicted.pos = lc.core.pos;
+            }
+        }
+        if tick == final_tick_regular {
+            for i in 0..MAX_CLIENTS {
+                if let Some(c) = gs.predicted_world.character(i) {
+                    gs.clients[i as usize].improved_antiping.regular_predicted = c.core.clone();
+                }
+            }
+        }
+
+        if tick == pred_game_tick {
+            let lc = chr(&gs.predicted_world, local_char);
+            let core = lc.core.clone();
+            gs.predicted_char = core.clone();
+            gs.clients[local_cid as usize].predicted = core;
+            if lc.dont_mix_predicted_pos {
+                gs.clients[local_cid as usize].prev_predicted.pos = lc.core.pos;
+            }
 
             if let Some(dc) = dummy_char {
-                gs.clients[dummy_cid as usize].predicted =
-                    chr(&gs.predicted_world, dc).core.clone();
+                let dchr = chr(&gs.predicted_world, dc);
+                gs.clients[dummy_cid as usize].predicted = dchr.core.clone();
+                if dchr.dont_mix_predicted_pos {
+                    gs.clients[dummy_cid as usize].prev_predicted.pos = dchr.core.pos;
+                }
             }
         }
 
         for i in 0..MAX_CLIENTS {
             if let Some(c) = gs.predicted_world.character(i) {
-                gs.clients[i as usize].pred_pos[(tick % 200) as usize] = c.core.pos;
-                gs.clients[i as usize].pred_tick[(tick % 200) as usize] = tick;
+                let slot = tick.rem_euclid(200) as usize;
+                gs.clients[i as usize].pred_pos[slot] = c.core.pos;
+                gs.clients[i as usize].pred_tick[slot] = tick;
+                gs.clients[i as usize].pred_ring.record(
+                    tick,
+                    c.core.vel,
+                    c.core.hook_pos,
+                    c.core.hook_state,
+                    c.core.hooked_player(),
+                    c.freeze_time > 0 || c.core.is_in_freeze,
+                );
+            }
+        }
+
+        if tick <= final_tick_regular
+            && (gs.extented.predict_death_tiles != 0 || gs.extented.predict_tele_to_death != 0)
+            && !gs.suppress_events
+        {
+            let super_team = gs.predicted_world.teams.team_super();
+            for i in 0..MAX_CLIENTS {
+                if i != local_cid && gs.extented.predict_others_effects == 0 {
+                    continue;
+                }
+                if let Some(c) = gs.predicted_world.character(i) {
+                    let immune = c.game_team == super_team || c.core.invincible;
+                    if !immune
+                        && gs
+                            .predicted_death
+                            .update_client(i, c.is_in_death_tile)
+                    {
+                        fx.push(PredictionFx::Death(c.core.pos, i));
+                    }
+                }
             }
         }
 
         // check if we want to trigger effects
-        if tick > gs.last_new_predicted_tick[dummy] {
+        if tick > gs.last_new_predicted_tick[dummy] && tick <= final_tick_regular {
             gs.last_new_predicted_tick[dummy] = tick;
             gs.new_predicted_tick = true;
+            real_pred_tick = true;
             let lc = chr(&gs.predicted_world, local_char);
             let pos = lc.core.pos;
             let events = lc.core.triggered_events;
@@ -592,6 +846,7 @@ pub fn predict_world(client: &Client, gs: &mut GameState) -> Option<Vec<Predicti
         if anti_ping_players != 0
             && let Some(dc) = dummy_char
             && tick > gs.last_new_predicted_tick[1 - dummy]
+            && tick <= final_tick_regular
         {
             gs.last_new_predicted_tick[1 - dummy] = tick;
             let c = chr(&gs.predicted_world, dc);
@@ -602,16 +857,39 @@ pub fn predict_world(client: &Client, gs: &mut GameState) -> Option<Vec<Predicti
             }
         }
 
-        handle_predicted_events(
-            &mut gs.predicted_world.predicted_events,
-            gs.game_info.race_sounds,
-            &cfg,
-            tick,
-            client.game_tick_speed(),
-            &mut fx,
-        );
+        if tick < final_tick_regular {
+            handle_predicted_events(
+                &mut gs.predicted_world.predicted_events,
+                gs.game_info.race_sounds,
+                &cfg,
+                tick,
+                client.game_tick_speed(),
+                &mut fx,
+            );
+        }
+
+        if tick == final_tick_regular {
+            handle_regular_predicted_events(
+                &mut gs.regular_predicted_world,
+                &mut gs.predicted_world,
+                local_cid,
+                gs.game_info.race_sounds,
+                &cfg,
+                tick,
+                client.game_tick_speed(),
+                &mut fx,
+            );
+        }
 
         tick += 1;
+    }
+
+    if fast_input_ticks > 0 {
+        gs.predicted_world.copy_world(&mut gs.regular_predicted_world);
+    }
+
+    if gs.extented.remove_anti != 0 {
+        run_remove_anti(gs, &gc);
     }
 
     // detect mispredictions of other players and make corrections smoother
@@ -723,6 +1001,26 @@ pub fn predict_world(client: &Client, gs: &mut GameState) -> Option<Vec<Predicti
         }
     }
 
+    if gs.extented.antiping_improved != 0
+        && penv.predict(gs)
+        && anti_ping_players != 0
+        && real_pred_tick
+        && gs.predicted_tick >= MIN_TICK
+    {
+        run_improved_antiping(
+            client,
+            gs,
+            &gc,
+            predict_dummy,
+            pre_input,
+            final_tick_regular,
+        );
+    }
+    if real_pred_tick && gs.extented.antiping_improved != 0 {
+        gs.pred_smoothing_world
+            .copy_world_clean(&gs.regular_predicted_world);
+    }
+
     for i in 0..MAX {
         if gs.snap.characters[i].active {
             gs.last_pos[i] = gs.clients[i].predicted.pos;
@@ -732,7 +1030,11 @@ pub fn predict_world(client: &Client, gs: &mut GameState) -> Option<Vec<Predicti
         }
     }
 
-    if cfg.debug != 0 && cfg.cl_predict != 0 && gs.predicted_tick == pred_game_tick {
+    if cfg.debug != 0
+        && cfg.cl_predict != 0
+        && fast_input_ticks == 0
+        && gs.predicted_tick == pred_game_tick
+    {
         let mut before = NetObjCharacterCore::default();
         let mut now = NetObjCharacterCore::default();
         let mut before_prev = NetObjCharacterCore::default();
@@ -763,6 +1065,158 @@ pub fn predict_world(client: &Client, gs: &mut GameState) -> Option<Vec<Predicti
 
     gs.predicted_tick = pred_game_tick;
     Some(fx)
+}
+
+fn run_remove_anti(gs: &mut GameState, gc: &GameConfig) {
+    let mut wctx = WorldCtx {
+        collision: &mut gs.collision,
+        tuning: &gs.tuning_list[..],
+        config: gc,
+    };
+    gs.extra_predicted_world.copy_world_clean(&gs.predicted_world);
+    let local_cid = gs.snap.local_client_id;
+    let mut to_remove = Vec::new();
+    for i in 0..MAX_CLIENTS {
+        if i != local_cid
+            && let Some(ent) = gs.extra_predicted_world.character_by_id(i)
+        {
+            to_remove.push(ent);
+        }
+    }
+    for ent in to_remove {
+        gs.extra_predicted_world.destroy(&mut wctx, ent);
+    }
+    let delay_ticks = gs.extented.remove_anti_delay_ticks.max(1);
+    let mut unfrozen = false;
+    let mut frozen = false;
+    for _ in 0..delay_ticks {
+        let Some(extra_id) = gs.extra_predicted_world.character_by_id(local_cid) else {
+            break;
+        };
+        let alive = chr(&gs.extra_predicted_world, extra_id).alive_accumulation;
+        if frozen && alive > 0 {
+            unfrozen = true;
+        }
+        if alive < 0 {
+            frozen = true;
+        }
+        if !unfrozen {
+            gs.extra_predicted_world.game_tick += 1;
+            gs.extra_predicted_world.tick(&mut wctx);
+        } else {
+            let c = chr_mut(&mut gs.extra_predicted_world, extra_id);
+            c.alive_accumulation = c.alive_accumulation.max(1).saturating_add(1).min(delay_ticks);
+        }
+    }
+}
+
+fn run_improved_antiping(
+    client: &Client,
+    gs: &mut GameState,
+    gc: &GameConfig,
+    predict_dummy: bool,
+    pre_input: bool,
+    final_tick_regular: i32,
+) {
+    let local_cid = gs.snap.local_client_id;
+    let Some(smooth_local) = gs.pred_smoothing_world.character_by_id(local_cid) else {
+        return;
+    };
+    let d = client.cl_dummy();
+    let dummy_cid = gs.local_ids[1 - d];
+    let smooth_dummy = if predict_dummy {
+        gs.pred_smoothing_world.character_by_id(dummy_cid)
+    } else {
+        None
+    };
+
+    let input_data = gs.predicted_world.character(local_cid).map(|c| c.latest_input);
+    let dummy_input_data = if smooth_dummy.is_some() {
+        gs.predicted_world.character(dummy_cid).map(|c| c.latest_input)
+    } else {
+        None
+    };
+
+    let mut wctx = WorldCtx {
+        collision: &mut gs.collision,
+        tuning: &gs.tuning_list[..],
+        config: gc,
+    };
+    let dummy_first = smooth_dummy.is_some() && dummy_cid < local_cid;
+    if dummy_first && let (Some(sd), Some(di)) = (smooth_dummy, &dummy_input_data) {
+        gs.pred_smoothing_world.on_direct_input(&mut wctx, sd, di);
+    }
+    if let Some(inp) = &input_data {
+        gs.pred_smoothing_world.on_direct_input(&mut wctx, smooth_local, inp);
+    }
+    if !dummy_first && let (Some(sd), Some(di)) = (smooth_dummy, &dummy_input_data) {
+        gs.pred_smoothing_world.on_direct_input(&mut wctx, sd, di);
+    }
+
+    let dummy_connected = client.dummy_connected();
+    apply_pre_inputs(
+        &gs.clients,
+        gs.local_ids,
+        dummy_connected,
+        pre_input,
+        final_tick_regular,
+        true,
+        &mut gs.pred_smoothing_world,
+        &mut wctx,
+    );
+    gs.pred_smoothing_world.game_tick = final_tick_regular;
+    if let Some(inp) = &input_data {
+        gs.pred_smoothing_world.on_predicted_input(smooth_local, inp);
+    }
+    if let (Some(sd), Some(di)) = (smooth_dummy, &dummy_input_data) {
+        gs.pred_smoothing_world.on_predicted_input(sd, di);
+    }
+    apply_pre_inputs(
+        &gs.clients,
+        gs.local_ids,
+        dummy_connected,
+        pre_input,
+        final_tick_regular,
+        false,
+        &mut gs.pred_smoothing_world,
+        &mut wctx,
+    );
+    gs.pred_smoothing_world.tick(&mut wctx);
+
+    let pred_time_ms = client.get_prediction_time().clamp(0, 8000);
+    let mut game_tick = client.game_tick(d) + client.intra_game_tick(d) as i32;
+    if gs.antiping_prev_game_tick == game_tick {
+        game_tick += 1;
+    }
+    gs.antiping_prev_game_tick = client.game_tick(d) + client.intra_game_tick(d) as i32;
+    let tick_speed = client.game_tick_speed();
+
+    for i in 0..MAX_CLIENTS as usize {
+        if !gs.snap.characters[i].active || !gs.last_active[i] {
+            gs.clients[i].improved_antiping.valid = false;
+            continue;
+        }
+        if i as i32 == dummy_cid || i as i32 == local_cid {
+            gs.clients[i].improved_antiping.prev_improved_pred_pos = gs.clients[i].prev_predicted.pos;
+            gs.clients[i].improved_antiping.improved_pred_pos = gs.clients[i].predicted.pos;
+            continue;
+        }
+        let Some(prev_pos) = gs.pred_smoothing_world.character(i as i32).map(|c| c.core.pos) else {
+            continue;
+        };
+        let client_data = &mut gs.clients[i];
+        renet_extented::update_improved_antiping_client(
+            &mut client_data.improved_antiping,
+            prev_pos,
+            &client_data.pred_pos,
+            &client_data.pred_tick,
+            game_tick,
+            final_tick_regular,
+            pred_time_ms,
+            tick_speed,
+            &gs.extented,
+        );
+    }
 }
 
 /// `UpdateLocalTuning()`.
@@ -1006,8 +1460,17 @@ pub fn update_prediction_world(client: &Client, gs: &mut GameState) {
 
             for i in 0..MAX_CLIENTS {
                 if let Some(c) = gs.game_world.character(i) {
-                    gs.clients[i as usize].pred_pos[(tick % 200) as usize] = c.core.pos;
-                    gs.clients[i as usize].pred_tick[(tick % 200) as usize] = tick;
+                    let slot = tick.rem_euclid(200) as usize;
+                    gs.clients[i as usize].pred_pos[slot] = c.core.pos;
+                    gs.clients[i as usize].pred_tick[slot] = tick;
+                    gs.clients[i as usize].pred_ring.record(
+                        tick,
+                        c.core.vel,
+                        c.core.hook_pos,
+                        c.core.hook_state,
+                        c.core.hooked_player(),
+                        c.freeze_time > 0 || c.core.is_in_freeze,
+                    );
                 }
             }
             tick += 1;
@@ -1029,8 +1492,17 @@ pub fn update_prediction_world(client: &Client, gs: &mut GameState) {
 
     for i in 0..MAX_CLIENTS {
         if let Some(c) = gs.game_world.character(i) {
-            gs.clients[i as usize].pred_pos[(game_tick % 200) as usize] = c.core.pos;
-            gs.clients[i as usize].pred_tick[(game_tick % 200) as usize] = game_tick;
+            let slot = game_tick.rem_euclid(200) as usize;
+            gs.clients[i as usize].pred_pos[slot] = c.core.pos;
+            gs.clients[i as usize].pred_tick[slot] = game_tick;
+            gs.clients[i as usize].pred_ring.record(
+                game_tick,
+                c.core.vel,
+                c.core.hook_pos,
+                c.core.hook_state,
+                c.core.hooked_player(),
+                c.freeze_time > 0 || c.core.is_in_freeze,
+            );
         }
     }
 
@@ -1272,15 +1744,65 @@ fn detect_strong_hook(client: &Client, gs: &mut GameState) {
 
 /// `UpdateRenderedCharacters()`.
 pub fn update_rendered_characters(ctx: &mut Ctx<'_>) {
+    let pred_intra = ctx.client.pred_intra_game_tick(ctx.client.cl_dummy());
+    let intra_game = ctx.client.intra_game_tick(ctx.client.cl_dummy());
+    let prev_game_tick = ctx.client.prev_game_tick(ctx.client.cl_dummy());
+    let pred_game_tick = ctx.client.pred_game_tick(ctx.client.cl_dummy());
+    let (game_time_now, pred_time_now) = ctx.client.smooth_times_now();
+    let d = ctx.client.cl_dummy();
+    let penv = PredictEnv::from_client(ctx.client);
+    let predict = penv.predict(ctx.gs);
+    let anti_ping_players = penv.anti_ping_players(ctx.gs);
+    let predict_dummy = penv.predict_dummy(ctx.gs);
+    let gunfire = penv.anti_ping_gunfire(ctx.gs);
+    let smooth = ctx.client.config().cl_antiping_smooth != 0;
+
+    let mut local_frozen = false;
+    {
+        let frame_dt = ctx.client.render_frame_time();
+        let gs = &mut *ctx.gs;
+        gs.network_timing.advance_frame(frame_dt);
+        if let Some(lc) = gs.predicted_world.character(gs.snap.local_client_id) {
+            local_frozen = lc.freeze_time > 0;
+        }
+        gs.is_local_frozen = local_frozen;
+        if renet_extented::snow_hook_link_enabled(&gs.extented) {
+            let hook_states = collect_hook_states(gs);
+            let local_ids = if predict_dummy {
+                vec![gs.snap.local_client_id, gs.local_ids[1 - d]]
+            } else {
+                vec![gs.snap.local_client_id]
+            };
+            gs.snow_render_hook_logic = local_ids
+                .iter()
+                .any(|&lid| renet_extented::is_client_hook_active(lid, &hook_states));
+        } else {
+            gs.snow_render_hook_logic = false;
+        }
+    }
+    let margin = if ctx.gs.extented.pred_margin_in_freeze != 0 && local_frozen {
+        Some(ctx.gs.extented.pred_margin_in_freeze_amount)
+    } else {
+        None
+    };
+    ctx.client.set_prediction_margin_override(margin);
+
     let client = &*ctx.client;
     let gs = &mut *ctx.gs;
-    let d = client.cl_dummy();
-    let penv = PredictEnv::from_client(client);
-    let predict = penv.predict(gs);
-    let anti_ping_players = penv.anti_ping_players(gs);
-    let predict_dummy = penv.predict_dummy(gs);
-    let gunfire = penv.anti_ping_gunfire(gs);
-    let smooth = client.config().cl_antiping_smooth != 0;
+    let hook_states_for_snow = if gs.snow_render_hook_logic {
+        collect_hook_states(gs)
+    } else {
+        Vec::new()
+    };
+    let (freeze_accum, freeze_time_local, extra_alive_accum) = {
+        let lc = gs.predicted_world.character(gs.snap.local_client_id);
+        let ec = gs.extra_predicted_world.character(gs.snap.local_client_id);
+        match (lc, ec) {
+            (Some(l), Some(e)) => (l.freeze_accumulation, l.freeze_time, e.alive_accumulation),
+            _ => (0, 0, 0),
+        }
+    };
+
     for i in 0..MAX {
         if !gs.snap.characters[i].active {
             continue;
@@ -1299,7 +1821,7 @@ pub fn update_rendered_characters(ctx: &mut Ctx<'_>) {
                 ch.cur.character_core.x as f32,
                 ch.cur.character_core.y as f32,
             ),
-            client.intra_game_tick(d),
+            intra_game,
         );
         let mut pos = unpred_pos;
 
@@ -1318,29 +1840,61 @@ pub fn update_rendered_characters(ctx: &mut Ctx<'_>) {
                 pchar.attack_tick,
                 pchar.core.active_weapon,
             );
-            let c = &mut gs.clients[i];
-            c.predicted.write(&mut c.render_cur.character_core);
-            c.prev_predicted.write(&mut c.render_prev.character_core);
+            let is_local_or_dummy = i as i32 == gs.snap.local_client_id || is_dummy;
+            {
+                let c = &mut gs.clients[i];
+                c.predicted.write(&mut c.render_cur.character_core);
+                c.prev_predicted.write(&mut c.render_prev.character_core);
+                c.is_predicted = true;
 
-            c.is_predicted = true;
+                pos = mix(
+                    Vec2::new(
+                        c.render_prev.character_core.x as f32,
+                        c.render_prev.character_core.y as f32,
+                    ),
+                    Vec2::new(
+                        c.render_cur.character_core.x as f32,
+                        c.render_cur.character_core.y as f32,
+                    ),
+                    pred_intra,
+                );
+            }
 
-            pos = mix(
-                Vec2::new(
-                    c.render_prev.character_core.x as f32,
-                    c.render_prev.character_core.y as f32,
-                ),
-                Vec2::new(
-                    c.render_cur.character_core.x as f32,
-                    c.render_cur.character_core.y as f32,
-                ),
-                if c.is_predicted {
-                    client.pred_intra_game_tick(d)
-                } else {
-                    client.intra_game_tick(d)
-                },
-            );
+            let snow_linked = gs.snow_render_hook_logic
+                && renet_extented::is_hook_linked_client(
+                    i as i32,
+                    &if predict_dummy {
+                        vec![gs.snap.local_client_id, gs.local_ids[1 - d]]
+                    } else {
+                        vec![gs.snap.local_client_id]
+                    },
+                    &hook_states_for_snow,
+                );
+            let active_mode = gs.extented.active_input_pred_mode();
 
-            if i as i32 == gs.snap.local_client_id || is_dummy {
+            if gs.extented.remove_anti != 0 && is_local_or_dummy {
+                pos = compute_freeze_pos_ext(
+                    client,
+                    gs,
+                    i,
+                    true,
+                    snow_linked,
+                    game_time_now,
+                    pred_time_now,
+                    freeze_accum,
+                    extra_alive_accum,
+                    freeze_time_local,
+                    pos,
+                    pred_intra,
+                    prev_game_tick,
+                    pred_game_tick,
+                );
+            } else if active_mode != renet_extented::INPUT_PRED_OFF && is_local_or_dummy {
+                pos = get_fast_input_pos(client, gs, i, snow_linked);
+            }
+
+            if is_local_or_dummy {
+                let c = &mut gs.clients[i];
                 c.is_predicted_local = true;
                 if gunfire
                     && ((ninja_jetpack && freeze_time == 0)
@@ -1356,11 +1910,48 @@ pub fn update_rendered_characters(ctx: &mut Ctx<'_>) {
                 }
             } else {
                 // use unpredicted values for other players
-                c.render_prev.character_core.angle = ch.prev.character_core.angle;
-                c.render_cur.character_core.angle = ch.cur.character_core.angle;
+                gs.clients[i].render_prev.character_core.angle = ch.prev.character_core.angle;
+                gs.clients[i].render_cur.character_core.angle = ch.cur.character_core.angle;
 
                 if smooth {
                     pos = get_smooth_pos(client, gs, i);
+                }
+
+                if gs.extented.antiping_improved != 0 && gs.clients[i].improved_antiping.valid {
+                    pos = mix(
+                        gs.clients[i].improved_antiping.prev_improved_pred_pos,
+                        gs.clients[i].improved_antiping.improved_pred_pos,
+                        pred_intra,
+                    );
+                }
+
+                if gs.extented.remove_anti != 0 && gs.is_local_frozen {
+                    pos = compute_freeze_pos_ext(
+                        client,
+                        gs,
+                        i,
+                        false,
+                        snow_linked,
+                        game_time_now,
+                        pred_time_now,
+                        freeze_accum,
+                        extra_alive_accum,
+                        freeze_time_local,
+                        pos,
+                        pred_intra,
+                        prev_game_tick,
+                        pred_game_tick,
+                    );
+                } else if active_mode != renet_extented::INPUT_PRED_OFF
+                    && (snow_linked
+                        || (can_predict_remote_fast_input(gs, i)
+                            && gs.extented.antiping_improved == 0))
+                {
+                    pos = get_fast_input_pos(client, gs, i, snow_linked);
+                }
+
+                if gs.extented.unpred_others_in_freeze != 0 && gs.is_local_frozen {
+                    pos = unpred_pos;
                 }
             }
         }
@@ -1369,6 +1960,319 @@ pub fn update_rendered_characters(ctx: &mut Ctx<'_>) {
             gs.local_character_pos = pos;
         }
     }
+}
+
+fn collect_hook_states(gs: &GameState) -> Vec<(i32, i32, i32, i32)> {
+    (0..MAX)
+        .map(|idx| {
+            let snap_c = &gs.snap.characters[idx].cur.character_core;
+            let pred_c = &gs.clients[idx].predicted;
+            (
+                pred_c.hook_state,
+                pred_c.hooked_player(),
+                snap_c.hook_state,
+                snap_c.hooked_player,
+            )
+        })
+        .collect()
+}
+
+fn can_predict_remote_fast_input(gs: &GameState, client_id: usize) -> bool {
+    if gs.extented.input_others_enabled() == 0 {
+        return false;
+    }
+    if gs.extented.active_input_pred_mode() == renet_extented::INPUT_PRED_CLOUD
+        && !gs.received_pre_input
+    {
+        return false;
+    }
+    if gs.extented.input_others_only_frozen != 0 {
+        let snap_char = &gs.snap.characters[client_id];
+        return (snap_char.has_extended_data && snap_char.extended_data.freeze_end != 0)
+            || gs.clients[client_id].freeze_end != 0
+            || gs
+                .predicted_world
+                .character(client_id as i32)
+                .is_some_and(|c| c.freeze_time > 0 || c.core.is_in_freeze);
+    }
+    true
+}
+
+#[allow(clippy::too_many_arguments)]
+fn sample_client_ext_pos(
+    gs: &mut GameState,
+    client_id: usize,
+    fallback_pos: Vec2,
+    base_tick: i32,
+    prev_game_tick: i32,
+    game_tick: i32,
+    local_time: f32,
+    offset_ticks: f32,
+    sample_tick: i32,
+    sample_intra: f32,
+) -> Vec2 {
+    if offset_ticks <= 0.0 {
+        return fallback_pos;
+    }
+    let ext = gs.extented.clone();
+    let mode = ext.active_input_pred_mode();
+    let interp = renet_extented::resolve_interp(&ext);
+    let boundary = renet_extented::resolve_boundary_mode(&ext);
+    if mode == renet_extented::INPUT_PRED_F
+        && interp == renet_extented::INTERP_LINEAR
+        && boundary == renet_extented::BOUNDARY_OFF
+    {
+        let c = &mut gs.clients[client_id];
+        return c.f_mode_smoother.sample(
+            &c.pred_pos,
+            &c.pred_tick,
+            fallback_pos,
+            base_tick,
+            prev_game_tick,
+            game_tick,
+            sample_intra,
+            local_time,
+            offset_ticks,
+        );
+    }
+
+    let col = &gs.collision;
+    let c = &gs.clients[client_id];
+    let tee_box = Vec2::new(
+        renet_game::gamecore::PHYSICAL_SIZE,
+        renet_game::gamecore::PHYSICAL_SIZE,
+    );
+    let is_solid = |p: Vec2| col.test_box(p, tee_box);
+    let is_freeze = |p: Vec2| {
+        let idx = col.get_pure_map_index_v(p);
+        let t = col.get_tile_index(idx);
+        let f = col.get_front_tile_index(idx);
+        t == TILE_FREEZE
+            || t == TILE_DFREEZE
+            || t == TILE_LFREEZE
+            || f == TILE_FREEZE
+            || f == TILE_DFREEZE
+            || f == TILE_LFREEZE
+    };
+    let intersect_line = |a: Vec2, b: Vec2| col.intersect_line(a, b).before_collision;
+    renet_extented::sample_predicted_pos(
+        &ext,
+        &c.pred_ring,
+        &c.pred_pos,
+        &c.pred_tick,
+        fallback_pos,
+        base_tick,
+        offset_ticks,
+        sample_tick,
+        sample_intra,
+        is_solid,
+        is_freeze,
+        intersect_line,
+    )
+}
+
+fn get_fast_input_pos(
+    client: &Client,
+    gs: &mut GameState,
+    client_id: usize,
+    snow_linked: bool,
+) -> Vec2 {
+    let d = client.cl_dummy();
+    let pred_tick = client.pred_game_tick(d);
+    let pred_intra = client.pred_intra_game_tick(d);
+    let fallback = {
+        let c = &gs.clients[client_id];
+        mix(c.prev_predicted.pos, c.predicted.pos, pred_intra)
+    };
+    let is_local = client_id as i32 == gs.snap.local_client_id
+        || (PredictEnv::from_client(client).predict_dummy(gs)
+            && client_id as i32 == gs.local_ids[1 - d]);
+    let offset_ticks = if snow_linked && (is_local || gs.extented.input_others_enabled() != 0) {
+        renet_extented::effective_hook_offset_ticks(
+            &gs.extented,
+            &gs.network_timing,
+            !is_local,
+            gs.received_pre_input,
+        )
+    } else if is_local {
+        renet_extented::effective_move_offset_ticks(
+            &gs.extented,
+            &gs.network_timing,
+            false,
+            gs.received_pre_input,
+        )
+    } else if can_predict_remote_fast_input(gs, client_id) {
+        renet_extented::effective_move_offset_ticks(
+            &gs.extented,
+            &gs.network_timing,
+            true,
+            gs.received_pre_input,
+        )
+    } else {
+        0.0
+    };
+    sample_client_ext_pos(
+        gs,
+        client_id,
+        fallback,
+        pred_tick,
+        client.prev_game_tick(d),
+        client.game_tick(d),
+        client.local_time(),
+        offset_ticks,
+        pred_tick,
+        pred_intra,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn compute_freeze_pos_ext(
+    client: &Client,
+    gs: &mut GameState,
+    client_id: usize,
+    is_local_or_dummy: bool,
+    snow_linked: bool,
+    game_time_now: i64,
+    pred_time_now: i64,
+    freeze_accum: i32,
+    extra_alive_accum: i32,
+    freeze_time_local: i32,
+    fallback_pos: Vec2,
+    pred_intra: f32,
+    prev_game_tick: i32,
+    pred_game_tick: i32,
+) -> Vec2 {
+    let mix_amount = renet_extented::freeze_mix_amount(
+        gs.extented.remove_anti != 0,
+        freeze_accum,
+        extra_alive_accum,
+        freeze_time_local,
+        gs.extented.remove_anti_delay_ticks,
+    );
+    let (smooth_tick, smooth_intra) = renet_extented::smooth_freeze_tick(
+        game_time_now,
+        pred_time_now,
+        gs.extented.remove_anti_ticks,
+        mix_amount,
+    );
+    gs.smooth_tick = smooth_tick;
+    gs.smooth_intra_tick = smooth_intra;
+
+    let offset_ticks = if snow_linked
+        && (is_local_or_dummy || gs.extented.input_others_enabled() != 0)
+    {
+        renet_extented::effective_hook_offset_ticks(
+            &gs.extented,
+            &gs.network_timing,
+            !is_local_or_dummy,
+            gs.received_pre_input,
+        )
+    } else if is_local_or_dummy {
+        renet_extented::effective_move_offset_ticks(
+            &gs.extented,
+            &gs.network_timing,
+            false,
+            gs.received_pre_input,
+        )
+    } else if can_predict_remote_fast_input(gs, client_id) {
+        renet_extented::effective_move_offset_ticks(
+            &gs.extented,
+            &gs.network_timing,
+            true,
+            gs.received_pre_input,
+        )
+    } else {
+        0.0
+    };
+
+    if offset_ticks > 0.0 {
+        sample_client_ext_pos(
+            gs,
+            client_id,
+            fallback_pos,
+            pred_game_tick,
+            prev_game_tick,
+            client.game_tick(client.cl_dummy()),
+            client.local_time(),
+            offset_ticks,
+            smooth_tick,
+            smooth_intra,
+        )
+    } else {
+        let c = &gs.clients[client_id];
+        let slot = |t: i32| t.rem_euclid(200) as usize;
+        if smooth_tick > 0
+            && c.pred_tick[slot(smooth_tick - 1)] >= prev_game_tick
+            && c.pred_tick[slot(smooth_tick)] <= pred_game_tick
+        {
+            mix(
+                c.pred_pos[slot(smooth_tick - 1)],
+                c.pred_pos[slot(smooth_tick)],
+                smooth_intra,
+            )
+        } else {
+            let _ = pred_intra;
+            fallback_pos
+        }
+    }
+}
+
+/// Samples fast-input predicted hook position with O(1) air-hook safety.
+pub fn get_fast_input_hook_pos(
+    ctx: &Ctx<'_>,
+    client_id: i32,
+) -> Option<renet_extented::FastHookSample> {
+    let Ok(idx) = usize::try_from(client_id) else {
+        return None;
+    };
+    let gs = &ctx.gs;
+    if idx >= MAX || !gs.clients[idx].is_predicted {
+        return None;
+    }
+    if gs.extented.active_input_pred_mode() == renet_extented::INPUT_PRED_OFF {
+        return None;
+    }
+
+    let d = ctx.dummy();
+    let penv = PredictEnv::from_client(ctx.client);
+    let predict_dummy = penv.predict_dummy(gs);
+    let is_local = client_id == gs.snap.local_client_id
+        || (predict_dummy && client_id == gs.local_ids[1 - d]);
+    if gs.extented.remove_anti != 0 && (is_local || gs.is_local_frozen) {
+        return None;
+    }
+    if !is_local {
+        if !can_predict_remote_fast_input(gs, idx) {
+            return None;
+        }
+        if !renet_extented::immediate_others(&gs.extented) && gs.extented.antiping_improved != 0 {
+            return None;
+        }
+    }
+
+    let move_offset = renet_extented::effective_move_offset_ticks(
+        &gs.extented,
+        &gs.network_timing,
+        !is_local,
+        gs.received_pre_input,
+    );
+    let hook_offset = renet_extented::effective_hook_offset_ticks(
+        &gs.extented,
+        &gs.network_timing,
+        !is_local,
+        gs.received_pre_input,
+    );
+    let c = &gs.clients[idx];
+    renet_extented::sample_fast_input_hook(
+        &c.pred_ring,
+        &c.pred_pos,
+        &c.pred_tick,
+        c.render_pos,
+        ctx.client.pred_game_tick(d),
+        ctx.client.pred_intra_game_tick(d),
+        move_offset,
+        hook_offset,
+    )
 }
 
 /// `mix_polynomial(time, data, samples, amount, init)` with `double` time.
@@ -1539,4 +2443,43 @@ pub fn update_spectator_cursor(ctx: &mut Ctx<'_>) {
     };
     ci.world_target =
         ci.position + (ci.target - target_camera_offset) * zoom + target_camera_offset;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use renet_game::prediction::PredictedEvent;
+
+    #[test]
+    fn regular_world_restore_preserves_handled_predicted_events() {
+        let pos = Vec2::new(128.0, 64.0);
+        let mut predicted = GameWorld::new(1);
+        let mut regular = GameWorld::new(1);
+        let mut restored = GameWorld::new(1);
+        let event = PredictedEvent::new(NETEVENTTYPE_SOUNDWORLD, pos, 0, 42, SOUND_GUN_FIRE);
+        let mut fx = Vec::new();
+
+        predicted.predicted_events.push(event);
+        handle_regular_predicted_events(
+            &mut regular,
+            &mut predicted,
+            0,
+            false,
+            &renet_console::Config::default(),
+            42,
+            50,
+            &mut fx,
+        );
+        restored.copy_world(&mut regular);
+
+        assert_eq!(fx, [PredictionFx::PlayAt(SOUND_GUN_FIRE, pos)]);
+        assert_eq!(restored.predicted_events, predicted.predicted_events);
+        assert!(restored.check_predicted_event_handled(&PredictedEvent::new(
+            NETEVENTTYPE_SOUNDWORLD,
+            pos,
+            -1,
+            42,
+            SOUND_GUN_FIRE,
+        )));
+    }
 }

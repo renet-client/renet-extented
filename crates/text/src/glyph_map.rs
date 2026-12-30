@@ -384,6 +384,10 @@ impl GlyphMap {
         true
     }
 
+    pub(crate) fn faces(&self) -> &[Face] {
+        &self.faces
+    }
+
     pub(crate) fn default_face(&self) -> Option<&Face> {
         self.default_face.map(|f| &self.faces[f])
     }
@@ -456,8 +460,12 @@ impl GlyphMap {
         };
     }
 
+    pub(crate) fn is_default_preset(&self) -> bool {
+        self.selected_face.is_none()
+    }
+
     /// `Clear`: empties the atlas and forgets all glyphs.
-    fn clear(&mut self, gfx: &mut Graphics) {
+    pub(crate) fn clear(&mut self, gfx: &mut Graphics) {
         let dim = self.texture_dimension;
         for texture in 0..NUM_FONT_TEXTURES {
             self.texture_data[texture].fill(0);

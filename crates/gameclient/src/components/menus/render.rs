@@ -48,7 +48,38 @@ impl Menus {
         ui.map_screen();
         ui.ui.set_mouse_slow(false);
 
-        if self.render_frame == 0 {
+        let show_menu_3d = ctx.gs.extented.particles_3d != 0
+            && ctx.gs.extented.particles_3d_in_menu != 0
+            && (client_state == ClientState::Offline || self.menu_active);
+        if show_menu_3d {
+            let screen = ui.screen();
+            let mouse = ui.ui.mouse_pos();
+            let dt = ctx.client.render_frame_time();
+            let ext = ctx.gs.extented.clone();
+            let cursor_pos = if ext.particles_3d_cursor_physics != 0 {
+                Some(renet_game::vmath::Vec2::new(mouse.x, mouse.y))
+            } else {
+                None
+            };
+            ctx.gs.particles_3d.menu.update_and_render(
+                ui.gfx,
+                dt,
+                screen,
+                screen,
+                renet_game::vmath::Vec2::new(
+                    screen.x + screen.w * 0.5,
+                    screen.y + screen.h * 0.5,
+                ),
+                None,
+                cursor_pos,
+                &ext,
+            );
+        } else {
+            ctx.gs.particles_3d.menu.reset();
+        }
+
+        let is_first_frame = self.render_frame == 0;
+        if is_first_frame {
             self.refresh_browser_tab(ctx, true);
             self.render_frame += 1;
         } else if self.render_frame == 1 {
@@ -56,6 +87,26 @@ impl Menus {
             self.render_frame += 1;
         } else {
             self.community_icons.update(ctx, ui.gfx);
+        }
+
+        let browser_visible = Self::is_serverbrowser_visible(
+            client_state,
+            self.show_start,
+            self.menu_active,
+            self.menu_page,
+            self.game_page,
+        );
+        let (should_refresh, was_visible, refreshed_since_hidden) = Self::next_browser_open_refresh(
+            self.browser_was_visible,
+            browser_visible,
+            self.browser_refreshed_since_hidden,
+            is_first_frame,
+            ctx.gs.extented.auto_refresh_browser != 0,
+        );
+        self.browser_was_visible = was_visible;
+        self.browser_refreshed_since_hidden = refreshed_since_hidden;
+        if should_refresh {
+            self.refresh_browser_tab(ctx, true);
         }
 
         // Initially add DDNet as favorite community and select its tab.
@@ -104,10 +155,31 @@ impl Menus {
             self.colors.tabbar_hover = self.colors.tabbar_hover_outgame;
         }
 
+        if client_state == ClientState::Offline && self.show_start && self.popup == POPUP_NONE {
+            if !self.was_show_start {
+                self.start_menu_open_anim = 0.0;
+                self.was_show_start = true;
+            }
+        } else {
+            self.was_show_start = false;
+        }
+        if self.popup != self.last_popup {
+            self.last_popup = self.popup;
+            self.popup_open_anim = if self.popup != POPUP_NONE { 0.0 } else { 1.0 };
+        }
+
         let mut screen = ui.screen();
         if ctx.client.state() != ClientState::DemoPlayback || self.popup != POPUP_NONE {
             screen = screen.margin(10.0);
         }
+
+        let editor_open = self.config_editor.open;
+        let saved_escape = if editor_open {
+            ui.ui.set_enabled(false);
+            ui.ui.consume_hotkey(HOTKEY_ESCAPE)
+        } else {
+            false
+        };
 
         match client_state {
             ClientState::Quitting | ClientState::Restarting => {
@@ -177,6 +249,13 @@ impl Menus {
             }
         }
 
+        if editor_open {
+            ui.ui.set_enabled(true);
+            if saved_escape {
+                ui.ui.set_hotkey(HOTKEY_ESCAPE);
+            }
+        }
+        self.render_config_editor(ui, ctx);
         ui.render_popup_menus();
 
         // Prevent UI elements from being hovered while a key reader is active
@@ -186,6 +265,7 @@ impl Menus {
 
         // Handle this escape hotkey after popup menus
         if !self.show_start
+            && !self.config_editor.open
             && client_state == ClientState::Offline
             && ui.ui.consume_hotkey(HOTKEY_ESCAPE)
         {
@@ -831,7 +911,11 @@ impl Menus {
                 extra_text = localize(
                     "Your nickname '%s' is already used (%d points). Do you still want to use it?",
                 )
-                .replacen("%s", ctx.client.player_name(), 1)
+                .replacen(
+                    "%s",
+                    &crate::gameclient::mask_identity_str(ctx, ctx.client.player_name()),
+                    1,
+                )
                 .replacen("%d", &ctx.client.points().to_string(), 1);
                 top_align = true;
             } else {
@@ -860,9 +944,24 @@ impl Menus {
         if self.popup != POPUP_FIRST_LAUNCH {
             b = b.margin(150.0);
         }
+        let dialog_anim = if ui.ui.anim_config.menu_anim_other {
+            self.popup_open_anim = (self.popup_open_anim + ui.ui.anim.dt() * 6.0).min(1.0);
+            let ease = renet_ui::anim::ease_out_back(self.popup_open_anim);
+            let scale = 0.93 + 0.07 * ease;
+            let w = b.w * scale;
+            let h = b.h * scale;
+            b = UiRect::new(b.x + (b.w - w) * 0.5, b.y + (b.h - h) * 0.5, w, h);
+            let alpha = self.popup_open_anim.clamp(0.0, 1.0);
+            bg_color.a *= alpha;
+            alpha
+        } else {
+            self.popup_open_anim = 1.0;
+            1.0
+        };
 
         // Background
         b.draw(ui.gfx, bg_color, Corners::ALL, 15.0);
+        let _ = dialog_anim;
 
         // Title
         {

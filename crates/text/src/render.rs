@@ -170,6 +170,8 @@ impl std::error::Error for InitError {}
 pub struct TextRender {
     glyph_map: GlyphMap,
     variants: Vec<FontLanguageVariant>,
+    custom_faces: Vec<String>,
+    font_scale: f32,
     render_flags: u32,
     color: ColorRgba,
     outline_color: ColorRgba,
@@ -403,6 +405,8 @@ impl TextRender {
         Ok(TextRender {
             glyph_map,
             variants: Vec::new(),
+            custom_faces: vec![String::from("DejaVu Sans")],
+            font_scale: 1.0,
             render_flags: 0,
             color: DEFAULT_TEXT_COLOR,
             outline_color: DEFAULT_TEXT_OUTLINE_COLOR,
@@ -587,6 +591,64 @@ impl TextRender {
         }
 
         success
+    }
+
+    /// Loads additional font files from `fonts/` and records selectable
+    /// custom face names (`"DejaVu Sans"` followed by discovered custom faces).
+    pub fn load_extra_fonts(&mut self, storage: &dyn Storage, filenames: &[String]) {
+        let base_count = self.glyph_map.faces().len();
+        for file in filenames {
+            let font_name = c_truncate(format!("fonts/{file}"), IO_MAX_PATH_LENGTH);
+            if let Some(data) = read_file(storage, &font_name)
+                && let Some(faces) =
+                    load_font_collection(self.glyph_map.library(), &font_name, Rc::new(data))
+            {
+                for face in faces {
+                    self.glyph_map.add_face(face);
+                }
+            }
+        }
+        let _ = self.glyph_map.add_fallback_face_by_name("DejaVu Sans");
+
+        self.custom_faces.clear();
+        self.custom_faces.push(String::from("DejaVu Sans"));
+        for face in self.glyph_map.faces().iter().skip(base_count) {
+            let family = face.family_name().unwrap_or_default();
+            let style = face.style_name().unwrap_or_default();
+            let name = if style.is_empty() {
+                c_truncate(family, FONT_NAME_SIZE)
+            } else {
+                c_truncate(format!("{family} {style}"), FONT_NAME_SIZE)
+            };
+            if !name.is_empty() && !self.custom_faces.contains(&name) {
+                self.custom_faces.push(name);
+            }
+        }
+    }
+
+    /// Selectable font face names (`"DejaVu Sans"` followed by loaded custom fonts).
+    pub fn custom_faces(&self) -> &[String] {
+        &self.custom_faces
+    }
+
+    /// Switches the default font face and clears the glyph atlas so containers
+    /// re-rasterize with the newly chosen font.
+    pub fn set_custom_face(&mut self, gfx: &mut Graphics, name: &str) {
+        let target = if name.is_empty() { "DejaVu Sans" } else { name };
+        if !self.glyph_map.set_default_face_by_name(target) {
+            let _ = self.glyph_map.set_default_face_by_name("DejaVu Sans");
+        }
+        self.glyph_map.clear(gfx);
+    }
+
+    /// Sets the global UI/client text scale (`0.7..=1.5`) for default-font text
+    /// and clears the glyph atlas when changed.
+    pub fn set_font_scale(&mut self, gfx: &mut Graphics, scale: f32) {
+        let clamped = scale.clamp(0.5, 2.0);
+        if (self.font_scale - clamped).abs() > 1e-4 {
+            self.font_scale = clamped;
+            self.glyph_map.clear(gfx);
+        }
     }
 
     /// `SetFontPreset`.
@@ -1133,7 +1195,12 @@ impl TextRender {
         let fake_to_screen = gfx.screen_size() / screen.size();
         let cursor_x = round_to_int(cursor.x * fake_to_screen.x) as f32 / fake_to_screen.x;
         let cursor_y = round_to_int(cursor.y * fake_to_screen.y) as f32 / fake_to_screen.y;
-        let actual_size = round_truncate(cursor.font_size * fake_to_screen.y);
+        let effective_font_size = if self.glyph_map.is_default_preset() {
+            cursor.font_size * self.font_scale
+        } else {
+            cursor.font_size
+        };
+        let actual_size = round_truncate(effective_font_size * fake_to_screen.y);
         cursor.aligned_font_size = actual_size as f32 / fake_to_screen.y;
         cursor.aligned_line_spacing =
             round_truncate(cursor.line_spacing * fake_to_screen.y) as f32 / fake_to_screen.y;

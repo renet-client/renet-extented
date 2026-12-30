@@ -1414,7 +1414,7 @@ fn tangent_out_id(env: &Envelope, i: usize, c: usize) -> UiId {
 }
 
 impl Editor {
-    fn env_state(&self) -> &EnvelopeEditorState {
+    pub(crate) fn env_state(&self) -> &EnvelopeEditorState {
         &self.map().ed.envelope_editor
     }
 
@@ -1869,6 +1869,7 @@ impl Editor {
                 }
                 bit <<= 1;
             }
+            self.render_ext_envelope_presets(ui, tool_bar);
         }
 
         let editor_id = self.envelope_editor.envelope_editor_id;

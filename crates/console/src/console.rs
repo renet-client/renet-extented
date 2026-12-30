@@ -131,6 +131,8 @@ pub type TeeHistorianFn = Rc<dyn Fn(i32, i32, &str, &ConResult)>;
 pub type UnknownCommandFn = Rc<dyn Fn(&mut Console, &str) -> bool>;
 /// `FCanUseCommandCallback`.
 pub type CanUseCommandFn = Rc<dyn Fn(i32, &CommandInfo) -> bool>;
+/// Optional pre-dispatch hook for shell extensions (`stroke`, `line`, `client_id`, `interpret_semicolons`).
+pub type LineInterceptorFn = Rc<dyn Fn(&mut Console, bool, &str, i32, bool) -> bool>;
 
 /// A command's callback; `Chain` is what `CConsole::Chain` installs
 /// (`Con_Chain` + `CChain`).
@@ -465,6 +467,8 @@ pub struct Console {
     tee_historian: Option<TeeHistorianFn>,
     unknown_command: Option<UnknownCommandFn>,
     can_use_command: Option<CanUseCommandFn>,
+    line_interceptor: Option<LineInterceptorFn>,
+    last_command_ok: bool,
     cheated: bool,
     sink: LogSink,
     /// The config values (`g_Config`). The console reads
@@ -496,6 +500,8 @@ impl Console {
             tee_historian: None,
             unknown_command: None,
             can_use_command: None,
+            line_interceptor: None,
+            last_command_ok: true,
             cheated: false,
             sink: Rc::new(|_: &LogMessage| {}),
             config: Config::default(),
@@ -548,6 +554,16 @@ impl Console {
     /// Where log output goes (the C++ writes to the global logger).
     pub fn set_log_sink(&mut self, sink: LogSink) {
         self.sink = sink;
+    }
+
+    /// Current log sink (used by capture guards).
+    pub fn log_sink(&self) -> LogSink {
+        self.sink.clone()
+    }
+
+    /// Storage handle attached to this console, if any.
+    pub fn storage_handle(&self) -> Option<Rc<dyn ConsoleStorage>> {
+        self.storage.clone()
     }
 
     /// `log_log` from inside the console and its callbacks.
@@ -629,6 +645,16 @@ impl Console {
 
     pub fn set_can_use_command_callback(&mut self, f: Option<CanUseCommandFn>) {
         self.can_use_command = f;
+    }
+
+    /// Installs an optional pre-dispatch hook for `execute_line_stroked`.
+    pub fn set_line_interceptor(&mut self, f: Option<LineInterceptorFn>) {
+        self.line_interceptor = f;
+    }
+
+    /// Whether the last directly executed command succeeded without lookup/parse/access errors.
+    pub fn last_command_ok(&self) -> bool {
+        self.last_command_ok
     }
 
     fn alloc(&mut self, temp: bool) -> usize {
@@ -1058,8 +1084,25 @@ impl Console {
         stroke: bool,
         line: &str,
         client_id: i32,
-        mut interpret_semicolons: bool,
+        interpret_semicolons: bool,
     ) {
+        if let Some(interceptor) = self.line_interceptor.clone()
+            && interceptor(self, stroke, line, client_id, interpret_semicolons)
+        {
+            return;
+        }
+        self.execute_line_direct_stroked(stroke, line, client_id, interpret_semicolons);
+    }
+
+    /// Executes a line through standard DDNet command dispatch without triggering `line_interceptor`.
+    pub fn execute_line_direct_stroked(
+        &mut self,
+        stroke: bool,
+        line: &str,
+        client_id: i32,
+        mut interpret_semicolons: bool,
+    ) -> bool {
+        self.last_command_ok = true;
         let mut s = c_bytes(line.as_bytes());
         if let Some(rest) = s.strip_prefix(b"mc;") {
             interpret_semicolons = true;
@@ -1076,7 +1119,7 @@ impl Console {
                     pos = next;
                     continue;
                 }
-                return;
+                return self.last_command_ok;
             }
             let cmd_name = cstr_at(&result.storage, result.command).to_vec();
             let mask = if client_id == CLIENT_ID_GAME {
@@ -1091,6 +1134,7 @@ impl Console {
                         None => false,
                     };
                     if !handled {
+                        self.last_command_ok = false;
                         let msg = if self.flag_mask & CFGFLAG_CHAT != 0 {
                             format!(
                                 "No such command: {}. Use /cmdlist for a list of all commands.",
@@ -1106,10 +1150,12 @@ impl Console {
                 continue;
             };
             if !self.execute_command(stroke, idx, &mut result) {
-                return;
+                self.last_command_ok = false;
+                return false;
             }
             pos = next;
         }
+        self.last_command_ok
     }
 
     /// `ExecuteCommand`.
@@ -1120,6 +1166,7 @@ impl Console {
             if !stroke {
                 return true;
             }
+            self.last_command_ok = false;
             self.print_std(
                 "console",
                 &trunc_fmt(
@@ -1131,6 +1178,7 @@ impl Console {
             if !stroke {
                 return true;
             }
+            self.last_command_ok = false;
             self.print_std(
                 "console",
                 &trunc_fmt(
@@ -1157,8 +1205,9 @@ impl Console {
             }
             let params = self.cmd(idx).params.clone();
             let error = Self::parse_args(result, params.as_bytes());
-            if error != 0 {
-                let last = as_str(result.last_arg()).to_string();
+                if error != 0 {
+                    self.last_command_ok = false;
+                    let last = as_str(result.last_arg()).to_string();
                 let msg = match error {
                     PARSEARGS_INVALID_INTEGER => format!("{last} is not a valid integer."),
                     PARSEARGS_INVALID_COLOR => format!("{last} is not a valid color."),
@@ -1233,6 +1282,7 @@ impl Console {
                 }
             }
         } else if stroke {
+            self.last_command_ok = false;
             self.print_std(
                 "console",
                 &trunc_fmt(

@@ -319,6 +319,9 @@ impl EngineGraphics for SharedGraphics {
     fn notify_window(&mut self) {
         self.graphics.borrow_mut().notify_window();
     }
+    fn notify_desktop(&mut self, title: &str, message: &str) {
+        self.graphics.borrow_mut().notify_desktop(title, message);
+    }
     fn init(&mut self) -> i32 {
         let mut g = self.graphics.borrow_mut();
         // `IVideo::Current()->NextVideoFrameThread()` after each buffer

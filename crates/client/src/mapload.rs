@@ -159,6 +159,7 @@ impl Client {
 
         if reset_active {
             self.map_download_chunk = 0;
+            self.map_download_requested_chunk = 0;
             self.map_download_sha256 = None;
             self.map_download_crc = 0;
             self.map_download_total_size = -1;

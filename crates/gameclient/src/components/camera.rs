@@ -75,6 +75,17 @@ pub struct Camera {
     last_target_pos: Vec2,
     dyncam_smoothing_speed_bias: f32,
 
+    drift: renet_extented::CameraDriftState,
+    dynamic_fov: renet_extented::DynamicFovZoom,
+    freeze_fov: renet_extented::FreezeFovZoom,
+    freeview_smoothing: renet_extented::FreeviewCameraSmoothing,
+    spectator_transition: renet_extented::SpectatorTransitionState,
+    death_transition: renet_extented::DeathTransitionState,
+    dummy_transition: renet_extented::DummyTransitionState,
+    zoom_smoothing_is_reset: bool,
+    smooth_zoom_mode: bool,
+    smooth_zoom_value: i32,
+
     can_use_camera_info: bool,
     using_auto_spec_camera: bool,
     auto_spec_camera_tooltip: String,
@@ -122,6 +133,16 @@ impl Default for Camera {
             zoom_smoothing_end: 0.0,
             last_target_pos: Vec2::default(),
             dyncam_smoothing_speed_bias: 0.5,
+            drift: renet_extented::CameraDriftState::default(),
+            dynamic_fov: renet_extented::DynamicFovZoom::default(),
+            freeze_fov: renet_extented::FreezeFovZoom::default(),
+            freeview_smoothing: renet_extented::FreeviewCameraSmoothing::default(),
+            spectator_transition: renet_extented::SpectatorTransitionState::default(),
+            death_transition: renet_extented::DeathTransitionState::default(),
+            dummy_transition: renet_extented::DummyTransitionState::default(),
+            zoom_smoothing_is_reset: false,
+            smooth_zoom_mode: false,
+            smooth_zoom_value: 80,
             can_use_camera_info: false,
             using_auto_spec_camera: false,
             auto_spec_camera_tooltip: String::new(),
@@ -168,7 +189,15 @@ pub struct CameraEnv {
     pub render_frame_time: f32,
     pub cursor_target: Vec2,
     pub local_character_pos: Vec2,
+    pub local_alive: bool,
+    pub local_death_seq: u64,
     pub dummy: usize,
+    pub client_state_id: i32,
+    pub demo_paused: bool,
+    pub demo_speed: f32,
+    pub demo_tick: i32,
+    pub tick_speed: i32,
+    pub freeze_frost_level: f32,
 }
 
 impl CameraEnv {
@@ -196,8 +225,15 @@ impl CameraEnv {
         multi_view_active: bool,
     ) -> Self {
         let spec = ctx.gs.snap.spec_info;
+        let state_enum = ctx.client.state();
+        let demo_info = if state_enum == ClientState::DemoPlayback {
+            let d = ctx.client.demo_player().info();
+            (d.info.paused, d.info.speed, d.info.current_tick)
+        } else {
+            (false, 1.0, 0)
+        };
         CameraEnv {
-            state_demo: ctx.client.state() == ClientState::DemoPlayback,
+            state_demo: state_enum == ClientState::DemoPlayback,
             multi_view_active,
             demo_spec_id: ctx.gs.demo_spec_id,
             spec_active: spec.active,
@@ -216,7 +252,25 @@ impl CameraEnv {
             render_frame_time: ctx.client.render_frame_time(),
             cursor_target: ctx.gs.cursor_info.target(),
             local_character_pos: ctx.gs.local_character_pos,
+            local_alive: {
+                let d = ctx.dummy();
+                let lid = ctx.gs.local_ids[d];
+                lid >= 0
+                    && ctx
+                        .gs
+                        .snap
+                        .characters
+                        .get(lid as usize)
+                        .is_some_and(|c| c.active)
+            },
+            local_death_seq: ctx.gs.local_death_seq[ctx.dummy()],
             dummy: ctx.dummy(),
+            client_state_id: state_enum as i32,
+            demo_paused: demo_info.0,
+            demo_speed: demo_info.1,
+            demo_tick: demo_info.2,
+            tick_speed: ctx.client.game_tick_speed(),
+            freeze_frost_level: ctx.gs.freeze_frost.frost_level,
         }
     }
 }
@@ -230,6 +284,16 @@ impl Camera {
 
     pub fn cam_type(&self) -> i32 {
         self.cam_type
+    }
+    /// Underlying zoom level excluding temporary dynamic speed and freeze FOV scaling.
+    pub fn base_zoom(&self) -> f32 {
+        self.dynamic_fov
+            .base_zoom(self.freeze_fov.base_zoom(self.zoom))
+    }
+
+    fn remove_dynamic_fov_zoom(&mut self) {
+        self.zoom = self.freeze_fov.remove(self.zoom);
+        self.zoom = self.dynamic_fov.remove(self.zoom);
     }
     /// `SpectatingPlayer()`.
     pub fn spectating_player(&self) -> bool {
@@ -246,22 +310,43 @@ impl Camera {
     }
 
     fn zoom_progress(&self, current_time: f32) -> f32 {
-        (current_time - self.zoom_smoothing_start)
-            / (self.zoom_smoothing_end - self.zoom_smoothing_start)
+        renet_extented::transition_progress(
+            current_time,
+            self.zoom_smoothing_start,
+            self.zoom_smoothing_end,
+        )
     }
 
-    fn scale_zoom(&mut self, cfg: &Config, env: &CameraEnv, factor: f32) {
-        let current_target = if self.zooming {
-            self.zoom_smoothing_target
-        } else {
-            self.zoom
-        };
+    fn scale_zoom(
+        &mut self,
+        cfg: &Config,
+        env: &CameraEnv,
+        factor: f32,
+        instant_reverse: bool,
+    ) {
+        self.remove_dynamic_fov_zoom();
+        let current_target = renet_extented::zoom_target_base_on_retarget(
+            self.zoom,
+            self.zoom_smoothing_target,
+            factor,
+            self.zooming,
+            instant_reverse,
+            self.zoom_smoothing_is_reset,
+        );
         let smoothness = if env.spec_active && env.multi_view_active {
             cfg.cl_multiview_zoom_smoothness
         } else {
             cfg.cl_smooth_zoom_time
         };
-        self.change_zoom(cfg, env, current_target * factor, smoothness, true);
+        self.change_zoom_ext(
+            cfg,
+            env,
+            current_target * factor,
+            smoothness,
+            true,
+            false,
+            instant_reverse,
+        );
 
         self.auto_spec_camera = false;
     }
@@ -286,17 +371,41 @@ impl Camera {
         smoothness: i32,
         is_user: bool,
     ) {
-        if target > Self::max_zoom_level(cfg, env) || target < Self::min_zoom_level() {
+        self.change_zoom_ext(cfg, env, target, smoothness, is_user, false, false);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn change_zoom_ext(
+        &mut self,
+        cfg: &Config,
+        env: &CameraEnv,
+        target: f32,
+        smoothness: i32,
+        is_user: bool,
+        is_reset: bool,
+        instant_reverse: bool,
+    ) {
+        self.remove_dynamic_fov_zoom();
+        if !target.is_finite()
+            || target > Self::max_zoom_level(cfg, env)
+            || target < Self::min_zoom_level()
+        {
             return;
         }
 
         let now = env.local_time;
+        let use_exp_smooth = self.smooth_zoom_mode && self.smooth_zoom_value > 0;
         let mut current = self.zoom;
         let mut derivative = 0.0f32;
-        if self.zooming {
+        if self.zooming && !use_exp_smooth {
             let progress = self.zoom_progress(now);
             current = self.zoom_smoothing.evaluate(progress);
-            derivative = self.zoom_smoothing.derivative(progress);
+            derivative = renet_extented::zoom_derivative_on_retarget(
+                current,
+                self.zoom_smoothing.derivative(progress),
+                target,
+                is_user && instant_reverse,
+            );
         }
 
         self.zoom_smoothing_target = target;
@@ -304,12 +413,21 @@ impl Camera {
             CubicBezier::with(current, derivative, 0.0, self.zoom_smoothing_target);
         self.zoom_smoothing_start = now;
         self.zoom_smoothing_end = now + smoothness as f32 / 1000.0;
+        self.zoom_smoothing_is_reset = is_reset;
 
         if is_user {
             self.user_zoom_target = target;
         }
 
-        self.zooming = true;
+        self.zooming = if use_exp_smooth {
+            (current - target).abs() > f32::EPSILON
+        } else {
+            self.zoom_smoothing_end > self.zoom_smoothing_start
+        };
+        if !self.zooming {
+            self.zoom = target;
+            self.auto_spec_camera_zooming = false;
+        }
     }
 
     /// `ResetAutoSpecCamera`.
@@ -319,6 +437,23 @@ impl Camera {
 
     /// `UpdateCamera`.
     pub fn update_camera(&mut self, cfg: &Config, env: &CameraEnv, mouse_pos: Vec2) {
+        let ext = renet_extented::ExtentedConfig::default();
+        self.update_camera_with_ext(cfg, &ext, env, mouse_pos, false, Vec2::default());
+    }
+
+    /// `UpdateCamera` with ReNet Extented drift and dynamic FOV.
+    pub fn update_camera_with_ext(
+        &mut self,
+        cfg: &Config,
+        ext: &renet_extented::ExtentedConfig,
+        env: &CameraEnv,
+        mouse_pos: Vec2,
+        has_local_pred: bool,
+        local_vel: Vec2,
+    ) {
+        self.remove_dynamic_fov_zoom();
+        self.smooth_zoom_mode = ext.smooth_zoom != 0;
+        self.smooth_zoom_value = ext.smooth_zoom_smoothness;
         let d = env.dummy;
         // use hardcoded smooth camera for spectating unless player explicitly turn it off
         let mut can_use_camera_info = !env.multi_view_active;
@@ -388,29 +523,43 @@ impl Camera {
             zoom_changed = true;
         }
 
-        // snap zoom when going in and out of spectating
-        if zoom_changed && self.was_spectating != env.spec_active {
+        // snap zoom when going in and out of spectating (unless smooth spec transitions are enabled)
+        if zoom_changed && self.was_spectating != env.spec_active && ext.smooth_spec_transition == 0 {
             self.zoom = self.zoom_smoothing_target;
             self.zooming = false;
         }
 
         if self.zooming {
-            let time = env.local_time;
-            if time >= self.zoom_smoothing_end {
-                self.zoom = self.zoom_smoothing_target;
-                self.zooming = false;
-                self.auto_spec_camera_zooming = false;
+            if ext.smooth_zoom != 0 && ext.smooth_zoom_smoothness > 0 {
+                let next = renet_extented::smooth_log_zoom_step(
+                    self.zoom,
+                    self.zoom_smoothing_target,
+                    env.render_frame_time,
+                    ext.smooth_zoom_smoothness,
+                );
+                self.zoom = next;
+                if next == self.zoom_smoothing_target {
+                    self.zooming = false;
+                    self.auto_spec_camera_zooming = false;
+                }
             } else {
-                let old_level = self.zoom;
-                self.zoom = self.zoom_smoothing.evaluate(self.zoom_progress(time));
-                if (old_level < self.zoom_smoothing_target
-                    && self.zoom > self.zoom_smoothing_target)
-                    || (old_level > self.zoom_smoothing_target
-                        && self.zoom < self.zoom_smoothing_target)
-                {
+                let time = env.local_time;
+                if time >= self.zoom_smoothing_end {
                     self.zoom = self.zoom_smoothing_target;
                     self.zooming = false;
                     self.auto_spec_camera_zooming = false;
+                } else {
+                    let old_level = self.zoom;
+                    self.zoom = self.zoom_smoothing.evaluate(self.zoom_progress(time));
+                    if (old_level < self.zoom_smoothing_target
+                        && self.zoom > self.zoom_smoothing_target)
+                        || (old_level > self.zoom_smoothing_target
+                            && self.zoom < self.zoom_smoothing_target)
+                    {
+                        self.zoom = self.zoom_smoothing_target;
+                        self.zooming = false;
+                        self.auto_spec_camera_zooming = false;
+                    }
                 }
             }
             self.zoom = clamp_f32(
@@ -434,6 +583,30 @@ impl Camera {
             self.dyncam_current_camera_offset[d] = Vec2::new(0.0, 0.0);
             self.can_use_camera_info = can_use_camera_info;
             self.using_auto_spec_camera = using_auto_spec_camera;
+            self.drift.update(
+                env.render_frame_time,
+                ext.camera_drift != 0,
+                ext.camera_drift_amount,
+                ext.camera_drift_smoothness,
+                ext.camera_drift_reverse != 0,
+                false,
+                0.0,
+            );
+            self.zoom = self.dynamic_fov.update_and_apply(
+                env.render_frame_time,
+                self.zoom,
+                ext.dynamic_fov != 0,
+                ext.dynamic_fov_amount,
+                ext.dynamic_fov_smoothness,
+                false,
+                Vec2::default(),
+            );
+            self.zoom = self.freeze_fov.apply(
+                self.zoom,
+                env.freeze_frost_level,
+                ext.freeze_frost_fov,
+                ext.freeze_frost != 0 && env.spec_id >= 0,
+            );
             return;
         }
 
@@ -540,14 +713,51 @@ impl Camera {
         self.dyncam_current_camera_offset[d] = current_camera_offset;
         self.can_use_camera_info = can_use_camera_info;
         self.using_auto_spec_camera = using_auto_spec_camera;
+
+        let can_apply_effects = !env.spec_active && has_local_pred;
+        self.drift.update(
+            env.render_frame_time,
+            ext.camera_drift != 0,
+            ext.camera_drift_amount,
+            ext.camera_drift_smoothness,
+            ext.camera_drift_reverse != 0,
+            can_apply_effects,
+            local_vel.x,
+        );
+        self.zoom = self.dynamic_fov.update_and_apply(
+            env.render_frame_time,
+            self.zoom,
+            ext.dynamic_fov != 0,
+            ext.dynamic_fov_amount,
+            ext.dynamic_fov_smoothness,
+            can_apply_effects,
+            local_vel,
+        );
+        self.zoom = self.freeze_fov.apply(
+            self.zoom,
+            env.freeze_frost_level,
+            ext.freeze_frost_fov,
+            ext.freeze_frost != 0 && (can_apply_effects || (env.spec_active && env.spec_id >= 0)),
+        );
     }
 
     /// `UpdateCamera` with the game client's state.
     pub fn update_camera_ctx(&mut self, ctx: &mut Ctx<'_>) {
         let env = CameraEnv::from_ctx(ctx);
         let cfg = ctx.config().clone();
+        let ext = ctx.gs.extented.clone();
+        let local_id = env.local_ids[env.dummy];
+        let (has_local_pred, local_vel) = if local_id >= 0 {
+            if let Some(c) = ctx.gs.clients.get(local_id as usize) {
+                (true, c.predicted.vel)
+            } else {
+                (false, Vec2::default())
+            }
+        } else {
+            (false, Vec2::default())
+        };
         let mouse = ctx.comps.controls().mouse_pos[env.dummy];
-        self.update_camera(&cfg, &env, mouse);
+        self.update_camera_with_ext(&cfg, &ext, &env, mouse, has_local_pred, local_vel);
     }
 
     /// `OnRender` (the camera update part; it moves the mouse position of
@@ -555,6 +765,19 @@ impl Camera {
     pub fn render(
         &mut self,
         cfg: &Config,
+        env: &CameraEnv,
+        controls: &mut super::controls::Controls,
+        collision_size: (i32, i32),
+    ) {
+        let ext = renet_extented::ExtentedConfig::default();
+        self.render_with_ext(cfg, &ext, env, controls, collision_size);
+    }
+
+    /// `OnRender` with ReNet Extented drift and freeview smoothing.
+    pub fn render_with_ext(
+        &mut self,
+        cfg: &Config,
+        ext: &renet_extented::ExtentedConfig,
         env: &CameraEnv,
         controls: &mut super::controls::Controls,
         collision_size: (i32, i32),
@@ -594,8 +817,32 @@ impl Camera {
                 controls.clamp_mouse_pos(cfg, d, spec_free, collision_size);
                 self.cam_type = CAMTYPE_SPEC;
             }
-            self.center = controls.mouse_pos[d];
+            let fv_snap = renet_extented::FreeviewSnapshot {
+                valid_state: true,
+                spectating: env.spec_active,
+                use_position: env.spec_use_position,
+                freeview: spec_free,
+                client_state: env.client_state_id,
+                dummy: d,
+                is_demo: env.state_demo,
+                demo_paused: env.demo_paused,
+                demo_speed: env.demo_speed,
+                demo_tick: env.demo_tick,
+                tick_speed: env.tick_speed,
+            };
+            self.center = self.freeview_smoothing.update(
+                ext.cinematic_camera != 0,
+                ext.cinematic_camera_smoothness,
+                fv_snap,
+                self.center,
+                controls.mouse_pos[d],
+                env.render_frame_time,
+            );
+            if self.freeview_smoothing.active {
+                self.camera_smoothing = false;
+            }
         } else {
+            self.freeview_smoothing.reset();
             if self.cam_type != CAMTYPE_PLAYER {
                 controls.mouse_pos[d] = self.last_pos[d];
                 controls.mouse_input_type[d] = MouseInputType::Automated;
@@ -606,7 +853,8 @@ impl Camera {
             if env.spec_active {
                 self.center = env.spec_position + self.dyncam_current_camera_offset[d];
             } else {
-                self.center = env.local_character_pos + self.dyncam_current_camera_offset[d];
+                self.center =
+                    env.local_character_pos + self.dyncam_current_camera_offset[d] + self.drift.current_offset;
             }
         }
 
@@ -615,64 +863,149 @@ impl Camera {
             controls.mouse_pos[d] = self.force_freeview_pos;
             self.center = self.force_freeview_pos;
             self.force_freeview = false;
+            self.freeview_smoothing.reset();
         } else {
             self.force_freeview_pos = self.center;
         }
 
         let spec_id = env.spec_id;
 
-        // start smoothing from the current position when the target changes
-        if self.camera_smoothing && spec_id != self.prev_spec_id {
+        if ext.smooth_death_transition != 0 {
+            let death_snap = renet_extented::DeathTransitionSnapshot {
+                valid_state: true,
+                spec_active: env.spec_active,
+                local_alive: env.local_alive,
+                death_seq: env.local_death_seq,
+                client_state: env.client_state_id,
+                dummy: d,
+                is_demo: env.state_demo,
+                demo_paused: env.demo_paused,
+                demo_speed: env.demo_speed,
+                demo_tick: env.demo_tick,
+                tick_speed: env.tick_speed,
+            };
+            let (next_center, active) = self.death_transition.update(
+                true,
+                ext.smooth_death_transition_smoothness,
+                death_snap,
+                self.prev_center,
+                self.center,
+                env.render_frame_time,
+            );
+            if active {
+                self.center = next_center;
+            }
+        } else {
+            self.death_transition.reset();
+        }
+
+        if ext.smooth_spec_transition != 0 {
             self.camera_smoothing = false;
-        }
+            let trans_snap = renet_extented::SpectatorTransitionSnapshot {
+                valid_state: true,
+                spec_active: env.spec_active,
+                multi_view_active: env.multi_view_active,
+                spec_use_position: env.spec_use_position,
+                spec_id: env.spec_id,
+                demo_spec_id: env.demo_spec_id,
+                client_state: env.client_state_id,
+                dummy: d,
+                is_demo: env.state_demo,
+                demo_paused: env.demo_paused,
+                demo_speed: env.demo_speed,
+                demo_tick: env.demo_tick,
+                tick_speed: env.tick_speed,
+            };
+            let (next_center, active) = self.spectator_transition.update(
+                true,
+                ext.smooth_spec_transition_smoothness,
+                trans_snap,
+                self.prev_center,
+                self.center,
+                env.render_frame_time,
+            );
+            if active {
+                self.center = next_center;
+            }
+        } else {
+            self.spectator_transition.reset();
 
-        if env.spec_active
-            && (spec_id != self.prev_spec_id
-                || (self.camera_smoothing && self.camera_smoothing_target != self.center)) // the target is moving during camera smoothing
-            && !(!self.was_spectating && self.center != self.prev_center) // dont smooth when starting to spectate
-            && self.cam_type != CAMTYPE_SPEC
-            && !env.multi_view_active
-        {
-            let now = env.local_time;
-            if !self.camera_smoothing {
-                self.center_before_smoothing = self.prev_center;
+            // start smoothing from the current position when the target changes
+            if self.camera_smoothing && spec_id != self.prev_spec_id {
+                self.camera_smoothing = false;
             }
 
-            let mut derivative = Vec2::new(0.0, 0.0);
+            if env.spec_active
+                && (spec_id != self.prev_spec_id
+                    || (self.camera_smoothing && self.camera_smoothing_target != self.center)) // the target is moving during camera smoothing
+                && !(!self.was_spectating && self.center != self.prev_center) // dont smooth when starting to spectate
+                && self.cam_type != CAMTYPE_SPEC
+                && !env.multi_view_active
+            {
+                let now = env.local_time;
+                if !self.camera_smoothing {
+                    self.center_before_smoothing = self.prev_center;
+                }
+
+                let mut derivative = Vec2::new(0.0, 0.0);
+                if self.camera_smoothing {
+                    let progress = self.camera_smoothing_progress(now);
+                    derivative.x = self.camera_smoothing_bezier_x.derivative(progress);
+                    derivative.y = self.camera_smoothing_bezier_y.derivative(progress);
+                }
+
+                self.camera_smoothing_target = self.center;
+                self.camera_smoothing_bezier_x = CubicBezier::with(
+                    self.center_before_smoothing.x,
+                    derivative.x,
+                    0.0,
+                    self.camera_smoothing_target.x,
+                );
+                self.camera_smoothing_bezier_y = CubicBezier::with(
+                    self.center_before_smoothing.y,
+                    derivative.y,
+                    0.0,
+                    self.camera_smoothing_target.y,
+                );
+
+                if !self.camera_smoothing {
+                    self.camera_smoothing_start = now;
+                    self.camera_smoothing_end = now + cfg.cl_smooth_spectating_time as f32 / 1000.0;
+                }
+
+                if !self.camera_smoothing {
+                    self.camera_smoothing_center = self.prev_center;
+                }
+
+                self.camera_smoothing = true;
+            }
+
             if self.camera_smoothing {
-                let progress = self.camera_smoothing_progress(now);
-                derivative.x = self.camera_smoothing_bezier_x.derivative(progress);
-                derivative.y = self.camera_smoothing_bezier_y.derivative(progress);
+                self.center = self.camera_smoothing_center;
             }
-
-            self.camera_smoothing_target = self.center;
-            self.camera_smoothing_bezier_x = CubicBezier::with(
-                self.center_before_smoothing.x,
-                derivative.x,
-                0.0,
-                self.camera_smoothing_target.x,
-            );
-            self.camera_smoothing_bezier_y = CubicBezier::with(
-                self.center_before_smoothing.y,
-                derivative.y,
-                0.0,
-                self.camera_smoothing_target.y,
-            );
-
-            if !self.camera_smoothing {
-                self.camera_smoothing_start = now;
-                self.camera_smoothing_end = now + cfg.cl_smooth_spectating_time as f32 / 1000.0;
-            }
-
-            if !self.camera_smoothing {
-                self.camera_smoothing_center = self.prev_center;
-            }
-
-            self.camera_smoothing = true;
         }
 
-        if self.camera_smoothing {
-            self.center = self.camera_smoothing_center;
+        if ext.smooth_dummy_transition != 0 {
+            let dummy_snap = renet_extented::DummyTransitionSnapshot {
+                valid_state: true,
+                dummy_connected: env.dummy_connected,
+                client_state: env.client_state_id,
+                dummy: d,
+                is_demo: env.state_demo,
+            };
+            let (next_center, active) = self.dummy_transition.update(
+                true,
+                ext.smooth_dummy_transition_smoothness,
+                dummy_snap,
+                self.prev_center,
+                self.center,
+                env.render_frame_time,
+            );
+            if active {
+                self.center = next_center;
+            }
+        } else {
+            self.dummy_transition.reset();
         }
 
         self.prev_center = self.center;
@@ -685,6 +1018,14 @@ impl Camera {
     /// `OnReset`.
     pub fn reset(&mut self, cfg: &Config) {
         self.camera_smoothing = false;
+        self.drift.reset();
+        self.dynamic_fov.reset();
+        self.freeze_fov.reset();
+        self.freeview_smoothing.reset();
+        self.spectator_transition.reset();
+        self.death_transition.reset();
+        self.dummy_transition.reset();
+        self.zoom_smoothing_is_reset = false;
 
         self.zoom = Self::zoom_steps_to_value((cfg.cl_default_zoom - 10) as f32);
         self.zooming = false;
@@ -916,7 +1257,14 @@ impl Camera {
             zoom_amount *= -1.0;
         }
         let cfg = ctx.config().clone();
-        self.scale_zoom(&cfg, &env, Self::zoom_steps_to_value(zoom_amount));
+        self.smooth_zoom_mode = ctx.gs.extented.smooth_zoom != 0;
+        self.smooth_zoom_value = ctx.gs.extented.smooth_zoom_smoothness;
+        self.scale_zoom(
+            &cfg,
+            &env,
+            Self::zoom_steps_to_value(zoom_amount),
+            ctx.gs.extented.zoom_instant_reverse != 0,
+        );
 
         if env.multi_view_active {
             ctx.comps.multi_view().add_personal_zoom(zoom_amount);
@@ -930,9 +1278,20 @@ impl Component for Camera {
     fn on_render(&mut self, ctx: &mut Ctx<'_>) {
         let env = CameraEnv::from_ctx(ctx);
         let cfg = ctx.config().clone();
+        let ext = ctx.gs.extented.clone();
         let size = (ctx.gs.collision.width(), ctx.gs.collision.height());
         let controls = ctx.comps.controls();
-        self.render(&cfg, &env, controls, size);
+        self.render_with_ext(&cfg, &ext, &env, controls, size);
+    }
+
+    fn on_state_change(&mut self, _ctx: &mut Ctx<'_>, _new: ClientState, _old: ClientState) {
+        self.freeview_smoothing.reset();
+        self.spectator_transition.reset();
+        self.death_transition.reset();
+        self.dummy_transition.reset();
+        self.drift.reset();
+        self.dynamic_fov.reset();
+        self.freeze_fov.reset();
     }
 
     fn on_reset(&mut self, ctx: &mut Ctx<'_>) {
@@ -966,18 +1325,22 @@ impl Component for Camera {
                 let env = CameraEnv::from_ctx(ctx);
                 if cam.zoom_allowed(&env) {
                     let cfg = ctx.config().clone();
+                    cam.smooth_zoom_mode = ctx.gs.extented.smooth_zoom != 0;
+                    cam.smooth_zoom_value = ctx.gs.extented.smooth_zoom_smoothness;
                     if !cam.can_use_auto_spec_camera(&cfg, &env) || !cam.can_use_camera_info {
                         let smoothness = if env.spec_active && env.multi_view_active {
                             cfg.cl_multiview_zoom_smoothness
                         } else {
                             cfg.cl_smooth_zoom_time
                         };
-                        cam.change_zoom(
+                        cam.change_zoom_ext(
                             &cfg,
                             &env,
                             Self::zoom_steps_to_value(target_level - 10.0),
                             smoothness,
                             true,
+                            is_reset,
+                            ctx.gs.extented.zoom_instant_reverse != 0,
                         );
                     } else {
                         cam.user_zoom_target = Self::zoom_steps_to_value(target_level - 10.0);

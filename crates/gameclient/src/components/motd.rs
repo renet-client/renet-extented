@@ -94,6 +94,11 @@ impl Component for Motd {
             return;
         }
 
+        if ctx.gs.extented.hide_join_motd != 0 {
+            self.server_motd_time = 0;
+            return;
+        }
+
         if !self.is_active() {
             return;
         }
@@ -189,7 +194,8 @@ impl Component for Motd {
             }
             self.server_motd_update_time = time_get();
             let motd_time = ctx.config().cl_motd_time;
-            if !self.server_motd.is_empty() && motd_time != 0 {
+            if !self.server_motd.is_empty() && motd_time != 0 && ctx.gs.extented.hide_join_motd == 0
+            {
                 self.server_motd_time =
                     self.server_motd_update_time + time_freq() * motd_time as i64;
             } else {

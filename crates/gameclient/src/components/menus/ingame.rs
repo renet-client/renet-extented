@@ -888,7 +888,7 @@ impl Menus {
                     "{}\nAddress: ddnet://{}\nMy IGN: {}\n",
                     info.name,
                     info.address,
-                    ctx.client.player_name()
+                    crate::gameclient::mask_identity_str(ctx, ctx.client.player_name())
                 );
                 let text = renet_console::cstr::copy_trunc_str(&text, 256);
                 ui.input.set_clipboard_text(&text);
@@ -1149,6 +1149,7 @@ pub struct ControlPagesState {
     player_item_ids: Vec<UiId>,
     tab_buttons: [UiId; 3],
     call_vote_button: UiId,
+    cancel_queued_vote_button: UiId,
     force_vote_button: UiId,
     remove_vote_button: UiId,
     add_vote_button: UiId,
@@ -1176,6 +1177,7 @@ impl Default for ControlPagesState {
                 .collect(),
             tab_buttons: std::array::from_fn(|_| UiId::new_unique()),
             call_vote_button: UiId::new_unique(),
+            cancel_queued_vote_button: UiId::new_unique(),
             force_vote_button: UiId::new_unique(),
             remove_vote_button: UiId::new_unique(),
             add_vote_button: UiId::new_unique(),
@@ -1192,6 +1194,13 @@ impl Default for ControlPagesState {
 /// `str_utf8_find_nocase(haystack, needle) != nullptr`.
 fn find_nocase(haystack: &str, needle: &str) -> bool {
     renet_engine::strutil::utf8_find_nocase(haystack.as_bytes(), needle.as_bytes()).is_some()
+}
+
+fn menu_button_width(ui: &mut UiCtx<'_>, label: &str, min_w: f32, button_h: f32) -> f32 {
+    let v_margin = if button_h >= 20.0 { 4.0 } else { 2.0 };
+    let font_size = (button_h - v_margin).max(1.0) * renet_ui::FONTMOD_HEIGHT;
+    let text_w = ui.text.text_width(ui.gfx, font_size, label, None, -1.0, 0);
+    (text_w + 20.0).max(min_w)
 }
 
 impl Menus {
@@ -1460,6 +1469,10 @@ impl Menus {
         }
 
         // render page
+        if let Some(restored) = ctx.gs.vote_ext.restored_reason.take() {
+            st.callvote_reason_input.set(&restored);
+            st.callvote_reason_input.set_cursor_offset(restored.len());
+        }
         let (main_view, bottom) = main_view.h_split_bottom(super::BUTTON_HEIGHT + 5.0 * 2.0);
         let bottom = bottom.h_margin(5.0);
         let bottom = bottom.h_split_top(5.0).1;
@@ -1491,44 +1504,80 @@ impl Menus {
 
         // call vote
         let bottom = bottom.v_split_right(10.0).0;
-        let (bottom, button) = bottom.v_split_right(120.0);
+        let queue_active = ctx.gs.extented.vote_queue != 0 && ctx.comps.voting().is_voting();
+        let call_label = if queue_active {
+            localize("Queue vote")
+        } else {
+            localize("Call vote")
+        };
+        let call_w = menu_button_width(ui, &call_label, 120.0, bottom.h);
+        let (mut bottom, button) = bottom.v_split_right(call_w);
 
-        if self.do_button_menu_simple(ui, st.call_vote_button, &localize("Call vote"), 0, &button)
-            != 0
+        if self.do_button_menu_simple(ui, st.call_vote_button, &call_label, 0, &button) != 0
             || call
         {
             let reason = st.callvote_reason_input.string().to_owned();
             match st.control_page {
                 ServerControlTab::Settings => {
-                    let num = ctx.comps.voting().num_options() as i32;
-                    if 0 <= st.callvote_selected_option && st.callvote_selected_option < num {
-                        let voting = ctx.comps.voting.take().expect("voting busy");
-                        voting.callvote_option(ctx, st.callvote_selected_option, &reason, false);
-                        ctx.comps.voting = Some(voting);
+                    let voting = ctx.comps.voting.take().expect("voting busy");
+                    if let Some(desc) = voting.option_description(st.callvote_selected_option) {
+                        let desc = desc.to_owned();
+                        if queue_active {
+                            ctx.gs.vote_ext.enqueue(renet_extented::QueuedVote {
+                                kind: renet_extented::VoteCallKind::Option,
+                                value: desc.clone(),
+                                reason: reason.clone(),
+                                display_label: desc,
+                            });
+                        } else {
+                            voting.callvote_option(
+                                ctx,
+                                st.callvote_selected_option,
+                                &reason,
+                                false,
+                            );
+                            ctx.gs.vote_ext.record_call_attempt(&reason);
+                        }
                         if ctx.config().ui_close_window_after_changing_setting != 0 {
                             self.set_active_ui(ui.ui, ctx, false);
                         }
                     }
+                    ctx.comps.voting = Some(voting);
                 }
-                ServerControlTab::KickVote => {
-                    if Self::callvote_player_valid(ctx, st.callvote_selected_player) {
-                        crate::components::voting::Voting::callvote_kick(
-                            ctx,
-                            st.callvote_selected_player,
-                            &reason,
-                            false,
-                        );
-                        self.set_active_ui(ui.ui, ctx, false);
-                    }
-                }
-                ServerControlTab::SpecVote => {
-                    if Self::callvote_player_valid(ctx, st.callvote_selected_player) {
-                        crate::components::voting::Voting::callvote_spectate(
-                            ctx,
-                            st.callvote_selected_player,
-                            &reason,
-                            false,
-                        );
+                ServerControlTab::KickVote | ServerControlTab::SpecVote => {
+                    let is_spec = st.control_page == ServerControlTab::SpecVote;
+                    let pid = st.callvote_selected_player;
+                    if Self::callvote_player_valid(ctx, pid) {
+                        if queue_active {
+                            let name = ctx.gs.clients[pid as usize].name.clone();
+                            let kind = if is_spec {
+                                renet_extented::VoteCallKind::Spectate
+                            } else {
+                                renet_extented::VoteCallKind::Kick
+                            };
+                            let prefix = if is_spec {
+                                localize("Move to spectators")
+                            } else {
+                                localize("Kick")
+                            };
+                            ctx.gs.vote_ext.enqueue(renet_extented::QueuedVote {
+                                kind,
+                                value: pid.to_string(),
+                                reason: reason.clone(),
+                                display_label: format!("{prefix}: {name}"),
+                            });
+                        } else {
+                            if is_spec {
+                                crate::components::voting::Voting::callvote_spectate(
+                                    ctx, pid, &reason, false,
+                                );
+                            } else {
+                                crate::components::voting::Voting::callvote_kick(
+                                    ctx, pid, &reason, false,
+                                );
+                            }
+                            ctx.gs.vote_ext.record_call_attempt(&reason);
+                        }
                         self.set_active_ui(ui.ui, ctx, false);
                     }
                 }
@@ -1536,9 +1585,33 @@ impl Menus {
             st.callvote_reason_input.clear();
         }
 
+        if ctx.gs.vote_ext.queued.is_some() {
+            let cancel_label = localize("Cancel queue");
+            let cancel_w = menu_button_width(ui, &cancel_label, 100.0, bottom.h);
+            let bottom_after_gap = bottom.v_split_right(10.0).0;
+            let (rest, cancel_rect) = bottom_after_gap.v_split_right(cancel_w);
+            bottom = rest;
+            if self.do_button_menu_simple(
+                ui,
+                st.cancel_queued_vote_button,
+                &cancel_label,
+                0,
+                &cancel_rect,
+            ) != 0
+            {
+                ctx.gs.vote_ext.cancel();
+            }
+        }
+
         // render kick reason
-        let bottom = bottom.v_split_right(20.0).0;
-        let (mut bottom, reason) = bottom.v_split_right(200.0);
+        let reason_gap = if bottom.w >= 220.0 {
+            20.0
+        } else {
+            10.0_f32.min(bottom.w.max(0.0))
+        };
+        let bottom = bottom.v_split_right(reason_gap).0;
+        let reason_w = 200.0_f32.min(bottom.w.max(0.0));
+        let (mut bottom, reason) = bottom.v_split_right(reason_w);
         let label = localize("Reason:");
         ui.do_label(
             &reason,
@@ -1548,7 +1621,7 @@ impl Menus {
             &LabelProperties::default(),
         );
         let w = ui.text.text_width(ui.gfx, 14.0, &label, None, -1.0, 0);
-        let reason = reason.v_split_left(w + 10.0).1;
+        let reason = reason.v_split_left((w + 10.0).min(reason.w)).1;
         if ui.input.key_press(KEY_R) && ui.input.modifier_is_pressed() {
             ui.ui.set_active_item(Some(st.callvote_reason_input.id()));
             st.callvote_reason_input.select_all();

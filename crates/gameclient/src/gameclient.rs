@@ -88,6 +88,159 @@ pub fn last_race_tick(gs: &GameState) -> i32 {
     gs.last_race_tick
 }
 
+pub fn is_identity_hidden_client(ctx: &Ctx<'_>, client_id: i32) -> bool {
+    renet_extented::is_identity_hidden_client(
+        &ctx.gs.extented,
+        client_id,
+        ctx.gs.local_ids,
+        ctx.dummy(),
+    )
+}
+
+pub(crate) fn client_skin_gradient_colors(
+    gs: &GameState,
+    cid: usize,
+) -> (renet_graphics::ColorRgba, renet_graphics::ColorRgba) {
+    let info = &gs.clients[cid].render_info;
+    if info.custom_colored_skin {
+        (info.color_body, info.color_feet)
+    } else {
+        (
+            info.blood_color,
+            renet_graphics::ColorRgba::new(1.0, 1.0, 1.0, 1.0),
+        )
+    }
+}
+
+pub(crate) fn gradient_sig(
+    ext: &renet_extented::ExtentedConfig,
+    body: renet_graphics::ColorRgba,
+    feet: renet_graphics::ColorRgba,
+) -> (i32, i32, [u32; 4], [u8; 8]) {
+    let pack = |c: renet_graphics::ColorRgba| -> u32 {
+        (((c.r * 255.0) as u32) << 16) | (((c.g * 255.0) as u32) << 8) | ((c.b * 255.0) as u32)
+    };
+    (
+        ext.nameplate_gradient_mode,
+        ext.nameplate_gradient_color_count,
+        [
+            ext.nameplate_gradient_color1,
+            ext.nameplate_gradient_color2,
+            ext.nameplate_gradient_color3,
+            ext.nameplate_gradient_color4,
+        ],
+        [
+            (pack(body) >> 16) as u8,
+            (pack(body) >> 8) as u8,
+            pack(body) as u8,
+            (pack(feet) >> 16) as u8,
+            (pack(feet) >> 8) as u8,
+            pack(feet) as u8,
+            ext.nameplate_gradient_target as u8,
+            ext.nameplate_gradient_animate_speed as u8,
+        ],
+    )
+}
+
+pub(crate) fn gradient_splits_for_client(
+    ctx: &Ctx<'_>,
+    cid: i32,
+    text: &str,
+    for_clan: bool,
+) -> Option<(Vec<renet_text::TextColorSplit>, f32)> {
+    let ext = &ctx.gs.extented;
+    let enabled = if for_clan {
+        ext.nameplate_gradient_clan != 0
+    } else {
+        ext.nameplate_gradient != 0
+    };
+    if !enabled || text.is_empty() {
+        return None;
+    }
+    let is_demo = ctx.client.state() == ClientState::DemoPlayback;
+    if !renet_extented::applies_to_client(
+        cid,
+        &ctx.gs.local_ids,
+        ctx.gs.snap.spec_info.active,
+        ctx.gs.snap.spec_info.spectator_id,
+        ctx.gs.snap.local_client_id,
+        is_demo,
+        ext.nameplate_gradient_target,
+    ) {
+        return None;
+    }
+    let (body, feet) = usize::try_from(cid)
+        .ok()
+        .filter(|&i| i < ctx.gs.clients.len())
+        .map(|i| client_skin_gradient_colors(ctx.gs, i))
+        .unwrap_or((
+            renet_graphics::ColorRgba::new(1.0, 1.0, 1.0, 1.0),
+            renet_graphics::ColorRgba::new(1.0, 1.0, 1.0, 1.0),
+        ));
+    let phase = renet_extented::animate_phase(
+        ctx.client.global_time() as f64,
+        ext.nameplate_gradient_animate_speed,
+    );
+    let splits = renet_extented::build_animated_text_splits(text, body, feet, ext, phase);
+    Some((splits, phase))
+}
+
+pub fn mask_identity_str(ctx: &Ctx<'_>, text: &str) -> String {
+    if ctx.gs.extented.identity_hide == 0 || ctx.gs.extented.identity_hide_name == 0 {
+        return text.to_owned();
+    }
+    let dummy = ctx.dummy();
+    let main_id = ctx.gs.local_ids[dummy];
+    let dummy_id = ctx.gs.local_ids[1 - dummy];
+    let main_ingame = usize::try_from(main_id)
+        .ok()
+        .and_then(|i| ctx.gs.clients.get(i))
+        .map(|c| c.name.as_str())
+        .unwrap_or("");
+    let dummy_ingame = usize::try_from(dummy_id)
+        .ok()
+        .and_then(|i| ctx.gs.clients.get(i))
+        .map(|c| c.name.as_str())
+        .unwrap_or("");
+    let dummy_cfg_name = ctx.config().dummy_name.as_str();
+    let mut s = renet_extented::mask_identity_text(
+        text,
+        &ctx.gs.extented,
+        ctx.client.player_name(),
+        dummy_cfg_name,
+    );
+    if !main_ingame.is_empty() || !dummy_ingame.is_empty() {
+        s = renet_extented::mask_identity_text(&s, &ctx.gs.extented, main_ingame, dummy_ingame);
+    }
+    s
+}
+
+pub fn apply_identity_hide_tee(
+    ctx: &Ctx<'_>,
+    client_id: i32,
+    ri: &mut renet_render::render_tools::TeeRenderInfo,
+) {
+    if ctx.gs.extented.identity_hide == 0
+        || ctx.gs.extented.identity_hide_skin == 0
+        || !is_identity_hidden_client(ctx, client_id)
+    {
+        return;
+    }
+    let Some(def) = &ctx.gs.default_tee_render_info else {
+        return;
+    };
+    let dummy = ctx.dummy();
+    let default_tri = def.borrow().tee_render_info;
+    if !default_tri.colorable_render_skin.body.is_valid() {
+        return;
+    }
+    ri.sixup[dummy].reset();
+    ri.apply_skin(&default_tri);
+    ri.custom_colored_skin = true;
+    ri.color_body = renet_graphics::ColorRgba::new(1.0, 1.0, 1.0, 1.0);
+    ri.color_feet = renet_graphics::ColorRgba::new(1.0, 1.0, 1.0, 1.0);
+}
+
 /// `CurrentRaceTime()`.
 pub fn current_race_time(ctx: &Ctx<'_>) -> i32 {
     if ctx.gs.last_race_tick < 0 {
@@ -658,6 +811,8 @@ pub fn send_ready_change7(client: &mut Client) {
 
 /// `OnReset()`.
 pub fn on_reset(ctx: &mut Ctx<'_>) {
+    ctx.gs.key_sounds.release_all();
+    ctx.gs.keystrokes_state.reset();
     crate::snapshot::invalidate_snapshot(ctx);
     let gs = &mut *ctx.gs;
 
@@ -693,6 +848,11 @@ pub fn on_reset(ctx: &mut Ctx<'_>) {
 
     gs.predicted_prev_char.reset(None);
     gs.predicted_char.reset(None);
+    gs.received_pre_input = false;
+    gs.snow_render_hook_logic = false;
+    gs.network_timing.reset();
+    gs.auto_margin.reset_samples();
+    gs.predicted_death.reset();
 
     gs.local_tune_zone = [-1; NUM_DUMMIES];
     gs.received_tuning = [false; NUM_DUMMIES];
@@ -701,6 +861,37 @@ pub fn on_reset(ctx: &mut Ctx<'_>) {
     gs.tuning = [renet_game::TuningParams::default(); NUM_DUMMIES];
 
     gs.active_recordings = 0;
+
+    gs.outline_grid.clear();
+    gs.tee_tail.reset();
+    gs.cursor_trail.reset();
+    gs.cursor_click_fx.reset();
+    gs.bind_feed.reset();
+    gs.particles_3d.world.reset();
+    gs.cursor_draw.reset();
+    gs.hammer_hit_fx.reset();
+    gs.death_spawn_fx.reset();
+    gs.hook_fx.reset();
+    gs.weapon_anim.reset();
+    gs.freeze_frost.reset();
+    gs.freeze_world_fx.reset();
+    gs.pistol_fx.reset();
+    gs.tee_elastic.reset();
+    gs.shockwaves.reset();
+    gs.notifications.reset();
+    gs.notifications_last_friend_time = None;
+    gs.vote_ext.reset();
+    gs.desktop_moved_tracker.reset();
+    gs.unpause_move_tracker.reset();
+    gs.close_chat_move_tracker.reset();
+    gs.close_menu_move_tracker.reset();
+    gs.hooked_tracker.reset();
+    gs.freeze_alone_tracker.reset();
+    gs.auto_reply_tracker.reset();
+    gs.mention_bubbles.reset();
+    gs.hook_wheel.reset();
+    gs.pet_state.reset();
+    gs.freeze_kill_tracker.reset();
 
     for c in &mut gs.clients {
         c.reset_fields();
@@ -711,6 +902,7 @@ pub fn on_reset(ctx: &mut Ctx<'_>) {
 
     gs.next_change_info = [-1; NUM_DUMMIES];
     gs.local_ids = [-1; NUM_DUMMIES];
+    gs.local_death_seq = [0; NUM_DUMMIES];
     gs.dummy_input = NetObjPlayerInput::default();
     gs.hammer_input = NetObjPlayerInput::default();
     gs.dummy_fire = 0;
@@ -724,6 +916,11 @@ pub fn on_reset(ctx: &mut Ctx<'_>) {
     gs.game_world.world_config.infinite_ammo = true;
     gs.predicted_world.copy_world(&mut gs.game_world);
     gs.prev_predicted_world.copy_world(&mut gs.predicted_world);
+    gs.regular_predicted_world.copy_world_clean(&gs.game_world);
+    gs.extra_predicted_world.copy_world_clean(&gs.game_world);
+    gs.pred_smoothing_world.copy_world_clean(&gs.game_world);
+    gs.is_local_frozen = false;
+    gs.antiping_prev_game_tick = 0;
 
     gs.snap_entities.clear();
 
@@ -758,6 +955,316 @@ pub fn on_reset(ctx: &mut Ctx<'_>) {
 
     ctx.gs.collision = renet_map::collision::Collision::default();
     ctx.gs.layers = None;
+}
+
+fn update_floating_chat(ctx: &mut Ctx<'_>) {
+    let st = ctx.client.state();
+    if st != ClientState::Online && st != ClientState::DemoPlayback {
+        ctx.gs.floating_chat.reset();
+        return;
+    }
+
+    let enabled = ctx.gs.extented.floating_chat != 0;
+    let dt_s = ctx.client.render_frame_time().max(0.0);
+    ctx.gs.floating_chat.update(dt_s, enabled);
+    if !enabled {
+        return;
+    }
+
+    let (active, is_team, raw_text) = ctx
+        .comps
+        .chat()
+        .as_any()
+        .downcast_ref::<crate::components::chat::Chat>()
+        .map_or((false, false, String::new()), |c| c.floating_typing_state());
+
+    let local_cid = usize::try_from(ctx.gs.snap.local_client_id).ok();
+    let hide_self_fc =
+        ctx.gs.extented.identity_hide != 0 && ctx.gs.extented.identity_hide_messages != 0;
+    let show_self =
+        ctx.gs.extented.floating_chat_self != 0 && !hide_self_fc && st == ClientState::Online;
+    let replace_emote = ctx.gs.extented.floating_chat_replace_emote != 0;
+    let anim_mode = ctx.gs.extented.floating_chat_anim;
+
+    let cfg = ctx.client.config();
+    let packed = if is_team {
+        cfg.cl_message_team_color
+    } else {
+        cfg.cl_message_color
+    };
+    let rgba = renet_console::ColorHSLA::from_packed(packed, false).to_rgba();
+    let local_color = renet_graphics::ColorRgba::new(rgba.x, rgba.y, rgba.z, 1.0);
+    let remote_status_color = renet_graphics::ColorRgba::new(0.88, 0.90, 0.94, 1.0);
+    let preview = if active {
+        renet_extented::format_typing_preview(
+            &raw_text,
+            is_team,
+            &localize("All"),
+            &localize("Team"),
+        )
+    } else {
+        String::new()
+    };
+    let typing_label = if ctx.gs.extented.floating_chat_status_dots_only != 0 {
+        String::new()
+    } else {
+        localize("Typing")
+    };
+
+    for cid in 0..MAX_CLIENTS as usize {
+        let info = ctx.gs.snap.player_infos[cid];
+        let active_char = ctx.gs.snap.characters[cid].active;
+        let cd = &ctx.gs.clients[cid];
+        let remote_chatting = active_char
+            && ctx.gs.snap.characters[cid].cur.player_flags & PLAYERFLAG_CHATTING != 0
+            && !cd.afk;
+        let is_local = info.is_some_and(|p| p.local != 0) || local_cid == Some(cid);
+
+        let wanted = if show_self && active && local_cid == Some(cid) {
+            Some((
+                renet_extented::FloatingStatusKind::LocalTyping,
+                preview.clone(),
+                local_color,
+            ))
+        } else if replace_emote && !is_local && remote_chatting {
+            Some((
+                renet_extented::FloatingStatusKind::RemoteTypingDots,
+                typing_label.clone(),
+                remote_status_color,
+            ))
+        } else {
+            None
+        };
+        ctx.gs.floating_chat.sync_client_status(
+            cid,
+            dt_s,
+            wanted,
+            remote_chatting,
+            anim_mode,
+        );
+    }
+}
+
+fn update_notification_center(ctx: &mut Ctx<'_>) {
+    if ctx.client.state() != ClientState::Online {
+        ctx.gs.notifications.reset();
+        ctx.gs.notifications_last_friend_time = None;
+        return;
+    }
+
+    ctx.gs.notifications.clear_occupied_rects();
+    let dt_s = ctx.client.render_frame_time().max(0.0);
+    let ext = ctx.gs.extented.clone();
+    ctx.gs.notifications.update_with_config(&ext, dt_s);
+
+    update_last_alive_notification(ctx);
+    update_pause_move_notification(ctx, dt_s);
+    update_pause_moved_notification(ctx, dt_s);
+}
+
+fn local_pause_or_spec(ctx: &Ctx<'_>) -> Option<(usize, bool, bool)> {
+    let local_id = ctx.gs.snap.local_client_id;
+    let id = usize::try_from(local_id).ok()?;
+    let client = ctx.gs.clients.get(id)?;
+    if !client.paused && !client.spec {
+        return None;
+    }
+    Some((id, client.paused, client.spec))
+}
+
+fn update_pause_move_notification(ctx: &mut Ctx<'_>, dt_s: f32) {
+    if ctx.gs.extented.notify_center == 0 || ctx.gs.extented.notify_pause_move == 0 {
+        ctx.gs.notifications.pause_tracker.reset();
+        return;
+    }
+
+    let state = local_pause_or_spec(ctx);
+    let can_notify = state.is_some()
+        && !ctx.comps.chat().is_active()
+        && !ctx.comps.menus().is_active();
+    let d = ctx.dummy();
+    let moving = ctx.comps.controls().is_movement_held(d);
+    let delay_ms = ctx.gs.extented.notify_pause_delay_ms;
+    if ctx
+        .gs
+        .notifications
+        .pause_tracker
+        .update(dt_s, can_notify, moving, delay_ms)
+        && let Some((_, _paused, spec)) = state
+    {
+        let (title, body) = if spec {
+            (
+                localize("You are spectating"),
+                localize("Your tee cannot move while spectating"),
+            )
+        } else {
+            (
+                localize("You are paused"),
+                localize("Your tee cannot move while paused"),
+            )
+        };
+        let ext = ctx.gs.extented.clone();
+        ctx.gs.notifications.push(
+            &ext,
+            renet_extented::NotificationRequest {
+                category: renet_extented::NotificationCategory::PauseMove,
+                title,
+                body,
+                visual: renet_extented::NotificationVisual::Icon(
+                    renet_extented::NotificationIcon::Font(renet_ui::font_icon::PAUSE),
+                ),
+                accent_override: None,
+                dedup_key: Some("pause_move".to_owned()),
+                duration_ms_override: None,
+            },
+        );
+    }
+}
+
+fn local_server_coords(ctx: &Ctx<'_>, id: usize) -> Option<[f32; 2]> {
+    let client = ctx.gs.clients.get(id)?;
+    if (client.paused || client.spec) && client.spec_char_present {
+        return Some([client.spec_char.x, client.spec_char.y]);
+    }
+    let ch = ctx.gs.snap.characters.get(id)?;
+    ch.active.then(|| {
+        [
+            ch.cur.character_core.x as f32,
+            ch.cur.character_core.y as f32,
+        ]
+    })
+}
+
+fn update_pause_moved_notification(ctx: &mut Ctx<'_>, dt_s: f32) {
+    if ctx.gs.extented.notify_center == 0 || ctx.gs.extented.notify_pause_pushed == 0 {
+        ctx.gs.notifications.pause_pushed_tracker.reset();
+        return;
+    }
+
+    let state = local_pause_or_spec(ctx);
+    let pos = state.and_then(|(id, _, _)| local_server_coords(ctx, id));
+
+    if ctx
+        .gs
+        .notifications
+        .pause_pushed_tracker
+        .update(dt_s, state.is_some(), pos)
+        && let Some((id, _, spec)) = state
+    {
+        let body = if spec {
+            localize("Your tee moved while spectating")
+        } else {
+            localize("Your tee moved while paused")
+        };
+        let tee = ctx.gs.clients[id].render_info;
+        let ext = ctx.gs.extented.clone();
+        ctx.gs.notifications.push(
+            &ext,
+            renet_extented::NotificationRequest {
+                category: renet_extented::NotificationCategory::PauseMove,
+                title: localize("You are being moved!"),
+                body,
+                visual: renet_extented::NotificationVisual::Tee {
+                    tee: renet_extented::NotificationTee {
+                        payload: tee,
+                        emote: EMOTE_SURPRISE,
+                        facing_x: 0.0,
+                    },
+                    badge: Some(renet_extented::NotificationIcon::Font(
+                        renet_ui::font_icon::TRIANGLE_EXCLAMATION,
+                    )),
+                },
+                accent_override: None,
+                dedup_key: Some("pause_moved".to_owned()),
+                duration_ms_override: None,
+            },
+        );
+    }
+}
+
+pub(crate) fn active_dummy_client_id(ctx: &Ctx<'_>, target_id: i32) -> Option<usize> {
+    if target_id >= 0
+        && target_id == ctx.gs.snap.local_client_id
+        && ctx.client.dummy_connected()
+    {
+        usize::try_from(ctx.gs.local_ids[1 - ctx.dummy()])
+            .ok()
+            .filter(|&did| did != target_id as usize)
+    } else {
+        None
+    }
+}
+
+fn update_last_alive_notification(ctx: &mut Ctx<'_>) {
+    if ctx.gs.extented.notify_center == 0 || ctx.gs.extented.notify_last_alive == 0 {
+        ctx.gs.notifications.last_alive_tracker.reset();
+        return;
+    }
+
+    let gi = ctx.gs.snap.game_info_obj;
+    let spec = ctx.gs.snap.spec_info;
+    let target_id = if spec.active && spec.spectator_id != SPEC_FREEVIEW {
+        spec.spectator_id
+    } else {
+        ctx.gs.snap.local_client_id
+    };
+    let can_check = ctx.gs.game_info.entities_ddrace
+        && gi.is_some_and(|g| g.game_state_flags & GAMESTATEFLAG_GAMEOVER == 0)
+        && target_id >= 0
+        && ctx.gs.snap.characters.get(target_id as usize).is_some_and(|c| c.active);
+    let (active, last_id) = if can_check {
+        let local_team = ctx.gs.teams.team(target_id);
+        let team_ok = ctx.gs.extented.notify_last_alive_team_only == 0 || local_team != 0;
+        if team_ok {
+            let (entries, _) = crate::components::hud::collect_team_freeze_entries(ctx.gs, local_team);
+            let dummy_id = active_dummy_client_id(ctx, target_id);
+            let found = renet_extented::find_last_unfrozen_in_team_filtered(
+                &entries,
+                ctx.gs.extented.notify_last_alive_others != 0,
+                Some(target_id as usize),
+                ctx.gs.extented.notify_last_alive_ignore_dummy != 0,
+                dummy_id,
+            );
+            (true, found)
+        } else {
+            (false, None)
+        }
+    } else {
+        (false, None)
+    };
+
+    if let Some(unfrozen_cid) = ctx.gs.notifications.last_alive_tracker.update(active, last_id)
+        && let Some(client) = ctx.gs.clients.get(unfrozen_cid)
+    {
+        let body = if unfrozen_cid == target_id as usize {
+            localize("You are the last unfrozen player in your team")
+        } else {
+            localize("%s is the last unfrozen player").replacen("%s", &client.name, 1)
+        };
+        let tee = client.render_info;
+        let ext = ctx.gs.extented.clone();
+        ctx.gs.notifications.push(
+            &ext,
+            renet_extented::NotificationRequest {
+                category: renet_extented::NotificationCategory::LastAlive,
+                title: localize("Last alive!"),
+                body,
+                visual: renet_extented::NotificationVisual::Tee {
+                    tee: renet_extented::NotificationTee {
+                        payload: tee,
+                        emote: EMOTE_SURPRISE,
+                        facing_x: 1.0,
+                    },
+                    badge: Some(renet_extented::NotificationIcon::Font(
+                        renet_ui::font_icon::TRIANGLE_EXCLAMATION,
+                    )),
+                },
+                accent_override: None,
+                dedup_key: Some("last_alive".to_owned()),
+                duration_ms_override: None,
+            },
+        );
+    }
 }
 
 /// `UpdatePositions()`.
@@ -832,6 +1339,21 @@ fn update_positions(ctx: &mut Ctx<'_>) {
     crate::prediction::update_rendered_characters(ctx);
 }
 
+fn stretch_scope_for_component(id: crate::component::ComponentId) -> renet_extented::StretchScope {
+    use crate::component::ComponentId::*;
+    match id {
+        Menus | MenuBackground => renet_extented::StretchScope::Menu,
+        Hud | Spectator | InfoMessages | Chat | Broadcast | DebugHud | TouchControls
+        | Scoreboard | Statboard | Motd | ImportantAlert => renet_extented::StretchScope::Hud,
+        Background | MapLayersBackground | ParticlesTrail | ParticlesTrailExtra | Items
+        | Players | MapLayersForeground | ParticlesExplosions | NamePlates | ParticlesExtra
+        | ParticlesGeneral | FreezeBars | DamageInd | Ghost | Emoticon | BindWheel => {
+            renet_extented::StretchScope::World
+        }
+        _ => renet_extented::StretchScope::Native,
+    }
+}
+
 /// `OnRender()`.
 pub fn on_render(ctx: &mut Ctx<'_>) {
     let cfg = ctx.client.config();
@@ -844,10 +1366,16 @@ pub fn on_render(ctx: &mut Ctx<'_>) {
         false,
     )
     .to_rgba();
-    ctx.media
-        .graphics
-        .borrow_mut()
-        .clear(clear.x, clear.y, clear.z, false);
+    let (cc_active, cc_ver, cc_lut) = ctx.gs.color_lut_cache.update(&ctx.gs.extented);
+    {
+        let mut gfx = ctx.media.graphics.borrow_mut();
+        gfx.set_motion_blur(
+            ctx.gs.extented.motion_blur != 0,
+            ctx.gs.extented.motion_blur_strength,
+        );
+        gfx.set_color_lut(cc_active, cc_ver, cc_lut);
+        gfx.clear(clear.x, clear.y, clear.z, false);
+    }
 
     // check if multi view got activated
     let mut mv = ctx.comps.multi_view.take().expect("multiview busy");
@@ -856,6 +1384,8 @@ pub fn on_render(ctx: &mut Ctx<'_>) {
 
     // update the local character and spectate position
     update_positions(ctx);
+    update_notification_center(ctx);
+    update_floating_chat(ctx);
 
     // display warnings
     if ctx.comps.menus().can_display_warning() {
@@ -883,6 +1413,54 @@ pub fn on_render(ctx: &mut Ctx<'_>) {
         }
     }
 
+    {
+        let dt = if is_world_paused(ctx.gs) {
+            0.0
+        } else {
+            ctx.client.render_frame_time() * get_animation_playback_speed(ctx)
+        };
+        let spec = ctx.gs.snap.spec_info;
+        let obs_id = if spec.active && spec.spectator_id >= 0 {
+            spec.spectator_id
+        } else {
+            ctx.gs.local_ids[ctx.dummy()]
+        };
+        let (alive, frozen, rem_ticks) =
+            if (0..renet_protocol::system::MAX_CLIENTS as i32).contains(&obs_id) {
+                let ci = obs_id as usize;
+                let ch = &ctx.gs.snap.characters[ci];
+                let c = &ctx.gs.clients[ci];
+                let is_local = obs_id == ctx.gs.local_ids[0] || obs_id == ctx.gs.local_ids[1];
+                let alive =
+                    c.active && ch.active && c.team != renet_protocol::game::TEAM_SPECTATORS;
+                let freeze_end = if is_local {
+                    c.predicted.freeze_end
+                } else if ch.has_extended_data {
+                    ch.extended_data.freeze_end
+                } else {
+                    c.freeze_end
+                };
+                let cur_tick = if is_local {
+                    ctx.client.pred_game_tick(ctx.dummy())
+                } else {
+                    ctx.client.game_tick(ctx.dummy())
+                };
+                let rem = if freeze_end == -1 {
+                    9999
+                } else if freeze_end > 0 {
+                    (freeze_end - cur_tick).max(0)
+                } else {
+                    0
+                };
+                (alive, freeze_end != 0, rem)
+            } else {
+                (false, false, 0)
+            };
+        ctx.gs
+            .freeze_frost
+            .update(dt, &ctx.gs.extented, obs_id, alive, frozen, rem_ticks);
+    }
+
     // update camera data prior to CControls::OnRender to allow
     // CControls::m_aTargetPos to compensate using camera data
     let mut cam = ctx.comps.camera.take().expect("camera busy");
@@ -891,9 +1469,57 @@ pub fn on_render(ctx: &mut Ctx<'_>) {
 
     crate::prediction::update_spectator_cursor(ctx);
 
-    // render all systems
-    ctx.for_all(|c, ctx| c.on_render(ctx));
-    crate::ui_glue::with_ui(ctx, |ui, _| ui.on_render_tooltip());
+    {
+        let dt = if is_world_paused(ctx.gs) {
+            0.0
+        } else {
+            ctx.client.render_frame_time() * get_animation_playback_speed(ctx)
+        };
+        if dt > 0.0 {
+            ctx.gs.tee_elastic.step_all(dt);
+            ctx.gs.pistol_fx.step(dt, &ctx.gs.outline_grid);
+            ctx.gs.weapon_anim.step_fx(dt);
+        }
+        let cam_center = ctx.comps.camera().center;
+        let cam_zoom = ctx.comps.camera().zoom;
+        let raw_aspect = ctx.media.graphics.borrow().raw_screen_aspect();
+        let world_aspect = renet_extented::stretch_aspect_for_scope(
+            &ctx.gs.extented,
+            renet_extented::StretchScope::World,
+        )
+        .unwrap_or(raw_aspect);
+        let (sw_aspect, sw_waves) = ctx.gs.shockwaves.step_and_pack(
+            dt,
+            cam_center,
+            cam_zoom,
+            world_aspect,
+            ctx.gs.extented.jump_shockwave != 0,
+        );
+        ctx.media
+            .graphics
+            .borrow_mut()
+            .set_shockwaves(sw_aspect, &sw_waves);
+    }
+
+    // render all systems with per-scope aspect stretch overrides
+    ctx.for_all_with_id(|id, c, ctx| {
+        let scope = stretch_scope_for_component(id);
+        let aspect = renet_extented::stretch_aspect_for_scope(&ctx.gs.extented, scope);
+        ctx.media.graphics.borrow_mut().set_aspect_override(aspect);
+        c.on_render(ctx);
+    });
+    {
+        let menu_aspect = renet_extented::stretch_aspect_for_scope(
+            &ctx.gs.extented,
+            renet_extented::StretchScope::Menu,
+        );
+        ctx.media
+            .graphics
+            .borrow_mut()
+            .set_aspect_override(menu_aspect);
+        crate::ui_glue::with_ui(ctx, |ui, _| ui.on_render_tooltip());
+        ctx.media.graphics.borrow_mut().set_aspect_override(None);
+    }
 
     // clear all events/input for this frame
     ctx.client.input.state_mut().clear();
@@ -903,6 +1529,7 @@ pub fn on_render(ctx: &mut Ctx<'_>) {
     // clear new tick flags
     ctx.gs.new_tick = false;
     ctx.gs.new_predicted_tick = false;
+    crate::reshell_glue::step_reshell_frame(ctx, was_new_tick);
 
     if ctx.config().cl_dummy != 0 && !ctx.client.dummy_connected() {
         ctx.client.config_mut().cl_dummy = 0;
@@ -989,6 +1616,43 @@ pub fn on_render(ctx: &mut Ctx<'_>) {
 
 /// `OnInput(Event)`: the input chain.
 pub fn on_input(ctx: &mut Ctx<'_>, event: &InputEvent) {
+    use crate::component::ComponentId;
+    if !cfg!(target_os = "android") {
+        if (event.flags & renet_client::input::FLAG_PRESS) != 0 {
+            let now_ms = renet_net::time::time_get() * 1000 / renet_net::time::time_freq().max(1);
+            if event.key == renet_console::keys::KEY_MOUSE_WHEEL_UP {
+                ctx.gs.keystrokes_state.record_wheel_up(now_ms);
+            } else if event.key == renet_console::keys::KEY_MOUSE_WHEEL_DOWN {
+                ctx.gs.keystrokes_state.record_wheel_down(now_ms);
+            }
+        }
+        {
+            let st = ctx.client.state();
+            let key_ctx = renet_extented::KeySoundContext {
+                in_game: st == ClientState::Online
+                    && ctx.gs.snap.game_info_obj.is_some()
+                    && !ctx.gs.snap.spec_info.active,
+                in_menu: ctx.comps.menus().is_active(),
+                in_chat: ctx.comps.chat().is_active(),
+                in_console: ctx.comps.game_console().is_active(),
+                in_spec: ctx.gs.snap.spec_info.active,
+                in_demo: st == ClientState::DemoPlayback,
+            };
+            let cfg = ctx.client.config().clone();
+            let ext = ctx.gs.extented.clone();
+            let sound = ctx.media.sound.borrow();
+            ctx.gs.key_sounds.on_input(
+                &sound,
+                &ctx.client.storage,
+                &cfg,
+                &ext,
+                key_ctx,
+                event,
+            );
+        }
+    }
+
+    let mut overlay_consumed = false;
     for id in crate::component::INPUT_ORDER {
         // Events with flag `FLAG_RELEASE` must always be forwarded to all
         // components so keys being released can be handled in all
@@ -996,8 +1660,56 @@ pub fn on_input(ctx: &mut Ctx<'_>, event: &InputEvent) {
         let handled = ctx.with_component(id, |c, ctx| c.on_input(ctx, event));
         ctx.run_pending();
         if handled && (event.flags & !FLAG_RELEASE) != 0 {
+            if !matches!(
+                id,
+                ComponentId::Controls | ComponentId::TouchControls | ComponentId::Binds
+            ) {
+                overlay_consumed = true;
+            }
             break;
         }
+    }
+
+    if !overlay_consumed
+        && (event.flags & renet_client::input::FLAG_PRESS) != 0
+        && matches!(
+            event.key,
+            renet_console::keys::KEY_MOUSE_1
+                | renet_console::keys::KEY_MOUSE_2
+                | renet_console::keys::KEY_MOUSE_3
+        )
+        && ctx.gs.extented.cursor_click_fx != 0
+        && matches!(
+            ctx.client.state(),
+            ClientState::Online | ClientState::DemoPlayback
+        )
+        && ctx.gs.snap.game_info_obj.is_some()
+        && ctx.gs.snap.local_character_id.is_some()
+        && !ctx.comps.menus().is_active()
+    {
+        let dummy = ctx.dummy();
+        let center = ctx.comps.camera().center;
+        let target = ctx.comps.controls().target_pos[dummy];
+        let cur_weapon = (0.max(
+            ctx.gs.clients[ctx.gs.snap.local_client_id as usize]
+                .predicted
+                .active_weapon,
+        ) % renet_protocol::game::NUM_WEAPONS) as usize;
+        let s = renet_graphics::Graphics::sprite_scale_of(
+            renet_protocol::data::DATA.weapons.id[cur_weapon].sprite_cursor,
+        );
+        let cal_offset = renet_extented::game_cursor_center_offset(
+            &ctx.gs.extented,
+            64.0 * s.x,
+            64.0 * s.y,
+        );
+        let offset = renet_game::vmath::Vec2::new(
+            target.x - center.x + cal_offset.x,
+            target.y - center.y + cal_offset.y,
+        );
+        let style = ctx.gs.extented.cursor_click_style;
+        let duration_ms = ctx.gs.extented.cursor_click_duration_ms;
+        ctx.gs.cursor_click_fx.spawn(offset, style, duration_ms);
     }
 }
 
@@ -1032,12 +1744,37 @@ pub fn on_update(ctx: &mut Ctx<'_>) {
         .map(Into::into)
         .collect();
     for id in crate::component::INPUT_ORDER {
+        let scope = stretch_scope_for_component(id);
+        let aspect = renet_extented::stretch_aspect_for_scope(&ctx.gs.extented, scope);
+        ctx.media.graphics.borrow_mut().set_aspect_override(aspect);
         if ctx.with_component(id, |c, ctx| c.on_touch_state(ctx, &mut touch)) {
             ctx.client.input.state_mut().clear_touch_deltas();
         }
     }
+    ctx.media.graphics.borrow_mut().set_aspect_override(None);
 
     ctx.comps.controls().mouse_on_action = [false; NUM_DUMMIES];
+
+    if !ctx.client.graphics.window_active() {
+        ctx.gs.key_sounds.release_all();
+    }
+
+    if let Some((tx, ty)) = ctx.gs.pending_editor_test_tile
+        && ctx.client.rcon_authed()
+        && renet_net::addr::net_addr_is_local(&ctx.client.server_address())
+        && ctx.client.state() == ClientState::Online
+        && let Some(cid) = ctx.gs.snap.local_character_id
+        && ctx
+            .gs
+            .snap
+            .characters
+            .get(cid)
+            .is_some_and(|c| c.active)
+    {
+        ctx.gs.pending_editor_test_tile = None;
+        ctx.client.rcon("sv_test_cmds 1");
+        ctx.client.rcon(&format!("move {tx} {ty}"));
+    }
 
     // handle key presses
     let mut events = Vec::new();
@@ -1060,7 +1797,296 @@ pub fn on_update(ctx: &mut Ctx<'_>) {
 
     ctx.for_all(|c, ctx| c.on_update(ctx));
 
+    let online = ctx.client.state() == ClientState::Online;
+    let local_ping = usize::try_from(ctx.gs.snap.local_client_id)
+        .ok()
+        .and_then(|id| ctx.gs.snap.player_infos.get(id).copied().flatten())
+        .map(|info| info.latency);
+    let dt = ctx.client.render_frame_time();
+    update_vote_queue_and_pending(ctx, dt);
+    update_freeze_kill(ctx, dt);
+    update_coordinate_triggers(ctx, dt);
+    update_hooked_desktop_notify(ctx, dt);
+    update_freeze_alone_desktop_notify(ctx, dt);
+    let cur_margin = ctx.client.config().cl_prediction_margin;
+    if let Some(next_margin) = ctx.gs.auto_margin.update(
+        ctx.gs.extented.auto_margin != 0,
+        online,
+        local_ping,
+        dt,
+        cur_margin,
+    ) {
+        ctx.client.config_mut().cl_prediction_margin = next_margin;
+    }
+
     with_local_server(ctx, |ls, ctx| ls.update(ctx));
+}
+
+fn update_vote_queue_and_pending(ctx: &mut Ctx<'_>, dt_s: f32) {
+    if ctx.client.state() != ClientState::Online {
+        ctx.gs.vote_ext.reset();
+        return;
+    }
+    let voting_active = ctx.comps.voting().is_voting();
+    let keep_failed = ctx.gs.extented.keep_failed_vote_reason != 0;
+    let queue_enabled = ctx.gs.extented.vote_queue != 0;
+    if let Some(queued) = ctx
+        .gs
+        .vote_ext
+        .update(dt_s, voting_active, keep_failed, queue_enabled)
+    {
+        crate::components::voting::Voting::dispatch_queued(ctx, &queued);
+    }
+}
+
+fn is_local_player_frozen(ctx: &Ctx<'_>) -> bool {
+    let Ok(id) = usize::try_from(ctx.gs.snap.local_client_id) else {
+        return false;
+    };
+    let Some(c) = ctx.gs.clients.get(id) else {
+        return false;
+    };
+    let Some(ch) = ctx.gs.snap.characters.get(id) else {
+        return false;
+    };
+    if predict(ctx) {
+        c.predicted.freeze_end != 0 || c.deep_frozen
+    } else {
+        c.freeze_end != 0
+            || c.deep_frozen
+            || (ch.has_extended_data && ch.extended_data.freeze_end != 0)
+    }
+}
+
+fn update_freeze_kill(ctx: &mut Ctx<'_>, dt_s: f32) {
+    let enabled = ctx.gs.extented.freeze_kill != 0;
+    let only_on_ground = ctx.gs.extented.freeze_kill_on_ground != 0;
+    let online = ctx.client.state() == ClientState::Online;
+    let not_spec = !ctx.gs.snap.spec_info.active;
+    let local_idx = usize::try_from(ctx.gs.snap.local_client_id).ok();
+    let active_alive = online
+        && not_spec
+        && local_idx.is_some_and(|idx| {
+            ctx.gs.snap.characters.get(idx).is_some_and(|ch| ch.active)
+                && ctx
+                    .gs
+                    .clients
+                    .get(idx)
+                    .is_some_and(|c| c.active && !c.spec && !c.paused)
+        });
+    let is_frozen = active_alive && is_local_player_frozen(ctx);
+    let on_ground = if active_alive && only_on_ground {
+        let idx = local_idx.expect("active_alive checks local_idx");
+        let pos = if predict(ctx) {
+            ctx.gs.clients[idx].predicted.pos
+        } else {
+            let cur = &ctx.gs.snap.characters[idx].cur.character_core;
+            Vec2::new(cur.x as f32, cur.y as f32)
+        };
+        ctx.gs
+            .collision
+            .is_on_ground(pos, renet_game::gamecore::PHYSICAL_SIZE)
+    } else {
+        false
+    };
+    if ctx.gs.freeze_kill_tracker.update(
+        dt_s,
+        enabled,
+        only_on_ground,
+        active_alive,
+        is_frozen,
+        on_ground,
+    ) {
+        send_kill(ctx.client);
+    }
+}
+
+fn update_coordinate_triggers(ctx: &mut Ctx<'_>, dt_s: f32) {
+    if ctx.client.state() != ClientState::Online {
+        ctx.gs.unpause_move_tracker.reset();
+        ctx.gs.close_chat_move_tracker.reset();
+        ctx.gs.close_menu_move_tracker.reset();
+        ctx.gs.desktop_moved_tracker.reset();
+        return;
+    }
+    let pos = usize::try_from(ctx.gs.snap.local_client_id)
+        .ok()
+        .and_then(|id| local_server_coords(ctx, id));
+    let is_frozen = is_local_player_frozen(ctx);
+
+    if ctx.gs.extented.unpause_on_move != 0 {
+        let pause_state = local_pause_or_spec(ctx);
+        let frozen_ok = ctx.gs.extented.unpause_on_move_only_frozen == 0 || is_frozen;
+        if ctx
+            .gs
+            .unpause_move_tracker
+            .update(dt_s, pause_state.is_some() && frozen_ok, pos)
+            && let Some((_, _paused, spec)) = pause_state
+        {
+            let cmd = if spec { "/spec" } else { "/pause" };
+            let mut chat = ctx.comps.chat.take().expect("chat busy");
+            chat.send_chat(ctx, 0, cmd);
+            ctx.comps.chat = Some(chat);
+        }
+    } else {
+        ctx.gs.unpause_move_tracker.reset();
+    }
+
+    if ctx.gs.extented.close_chat_on_move != 0 {
+        let chat_open = ctx.comps.chat().is_active();
+        let frozen_ok = ctx.gs.extented.close_chat_on_move_only_frozen == 0 || is_frozen;
+        if ctx
+            .gs
+            .close_chat_move_tracker
+            .update(dt_s, chat_open && frozen_ok, pos)
+        {
+            let mut chat = ctx.comps.chat.take().expect("chat busy");
+            chat.close_from_move(ctx);
+            ctx.comps.chat = Some(chat);
+        }
+    } else {
+        ctx.gs.close_chat_move_tracker.reset();
+    }
+
+    if ctx.gs.extented.close_menu_on_move != 0 {
+        let menu_open = {
+            let menus = ctx.comps.menus();
+            menus.is_active() && menus.can_display_warning()
+        };
+        let frozen_ok = ctx.gs.extented.close_menu_on_move_only_frozen == 0 || is_frozen;
+        if ctx
+            .gs
+            .close_menu_move_tracker
+            .update(dt_s, menu_open && frozen_ok, pos)
+        {
+            let mut menus = ctx.comps.menus.take().expect("menus busy");
+            menus.set_active(ctx, false);
+            ctx.comps.menus = Some(menus);
+            ctx.media.ui.borrow_mut().close_popup_menus();
+        }
+    } else {
+        ctx.gs.close_menu_move_tracker.reset();
+    }
+
+    let desktop_active = ctx.gs.extented.desktop_notify != 0
+        && ctx.gs.extented.desktop_notify_moved != 0
+        && !ctx.client.graphics.window_active();
+    if ctx
+        .gs
+        .desktop_moved_tracker
+        .update(dt_s, desktop_active, pos)
+    {
+        ctx.client.notify_desktop_event(
+            &localize("Position changed"),
+            &localize("Your tee moved while the window was inactive"),
+        );
+    }
+}
+
+fn update_hooked_desktop_notify(ctx: &mut Ctx<'_>, dt_s: f32) {
+    let active = ctx.client.state() == ClientState::Online
+        && ctx.gs.extented.desktop_notify != 0
+        && ctx.gs.extented.desktop_notify_hooked != 0
+        && !ctx.client.graphics.window_active();
+    if !active {
+        ctx.gs.hooked_tracker.reset();
+        return;
+    }
+    let local_id = ctx.gs.snap.local_client_id;
+    let Ok(local_idx) = usize::try_from(local_id) else {
+        ctx.gs.hooked_tracker.reset();
+        return;
+    };
+    let hooker = ctx.gs.snap.characters.iter().enumerate().find_map(|(i, ch)| {
+        (i != local_idx
+            && ch.active
+            && ch.cur.character_core.hook_state == renet_game::gamecore::HOOK_GRABBED
+            && ch.cur.character_core.hooked_player == local_id)
+            .then_some(i)
+    });
+    if let Some(hid) = ctx.gs.hooked_tracker.update(dt_s, hooker) {
+        let name = ctx.gs.clients[hid].name.clone();
+        let body = if name.is_empty() {
+            localize("A player hooked your tee")
+        } else {
+            localize("%s hooked your tee").replacen("%s", &name, 1)
+        };
+        ctx.client.notify_desktop_event(&localize("Hooked"), &body);
+    }
+}
+
+fn update_freeze_alone_desktop_notify(ctx: &mut Ctx<'_>, dt_s: f32) {
+    let active = ctx.client.state() == ClientState::Online
+        && ctx.gs.extented.desktop_notify != 0
+        && ctx.gs.extented.desktop_notify_freeze_alone != 0
+        && !ctx.client.graphics.window_active();
+    if !active {
+        ctx.gs.freeze_alone_tracker.reset();
+        return;
+    }
+
+    let spec = ctx.gs.snap.spec_info;
+    let local_id = if spec.active && spec.spectator_id != SPEC_FREEVIEW {
+        spec.spectator_id
+    } else {
+        ctx.gs.snap.local_client_id
+    };
+    if local_id < 0 {
+        ctx.gs.freeze_alone_tracker.reset();
+        return;
+    }
+
+    let (cam_center, cam_zoom) = {
+        let cam = ctx.comps.camera();
+        (cam.center, cam.zoom)
+    };
+    let aspect = ctx.media.graphics.borrow().screen_aspect();
+    let world_screen = renet_graphics::screen::map_screen_to_world(
+        cam_center.x,
+        cam_center.y,
+        100.0,
+        100.0,
+        100.0,
+        0.0,
+        0.0,
+        aspect,
+        cam_zoom,
+    );
+
+    let mut players = Vec::new();
+    for cid in 0..MAX_CLIENTS as i32 {
+        if cid == local_id {
+            continue;
+        }
+        let idx = cid as usize;
+        let c = &ctx.gs.clients[idx];
+        let ch = &ctx.gs.snap.characters[idx];
+        if !ch.active || ctx.gs.snap.player_infos[idx].is_none() || c.spec {
+            continue;
+        }
+        let frozen = if cid == ctx.gs.local_ids[0] || cid == ctx.gs.local_ids[1] {
+            c.predicted.freeze_end != 0
+        } else {
+            c.freeze_end != 0 || (ch.has_extended_data && ch.extended_data.freeze_end != 0)
+        };
+        let on_screen =
+            world_screen.inside(renet_graphics::Vec2::new(c.render_pos.x, c.render_pos.y));
+        players.push(renet_extented::ScreenTeeFreezeState {
+            client_id: idx,
+            on_screen,
+            frozen,
+        });
+    }
+
+    if let Some(fid) = ctx.gs.freeze_alone_tracker.update(dt_s, true, &players) {
+        let name = ctx.gs.clients[fid].name.clone();
+        let body = if name.is_empty() {
+            localize("A tee froze with no other alive tees on screen")
+        } else {
+            localize("%s froze with no other alive tees on screen").replacen("%s", &name, 1)
+        };
+        ctx.client.notify_desktop_event(&localize("Tee froze"), &body);
+    }
 }
 
 /// `GameClient()->m_LocalServer` (kept in the game state, outside the
@@ -1109,10 +2135,15 @@ pub fn on_dummy_swap(ctx: &mut Ctx<'_>) {
         controls.input_data[player_or_dummy].hook = 0;
     }
     let prev_dummy_fire = ctx.gs.dummy_input.fire;
+    let previous_dummy_input = ctx.gs.dummy_input;
     let controls = ctx.comps.controls();
     ctx.gs.dummy_input = controls.input_data[1 - cl_dummy];
     controls.input_data[cl_dummy].fire = prev_dummy_fire;
+    ctx.gs.dummy_input = controls.gores[1 - cl_dummy].suspend(&ctx.gs.dummy_input);
+    controls.gores[cl_dummy].resume(&controls.input_data[cl_dummy], &previous_dummy_input);
+    controls.fast_input.inputs[1 - cl_dummy] = ctx.gs.dummy_input;
     ctx.gs.is_dummy_swapping = 1;
+    crate::reshell_glue::emit_reshell_dummy_swap(ctx);
 }
 
 /// `OnSnapInput(pData, Dummy, Force)`.
@@ -1131,12 +2162,14 @@ pub fn on_snap_input(ctx: &mut Ctx<'_>, data: &mut [i32], dummy: bool, force: bo
     let cfg = ctx.client.config();
     let gs = &mut *ctx.gs;
     if cfg.cl_dummy_hammer == 0 {
+        let gores_return = ctx.comps.controls().gores[1 - d].take_suspended_send();
         if gs.dummy_fire != 0 {
             gs.dummy_input.fire = (gs.hammer_input.fire.wrapping_add(1)) & !1;
             gs.dummy_fire = 0;
         }
 
         if !force
+            && !gores_return
             && (gs.dummy_input.direction == 0
                 && gs.dummy_input.jump == 0
                 && gs.dummy_input.hook == 0)
@@ -1273,6 +2306,7 @@ pub fn on_connected(ctx: &mut Ctx<'_>) {
         });
         ctx.run_pending();
     }
+    ctx.gs.outline_grid = renet_extented::OutlineMapGrid::from_collision(&ctx.gs.collision);
     // Ui()->OnReset(): the UI port resets itself
 
     let cm = ctx.client.config_manager.clone();
@@ -1339,6 +2373,7 @@ fn on_game_message(
 
     // TODO: this should be done smarter
     ctx.for_all(|c, ctx| c.on_message(ctx, msg));
+    crate::reshell_glue::emit_reshell_message_events(ctx, msg);
 
     match msg {
         NetMsg::SvReadyToEnter(_) => return true,
@@ -1435,8 +2470,12 @@ fn on_game_message(
             ctx.comps.map_sounds = Some(ms);
         }
         NetMsg::SvPreInput(m) => {
-            ctx.gs.clients[m.owner as usize].pre_inputs[m.intended_tick.rem_euclid(200) as usize] =
-                m.clone();
+            ctx.gs.received_pre_input = true;
+            if (0..MAX_CLIENTS).contains(&m.owner) {
+                let c = &mut ctx.gs.clients[m.owner as usize];
+                c.pre_inputs[m.intended_tick.rem_euclid(200) as usize] = m.clone();
+                c.latest_pre_input = Some(m.clone());
+            }
         }
         NetMsg::SvSaveCode(m) => on_save_code_net_message(ctx, m),
         NetMsg::SvRecord(NetMsgSvRecord {
@@ -1640,6 +2679,359 @@ pub fn chat_store_save(ctx: &mut Ctx<'_>, text: &str) {
         let _ = file.write_all(csv_line(&SAVES_HEADER).as_bytes());
     }
     let _ = file.write_all(csv_line(&columns).as_bytes());
+}
+
+fn register_extented_commands(ctx: &mut Ctx<'_>) {
+    ctx.register(
+        renet_extented::CMD_JUMP_HEIGHT_HOLD_NAME,
+        "",
+        CFGFLAG_CLIENT,
+        "Show jump height indicator while held",
+        |_, r| {
+            let on = r.get_integer(0) != 0;
+            Some(Box::new(move |ctx: &mut Ctx<'_>| {
+                ctx.gs.jump_height_hold = on;
+            }))
+        },
+    );
+    ctx.register(
+        renet_extented::CMD_BG_DRAW_HOLD_NAME,
+        "",
+        CFGFLAG_CLIENT,
+        "Draw in world background at cursor while held",
+        |_, r| {
+            let on = r.get_integer(0) != 0;
+            Some(Box::new(move |ctx: &mut Ctx<'_>| {
+                let slot = usize::from(ctx.config().cl_dummy != 0);
+                ctx.gs
+                    .cursor_draw
+                    .set_input_mode(slot, renet_extented::CursorDrawMode::Draw, on);
+            }))
+        },
+    );
+    ctx.register(
+        renet_extented::CMD_BG_DRAW_ERASE_NAME,
+        "",
+        CFGFLAG_CLIENT,
+        "Erase cursor drawings near cursor while held",
+        |_, r| {
+            let on = r.get_integer(0) != 0;
+            Some(Box::new(move |ctx: &mut Ctx<'_>| {
+                let slot = usize::from(ctx.config().cl_dummy != 0);
+                ctx.gs
+                    .cursor_draw
+                    .set_input_mode(slot, renet_extented::CursorDrawMode::Erase, on);
+            }))
+        },
+    );
+    ctx.register(
+        renet_extented::CMD_BG_DRAW_CLEAR_NAME,
+        "",
+        CFGFLAG_CLIENT,
+        "Clear all cursor drawings",
+        |_, _| {
+            Some(Box::new(|ctx: &mut Ctx<'_>| {
+                ctx.gs.cursor_draw.reset();
+            }))
+        },
+    );
+    ctx.register(
+        renet_extented::CMD_CHAT_FILTER_RELOAD_NAME,
+        "",
+        CFGFLAG_CLIENT,
+        "Reload banned words from renet_bannedwords.txt",
+        |_, _| {
+            Some(Box::new(|ctx: &mut Ctx<'_>| {
+                ctx.gs.chat_filter.reload_for_platform(
+                    &ctx.client.storage,
+                    &ctx.gs.extented.chat_filter_words,
+                );
+            }))
+        },
+    );
+    ctx.register(
+        renet_extented::CMD_CONFIG_UI_EDITOR_NAME,
+        "?r[action_or_filter]",
+        CFGFLAG_CLIENT,
+        "Open or toggle the Config UI Editor (0|1|ddnet|extented|binds|extra|<search>)",
+        |_, r| {
+            let arg = if r.num_arguments() > 0 {
+                Some(r.get_string(0).to_owned())
+            } else {
+                None
+            };
+            Some(Box::new(move |ctx: &mut Ctx<'_>| {
+                use crate::component::ComponentId;
+                let action = renet_extented::parse_editor_command_arg(arg.as_deref());
+                let opened = ctx.with_component(ComponentId::Menus, |c, ctx| {
+                    let Some(menus) = c
+                        .as_any_mut()
+                        .downcast_mut::<crate::components::menus::Menus>()
+                    else {
+                        return false;
+                    };
+                    let was_open = menus.config_editor.open;
+                    match action {
+                        renet_extented::ConfigEditorCommandAction::Toggle => {
+                            menus.config_editor.open = !menus.config_editor.open;
+                        }
+                        renet_extented::ConfigEditorCommandAction::Open => {
+                            menus.config_editor.open = true;
+                        }
+                        renet_extented::ConfigEditorCommandAction::Close => {
+                            menus.config_editor.open = false;
+                        }
+                        renet_extented::ConfigEditorCommandAction::OpenSource(src) => {
+                            menus.config_editor.source = src;
+                            menus.config_editor.open = true;
+                        }
+                        renet_extented::ConfigEditorCommandAction::OpenWithSearch(query) => {
+                            menus.config_editor.set_search_query(&query);
+                            menus.config_editor.open = true;
+                        }
+                    }
+                    if menus.config_editor.open {
+                        menus.config_editor.mark_disk_dirty();
+                        ctx.media.ui.borrow_mut().suppress_hover_sound();
+                    } else if was_open
+                        && !menus.menu_active
+                        && ctx.client.state() == renet_client::ClientState::Online
+                    {
+                        ctx.client.input.mouse_mode_relative();
+                    }
+                    menus.config_editor.open
+                });
+                if opened {
+                    crate::with_slot!(ctx, game_console, |c, cx| c.close_console(cx));
+                }
+            }))
+        },
+    );
+    ctx.register(
+        "add_profile",
+        "i[body] i[feet] i[flag] i[emote] s[skin] s[name] s[clan]",
+        CFGFLAG_CLIENT,
+        "Add a tee profile",
+        |_, r| {
+            let entry = renet_extented::ProfileEntry {
+                body_color: r.get_integer(0),
+                feet_color: r.get_integer(1),
+                country_flag: r.get_integer(2),
+                emote: r.get_integer(3),
+                skin_name: r.get_string(4).to_owned(),
+                name: r.get_string(5).to_owned(),
+                clan: r.get_string(6).to_owned(),
+            };
+            Some(Box::new(move |ctx: &mut Ctx<'_>| {
+                if ctx.gs.extented.profiles.len() < renet_extented::MAX_PROFILES {
+                    ctx.gs.extented.profiles.push(entry);
+                    ctx.gs.extented.save(&ctx.client.storage);
+                }
+            }))
+        },
+    );
+
+    for spec in renet_extented::EXTENTED_COMMANDS {
+        let name = spec.name;
+        let kind = spec.kind;
+        ctx.register(name, spec.console_params(), CFGFLAG_CLIENT, spec.help, move |_, r| {
+            let arg = if r.num_arguments() > 0 {
+                Some(match kind {
+                    renet_extented::CommandValueKind::Text => r.get_string(0).to_owned(),
+                    _ => r.get_integer(0).to_string(),
+                })
+            } else {
+                None
+            };
+            Some(Box::new(move |ctx: &mut Ctx<'_>| {
+                apply_extented_console_command(ctx, name, kind, arg.as_deref());
+            }))
+        });
+    }
+    crate::reshell_glue::register_reshell_commands(ctx);
+    let flag = ctx.gs.reshell_enabled_flag.clone();
+    flag.set(ctx.gs.extented.console_reshell != 0);
+    crate::reshell_glue::install_reshell_hooks(ctx, flag);
+
+    let extra_names: Vec<&'static str> = renet_extented::EXTENTED_COMMANDS
+        .iter()
+        .map(|s| s.name)
+        .chain(renet_extented::EXTENTED_STROKE_COMMANDS.iter().copied())
+        .collect();
+    let cmds = ctx.cmds.clone();
+    let mut cfg_mgr = ctx.client.config_manager.borrow_mut();
+    cfg_mgr.register_extra_setting_names(&extra_names);
+    cfg_mgr.set_extra_toggle_callback(std::rc::Rc::new(
+        move |_console, is_stroke, stroke_on, name, v1, v2| {
+            let is_re_var = renet_extented::EXTENTED_COMMANDS
+                .iter()
+                .any(|s| s.name == name);
+            let is_re_stroke = renet_extented::EXTENTED_STROKE_COMMANDS
+                .iter()
+                .any(|&s| s == name);
+            if !is_re_var && !is_re_stroke {
+                return false;
+            }
+            let name_owned = name.to_owned();
+            let v1_owned = v1.to_owned();
+            let v2_owned = v2.to_owned();
+            cmds.push_ctx(move |ctx| {
+                apply_extented_toggle(ctx, is_stroke, stroke_on, &name_owned, &v1_owned, &v2_owned);
+            });
+            true
+        },
+    ));
+}
+
+fn apply_extented_toggle(
+    ctx: &mut Ctx<'_>,
+    is_stroke: bool,
+    stroke_on: bool,
+    name: &str,
+    v1: &str,
+    v2: &str,
+) {
+    if let Some(spec) = renet_extented::EXTENTED_COMMANDS
+        .iter()
+        .find(|s| s.name == name)
+    {
+        let target = if is_stroke {
+            if stroke_on { v1 } else { v2 }
+        } else {
+            let cur_raw = ctx.gs.extented.get_value_string(spec.name).unwrap_or_default();
+            let is_eq = match spec.kind {
+                renet_extented::CommandValueKind::Bool
+                | renet_extented::CommandValueKind::Int { .. }
+                | renet_extented::CommandValueKind::Choice { .. } => {
+                    let cur_i = cur_raw.parse::<i32>().ok();
+                    let v1_i = renet_console::cstr::str_toint(v1.as_bytes());
+                    cur_i.is_some() && cur_i == v1_i
+                }
+                renet_extented::CommandValueKind::Color => {
+                    let cur_u = cur_raw.parse::<u32>().ok();
+                    let v1_u = renet_console::color::console_color_parse(v1.as_bytes(), 0.0)
+                        .map(|h| h.pack_lighting(0.0, false));
+                    cur_u.is_some() && cur_u == v1_u
+                }
+                renet_extented::CommandValueKind::Text => cur_raw == v1,
+            };
+            if is_eq { v2 } else { v1 }
+        };
+        let normalized = match spec.kind {
+            renet_extented::CommandValueKind::Color => {
+                match renet_console::color::console_color_parse(target.as_bytes(), 0.0) {
+                    Some(hsla) => hsla.pack_lighting(0.0, false).to_string(),
+                    None => {
+                        ctx.client.console.log_error(
+                            "config",
+                            &format!("{target} is not a valid color."),
+                        );
+                        return;
+                    }
+                }
+            }
+            renet_extented::CommandValueKind::Bool
+            | renet_extented::CommandValueKind::Int { .. }
+            | renet_extented::CommandValueKind::Choice { .. } => {
+                match renet_console::cstr::str_toint(target.as_bytes()) {
+                    Some(val) => val.to_string(),
+                    None => {
+                        ctx.client.console.log_error(
+                            "config",
+                            &format!("{target} is not a valid integer."),
+                        );
+                        return;
+                    }
+                }
+            }
+            renet_extented::CommandValueKind::Text => target.to_owned(),
+        };
+        apply_extented_console_command(ctx, spec.name, spec.kind, Some(&normalized));
+        return;
+    }
+
+    if let Some(&stroke_cmd) = renet_extented::EXTENTED_STROKE_COMMANDS
+        .iter()
+        .find(|&&s| s == name)
+    {
+        let v1_on = renet_console::cstr::str_toint(v1.as_bytes()).unwrap_or(0) != 0;
+        let v2_on = renet_console::cstr::str_toint(v2.as_bytes()).unwrap_or(0) != 0;
+        let target_on = if is_stroke {
+            if stroke_on { v1_on } else { v2_on }
+        } else {
+            let cur_on = ctx.gs.toggled_re_strokes.contains(stroke_cmd);
+            if cur_on == v1_on { v2_on } else { v1_on }
+        };
+        if target_on {
+            ctx.gs.toggled_re_strokes.insert(stroke_cmd.to_owned());
+        } else {
+            ctx.gs.toggled_re_strokes.remove(stroke_cmd);
+        }
+        ctx.client.console.execute_line_direct_stroked(
+            target_on,
+            stroke_cmd,
+            renet_console::console::CLIENT_ID_UNSPECIFIED,
+            false,
+        );
+    }
+}
+
+fn apply_extented_console_command(
+    ctx: &mut Ctx<'_>,
+    name: &'static str,
+    kind: renet_extented::CommandValueKind,
+    arg: Option<&str>,
+) {
+    let Some(raw) = arg else {
+        let val = ctx.gs.extented.get_value_string(name).unwrap_or_default();
+        let line = format!(
+            "{name}: {val} ({})",
+            renet_extented::format_console_domain(kind)
+        );
+        ctx.client.console.print(
+            renet_console::OUTPUT_LEVEL_STANDARD,
+            "extented",
+            &crate::util::str_copy(&line, 256),
+            renet_console::CONSOLE_DEFAULT_COLOR,
+        );
+        return;
+    };
+    if let Err(err) = ctx.gs.extented.apply_key_value(name, raw) {
+        ctx.client.console.print(
+            renet_console::OUTPUT_LEVEL_STANDARD,
+            "extented",
+            &crate::util::str_copy(&err, 256),
+            renet_console::CONSOLE_DEFAULT_COLOR,
+        );
+        return;
+    }
+    ctx.gs.extented.save(&ctx.client.storage);
+    if (name == "re_chat_filter" && ctx.gs.extented.chat_filter != 0)
+        || name == "re_chat_filter_words"
+    {
+        ctx.gs.chat_filter.reload_for_platform(
+            &ctx.client.storage,
+            &ctx.gs.extented.chat_filter_words,
+        );
+    }
+    if (name == "re_custom_font" || name == "re_font_size")
+        && let Some(text) = ctx.media.text.clone()
+    {
+        let mut g = ctx.media.graphics.borrow_mut();
+        let mut tr = text.borrow_mut();
+        if name == "re_custom_font" {
+            tr.set_custom_face(&mut g, &ctx.gs.extented.custom_font);
+        } else {
+            tr.set_font_scale(&mut g, ctx.gs.extented.font_size as f32 / 100.0);
+        }
+        ctx.cmds.push_top(|gc, client| client.on_window_resize(gc));
+    } else if name.starts_with("re_identity_hide") {
+        ctx.cmds.push_top(|gc, client| client.on_window_resize(gc));
+    } else if name == "re_resh" {
+        ctx.gs
+            .reshell_enabled_flag
+            .set(ctx.gs.extented.console_reshell != 0);
+    }
 }
 
 impl EngineGameClient for GameClient {
@@ -1858,6 +3250,8 @@ impl EngineGameClient for GameClient {
             })
         });
 
+        register_extented_commands(&mut ctx);
+
         ctx.chain("cl_dummy", |_, r| {
             (r.num_arguments() > 0).then(|| {
                 Box::new(|ctx: &mut Ctx<'_>| {
@@ -2004,6 +3398,10 @@ impl EngineGameClient for GameClient {
     }
 
     fn on_dummy_disconnect(&mut self, client: &mut Client) {
+        if let Some(controls) = &mut self.comps.controls {
+            controls.gores[1].reset(&controls.input_data[1]);
+            controls.pending_auto_hammer[1] = true;
+        }
         let gs = &mut self.gs;
         gs.local_ids[1] = -1;
         gs.ddrace_msg_sent[1] = false;
@@ -2094,6 +3492,7 @@ impl EngineGameClient for GameClient {
 
         // then change the state
         ctx.for_all(|c, ctx| c.on_state_change(ctx, new, old));
+        crate::reshell_glue::emit_reshell_state_event(&mut ctx, new, old);
         drop(ctx);
         self.process_pending(client);
     }
@@ -2114,7 +3513,12 @@ impl EngineGameClient for GameClient {
             cmds,
         };
         ctx.for_all(|c, ctx| c.on_shutdown(ctx));
+        crate::components::menus::sync_extented_binds(&mut ctx);
+        ctx.gs.extented.save(&ctx.client.storage);
         with_local_server(&mut ctx, |ls, ctx| ls.kill_server(ctx.client));
+        drop(ctx);
+        // drop editor while graphics and sound are still active
+        self.editor = None;
     }
 
     fn on_enter_game(&mut self, _client: &mut Client) {}
@@ -2152,6 +3556,51 @@ impl EngineGameClient for GameClient {
         crate::prediction::on_predict(&mut self.ctx(client));
     }
 
+    fn check_fast_input(&mut self, client: &mut Client) -> bool {
+        if self.gs.extented.active_input_pred_mode() == renet_extented::INPUT_PRED_OFF {
+            return false;
+        }
+        let ctx = self.ctx(client);
+        let mut controls = ctx.comps.controls.take().expect("controls busy");
+        let changed = controls.check_new_input(&ctx);
+        ctx.gs.fast_inputs = controls.fast_input.inputs;
+        ctx.comps.controls = Some(controls);
+        changed
+    }
+
+    fn on_network_timing_sample(&mut self, rtt_ms: f32, input_margin_ms: f32) {
+        self.gs
+            .network_timing
+            .update_input_timing(rtt_ms, input_margin_ms);
+    }
+
+    fn on_snapshot_arrival(
+        &mut self,
+        now_ticks: i64,
+        freq: i64,
+        tick_delta: i32,
+        tick_speed: i32,
+        dummy: usize,
+    ) {
+        self.gs
+            .network_timing
+            .update_snapshot_arrival(now_ticks, freq, tick_delta, tick_speed, dummy as i32);
+        if let Ok(lid) = usize::try_from(self.gs.snap.local_client_id)
+            && let Some(Some(info)) = self.gs.snap.player_infos.get(lid)
+        {
+            self.gs.network_timing.update_ping_sample(info.latency);
+        }
+    }
+
+    fn always_repredict(&self) -> bool {
+        self.gs.extented.always_repredict != 0
+    }
+
+    fn fast_map_download_window(&self) -> Option<i32> {
+        (self.gs.extented.fast_map_download != 0)
+            .then_some(self.gs.extented.fast_map_download_window)
+    }
+
     fn on_activate_editor(&mut self, client: &mut Client) {
         // OnRelease
         let mut ctx = self.ctx(client);
@@ -2160,13 +3609,18 @@ impl EngineGameClient for GameClient {
 
     fn editor_on_update(&mut self, client: &mut Client) {
         if let Some(editor) = &mut self.editor {
+            editor.ext.cfg = renet_extented::EditorExtConfig::from_extented(&self.gs.extented);
             let ls = &mut self.gs.local_server;
             editor.with_local_server(ls, |editor| editor.on_update(client));
+            if let Some(tile) = editor.ext.pending_test_tile.take() {
+                self.gs.pending_editor_test_tile = Some(tile);
+            }
         }
     }
 
     fn editor_on_render(&mut self, client: &mut Client) {
         if let Some(editor) = &mut self.editor {
+            editor.ext.cfg = renet_extented::EditorExtConfig::from_extented(&self.gs.extented);
             // what `CEditor::RenderIngameEntities` reads from `CGameClient`
             let skin = &self.gs.game_skin;
             let (items_quad_container_index, door_head_offset) = self
@@ -2201,6 +3655,9 @@ impl EngineGameClient for GameClient {
             editor.ingame_camera_center = renet_graphics::Vec2::new(center.x, center.y);
             let ls = &mut self.gs.local_server;
             editor.with_local_server(ls, |editor| editor.on_render(client));
+            if let Some(tile) = editor.ext.pending_test_tile.take() {
+                self.gs.pending_editor_test_tile = Some(tile);
+            }
         }
     }
 
@@ -2289,7 +3746,7 @@ impl EngineGameClient for GameClient {
         let zoom = if camera.zooming {
             camera.zoom_smoothing_target
         } else {
-            camera.zoom
+            camera.base_zoom()
         };
         let cfg = client.config();
         let deadzone = camera.deadzone(cfg);
@@ -2322,5 +3779,315 @@ impl EngineGameClient for GameClient {
         conn: usize,
     ) -> Result<Snapshot, i32> {
         crate::sixup_snapshot::on_demo_rec_snap7(&mut self.ctx(client), from, conn)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+    use std::sync::Arc;
+
+    use renet_client::{Client, GameClient as EngineGameClient, HeadlessInput};
+    use renet_console::config::ConfigManager;
+    use renet_console::{CFGFLAG_CLIENT, CLIENT_ID_UNSPECIFIED, Console};
+    use renet_engine::storage::Storage;
+
+    use super::GameClient;
+    use crate::headless::{NullBackend, SharedGraphics, SharedSound};
+    use crate::text_storage::TextStorage;
+
+    #[test]
+    fn re_console_commands_update_extented_config_and_save() {
+        let tmp = std::env::temp_dir().join(format!(
+            "renet_ext_cmd_test_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).expect("mkdir temp");
+        let tmp_str = tmp.to_str().expect("utf8 path");
+        let mut raw_storage = Storage::default();
+        assert!(raw_storage.add_path(tmp_str));
+        let storage = Arc::new(raw_storage);
+        let mut console = Console::new(CFGFLAG_CLIENT);
+        let config_manager = ConfigManager::init(&mut console);
+        let graphics = Rc::new(RefCell::new(renet_graphics::Graphics::new(
+            renet_graphics::GfxConfig::default(),
+            Box::new(NullBackend),
+            Some(Box::new(TextStorage(storage.clone()))),
+        )));
+        let sound = Rc::new(RefCell::new(renet_sound::Sound::new(
+            Box::new(renet_sound::device::NullBackend),
+            None,
+        )));
+        let engine_text = Rc::new(RefCell::new(None));
+        let mut client = Client::new(
+            console,
+            config_manager,
+            storage,
+            Box::new(SharedGraphics::new(graphics.clone(), engine_text.clone())),
+            Box::new(SharedSound {
+                sound,
+                device: false,
+            }),
+            Box::new(HeadlessInput::default()),
+        );
+        let media = crate::Media {
+            graphics,
+            text: None,
+            create_text: false,
+            sound: Rc::new(RefCell::new(renet_sound::Sound::new(
+                Box::new(renet_sound::device::NullBackend),
+                None,
+            ))),
+            render_tools: RefCell::new(None),
+            ui: RefCell::new(renet_ui::Ui::new()),
+            engine_text,
+        };
+        let mut game = GameClient::new(media);
+        client.register_commands();
+        GameClient::on_console_init(&mut game, &mut client);
+
+        client.console.execute_line("re_fast_input 1", CLIENT_ID_UNSPECIFIED, false);
+        client.console.execute_line("re_fast_input_amount 35", CLIENT_ID_UNSPECIFIED, false);
+        client.console.execute_line("re_hammer_mode 2", CLIENT_ID_UNSPECIFIED, false);
+        client.console.execute_line("re_custom_font Inter", CLIENT_ID_UNSPECIFIED, false);
+        client.console.execute_line_stroked(true, "+re_jump_height", CLIENT_ID_UNSPECIFIED, false);
+        game.process_pending(&mut client);
+
+        assert_eq!(game.gs.extented.fast_input, 1);
+        assert_eq!(game.gs.extented.fast_input_amount, 35);
+        assert_eq!(game.gs.extented.hammer_mode, 2);
+        assert_eq!(game.gs.extented.custom_font, "Inter");
+        assert!(game.gs.jump_height_hold);
+
+        client.console.execute_line_stroked(false, "+re_jump_height", CLIENT_ID_UNSPECIFIED, false);
+        game.process_pending(&mut client);
+        assert!(!game.gs.jump_height_hold);
+
+        client.console.execute_line("re_frozen_tees 1", CLIENT_ID_UNSPECIFIED, false);
+        client.console.execute_line("re_frozen_tees_layout 2", CLIENT_ID_UNSPECIFIED, false);
+        client.console.execute_line_stroked(true, "+re_bg_draw", CLIENT_ID_UNSPECIFIED, false);
+        game.process_pending(&mut client);
+        assert_eq!(game.gs.extented.frozen_tees, 1);
+        assert_eq!(game.gs.extented.frozen_tees_layout, 2);
+        client.console.execute_line_stroked(false, "+re_bg_draw", CLIENT_ID_UNSPECIFIED, false);
+        client.console.execute_line("re_bg_draw_clear", CLIENT_ID_UNSPECIFIED, false);
+        game.process_pending(&mut client);
+        assert_eq!(game.gs.cursor_draw.stroke_count(), 0);
+
+        // Verify toggling cursor off while scoreboard is active and always-cursor is enabled.
+        client.console.execute_line("bind lalt toggle_scoreboard_cursor", CLIENT_ID_UNSPECIFIED, false);
+        client.console.execute_line("re_scoreboard_always_cursor 1", CLIENT_ID_UNSPECIFIED, false);
+        client.console.execute_line_stroked(true, "+scoreboard", CLIENT_ID_UNSPECIFIED, false);
+        game.process_pending(&mut client);
+        {
+            let mut ctx = game.ctx(&mut client);
+            ctx.with_component(crate::component::ComponentId::Menus, |c, _ctx| {
+                let m = c
+                    .as_any_mut()
+                    .downcast_mut::<crate::components::menus::Menus>()
+                    .expect("menus");
+                m.menu_active = false;
+            });
+            ctx.with_component(crate::component::ComponentId::Scoreboard, |c, ctx| {
+                let sb = c
+                    .as_any_mut()
+                    .downcast_mut::<crate::components::scoreboard::Scoreboard>()
+                    .expect("scoreboard");
+                sb.force_auto_unlock_for_test(ctx);
+            });
+            assert!(ctx.comps.scoreboard().is_mouse_unlocked());
+            let event = renet_client::input::InputEvent {
+                key: renet_console::keys::KEY_LALT,
+                flags: renet_client::input::FLAG_PRESS,
+                input_count: 0,
+                text: String::new(),
+            };
+            super::on_input(&mut ctx, &event);
+            assert!(!ctx.comps.scoreboard().is_mouse_unlocked());
+        }
+
+        let saved = std::fs::read_to_string(tmp.join(renet_extented::EXTENTED_CONFIG_FILE))
+            .expect("saved cfg");
+        assert!(saved.contains("re_fast_input 1"));
+        assert!(saved.contains("re_hammer_mode 2"));
+
+        // ReShell console integration: inline math, define, +define stroke bind, resh script, and re_resh 0 toggle.
+        std::fs::write(
+            tmp.join("test_hello.resh"),
+            r#"
+                public resh_val = (2 ** 8) + gcd(24, 36);
+                define +reshell_zoom() {
+                    if ($stroke) {
+                        $cl_default_zoom = 3;
+                    } else {
+                        $cl_default_zoom = 1;
+                    }
+                }
+            "#,
+        )
+        .expect("write test_hello.resh");
+        client
+            .console
+            .execute_line("resh test_hello.resh", CLIENT_ID_UNSPECIFIED, false);
+        game.process_pending(&mut client);
+        assert_eq!(
+            game.gs.reshell.public_vars.get("resh_val"),
+            Some(&renet_extented::resh::value::Value::Int(268))
+        );
+
+        client
+            .console
+            .execute_line_stroked(true, "+reshell_zoom", CLIENT_ID_UNSPECIFIED, false);
+        game.process_pending(&mut client);
+        assert_eq!(client.config().cl_default_zoom, 3);
+
+        client
+            .console
+            .execute_line_stroked(false, "+reshell_zoom", CLIENT_ID_UNSPECIFIED, false);
+        game.process_pending(&mut client);
+        assert_eq!(client.config().cl_default_zoom, 1);
+
+        client
+            .console
+            .execute_line("public inline_sum = [1, 2, 3].map((x) => x * 10).reduce(0, (a, b) => a + b);", CLIENT_ID_UNSPECIFIED, false);
+        game.process_pending(&mut client);
+        assert_eq!(
+            game.gs.reshell.public_vars.get("inline_sum"),
+            Some(&renet_extented::resh::value::Value::Int(60))
+        );
+
+        // Regression test: executing ReShell `echo "... $(bind e)"` while graphics is borrowed
+        // during console input must defer until `process_pending` and not panic on `RefCell`.
+        client
+            .console
+            .execute_line("bind e +hook", CLIENT_ID_UNSPECIFIED, false);
+        {
+            let _gfx_guard = game.media.graphics.borrow_mut();
+            client.console.execute_line(
+                "echo \"Bind for e: $(bind e)\"",
+                CLIENT_ID_UNSPECIFIED,
+                false,
+            );
+        }
+        game.process_pending(&mut client);
+
+        client
+            .console
+            .execute_line("re_resh 0", CLIENT_ID_UNSPECIFIED, false);
+        game.process_pending(&mut client);
+        assert_eq!(game.gs.extented.console_reshell, 0);
+        assert!(!game.gs.reshell_enabled_flag.get());
+
+        // When ReShell is disabled, ReShell statements are not intercepted.
+        client
+            .console
+            .execute_line("public should_not_set = 99;", CLIENT_ID_UNSPECIFIED, false);
+        game.process_pending(&mut client);
+        assert!(!game.gs.reshell.public_vars.contains_key("should_not_set"));
+
+        // Verify re_config_ui_editor toggles, opens with source/search, and closes cleanly.
+        client
+            .console
+            .execute_line("re_config_ui_editor", CLIENT_ID_UNSPECIFIED, false);
+        game.process_pending(&mut client);
+        {
+            let mut ctx = game.ctx(&mut client);
+            ctx.with_component(crate::component::ComponentId::Menus, |c, _ctx| {
+                let m = c
+                    .as_any_mut()
+                    .downcast_mut::<crate::components::menus::Menus>()
+                    .expect("menus");
+                assert!(m.config_editor.open);
+            });
+        }
+        client
+            .console
+            .execute_line("re_config_ui_editor binds", CLIENT_ID_UNSPECIFIED, false);
+        game.process_pending(&mut client);
+        {
+            let mut ctx = game.ctx(&mut client);
+            ctx.with_component(crate::component::ComponentId::Menus, |c, _ctx| {
+                let m = c
+                    .as_any_mut()
+                    .downcast_mut::<crate::components::menus::Menus>()
+                    .expect("menus");
+                assert!(m.config_editor.open);
+                assert_eq!(
+                    m.config_editor.source,
+                    renet_extented::ConfigEditorSource::Binds
+                );
+            });
+        }
+        client
+            .console
+            .execute_line("re_config_ui_editor 0", CLIENT_ID_UNSPECIFIED, false);
+        game.process_pending(&mut client);
+        {
+            let mut ctx = game.ctx(&mut client);
+            ctx.with_component(crate::component::ComponentId::Menus, |c, _ctx| {
+                let m = c
+                    .as_any_mut()
+                    .downcast_mut::<crate::components::menus::Menus>()
+                    .expect("menus");
+                assert!(!m.config_editor.open);
+            });
+        }
+
+        // Verify toggle and +toggle support for re_* settings and +re_* stroke commands.
+        assert_eq!(game.gs.extented.gores_mode, 0);
+        client
+            .console
+            .execute_line("toggle re_gores_mode 0 1", CLIENT_ID_UNSPECIFIED, false);
+        game.process_pending(&mut client);
+        assert_eq!(game.gs.extented.gores_mode, 1);
+        client
+            .console
+            .execute_line("toggle re_gores_mode 0 1", CLIENT_ID_UNSPECIFIED, false);
+        game.process_pending(&mut client);
+        assert_eq!(game.gs.extented.gores_mode, 0);
+
+        client.console.execute_line_stroked(
+            true,
+            "+toggle re_fast_input 1 0",
+            CLIENT_ID_UNSPECIFIED,
+            false,
+        );
+        game.process_pending(&mut client);
+        assert_eq!(game.gs.extented.fast_input, 1);
+        client.console.execute_line_stroked(
+            false,
+            "+toggle re_fast_input 1 0",
+            CLIENT_ID_UNSPECIFIED,
+            false,
+        );
+        game.process_pending(&mut client);
+        assert_eq!(game.gs.extented.fast_input, 0);
+
+        assert!(!game.gs.jump_height_hold);
+        client
+            .console
+            .execute_line("toggle +re_jump_height 0 1", CLIENT_ID_UNSPECIFIED, false);
+        game.process_pending(&mut client);
+        assert!(game.gs.jump_height_hold);
+        client
+            .console
+            .execute_line("toggle +re_jump_height 0 1", CLIENT_ID_UNSPECIFIED, false);
+        game.process_pending(&mut client);
+        assert!(!game.gs.jump_height_hold);
+
+        let setting_hits = client
+            .config_manager
+            .borrow()
+            .possible_setting_names("re_gores", CFGFLAG_CLIENT);
+        assert!(setting_hits.iter().any(|s| s == "re_gores_mode"));
+        let stroke_hits = client
+            .config_manager
+            .borrow()
+            .possible_setting_names("+re_jump", CFGFLAG_CLIENT);
+        assert!(stroke_hits.iter().any(|s| s == "+re_jump_height"));
+
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 }

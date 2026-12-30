@@ -115,16 +115,24 @@ In addition to `ddnet-resources`, Cargo builds static C/C++ dependencies directl
 - **Dual delivery:** `crates/gameclient/build.rs` generates `$OUT_DIR/languages_embed.rs` (embedding every YAML file via `include_bytes!`) AND copies `data/languages/` into `target/<profile>/data/languages/`. `scripts/release.py` also copies `data/languages/` into release archives.
 - **Runtime application:** Selecting a language in the menu or setting `cl_languagefile` in the console applies it without restarting. Deferred game-client handling reloads translations, updates the font language variant, and invalidates component text caches. Empty `cl_languagefile` selects English, and legacy `.txt` paths resolve to `.yaml`; external edits to language files are not watched or automatically reloaded.
 
-### 3.2 Vulkan Backend Shaders & C++ Fragment (`crates/backend-vulkan/`)
-- **`crates/backend-vulkan/shaders/`** (16 GLSL shader files):
-  - `prim.vert`, `prim.frag`, `prim3d.vert`, `prim3d.frag`, `primex.vert`, `primex.frag`, `quad.vert`, `quad.frag`, `spritemulti.vert`, `spritemulti.frag`, `text.vert`, `text.frag`, `tile.vert`, `tile.frag`, `tile_border.vert`, `tile_border.frag`
-  - Compiled at build time into 38 `.spv` SPIR-V variants (`glslangValidator` / `glslang`, plus `spirv-opt` when present) and embedded into the crate via `$OUT_DIR/shaders_embed.rs`.
+### 3.2 Custom Fonts, Skins, Audio & Assets (`data/fonts/`, `data/skins/`, `data/audio/`, `data/assets/`)
+- 9 `.ttf` fonts tracked in `data/fonts/` (`Cabin-Regular.ttf`, `FreeSansBold.ttf`, `GoogleSans-Regular.ttf`, `Inter_24pt-Regular.ttf`, `Inter_24pt-SemiBold.ttf`, `minecraft_font.ttf`, `Montserrat-Regular.ttf`, `Nunito-Black.ttf`, `Rubik-Regular.ttf`).
+- Bundled skin `10Mermyfox.png` in `data/skins/`.
+- Bundled UI and NK Cream mechanical key `.opus` sounds in `data/audio/extented/ui/` and `data/audio/extented/keys/`.
+- Bundled keystrokes sprite sheets (`wasd.png`, `mouse.png`) in `data/assets/extented/keystrokes/`.
+- **Merge staging:** `crates/gameclient/build.rs`, `scripts/release.py`, and `scripts/androidBuild.py` merge `data/fonts/`, `data/skins/`, `data/audio/`, and `data/assets/` on top of `build/ddnet-resources/data/` (keeping `index.json` and the default DDNet assets) into `target/<profile>/data/`, release archives, and Android APK `asset_integrity_files/data/`.
+
+### 3.3 Vulkan Backend Shaders & C++ Fragment (`crates/backend-vulkan/`)
+- **`crates/backend-vulkan/shaders/`** (30 GLSL shader files):
+  - `color_lut.frag`, `prim.vert`, `prim.frag`, `prim3d.vert`, `prim3d.frag`, `primex.vert`, `primex.frag`, `quad.vert`, `quad.frag`, `spritemulti.vert`, `spritemulti.frag`, `text.vert`, `text.frag`, `tile.vert`, `tile.frag`, `tile_border.vert`, `tile_border.frag`, and custom FX shaders under `shaders/fx/` (`fx_base_glow.frag`, `fx_hook_magic_tip.frag`, `fx_hook_magic_rope.frag`, `fx_hook_wind.frag`, `fx_hook_rainbow.frag`, `fx_hook_lightning.frag`, `fx_hook_tether.frag`, `fx_hook_burst.frag`, `fx_hook_glow.frag`, `fx_spawn_fx.frag`, `fx_hammer_hit.frag`, `fx_tee_tail.frag`, `fx_weapon_laser.frag`, `fx_cursor_trail.frag`, `fx_cursor_click.frag`)
+  - Compiled at build time into 52 `.spv` SPIR-V variants (`glslangValidator` / `glslang`, plus `spirv-opt` when present) and embedded into the crate via `$OUT_DIR/shaders_embed.rs`.
 - **`crates/backend-vulkan/cpp/`**:
   - `engine/client/backend/backend_base.h`, `engine/client/backend/backend_base.cpp`
   - `engine/client/backend/vulkan/backend_vulkan.h`, `engine/client/backend/vulkan/backend_vulkan.cpp`
+  - `vulkan_fx.h`, `vulkan_fx.inl` (isolated Vulkan custom FX pipeline table and `RenderFxQuad` executor)
   - `shim.cpp` (Rust FFI bridge)
 
-### 3.3 Other Checked-In Assets, Codegen Outputs & Build Scripts
+### 3.4 Other Checked-In Assets, Codegen Outputs & Build Scripts
 - **`crates/video/src/ffmpeg.c`**: C wrapper bridging Rust `renet-video` to FFmpeg structs.
 - **`crates/protocol/src/generated/`**: pre-generated Rust protocol & content tables (`data.rs`, `data7.rs`, `data_types.rs`, `game.rs`, `game7.rs`, `glue.rs`).
 - **`crates/console/src/generated/`** and **`crates/console/tools/`**: checked-in config/key tables plus `gen_config.py` / `gen_keys.py` generators.
@@ -132,8 +140,8 @@ In addition to `ddnet-resources`, Cargo builds static C/C++ dependencies directl
 - **Parity test C++ shims & file lists**: `crates/*/cpp/*.{cpp,list}`, `crates/console/parity/`, `crates/ui/parity/`, `crates/sound/parity/`.
 - **Build scripts, docs & legal**: `scripts/dev.py`, `scripts/androidBuild.py`, `scripts/release.py`, `LICENSE`, `README.md`, `docs/`.
 
-### 3.4 Android App Wrapper (`android/`)
+### 3.5 Android App Wrapper (`android/`)
 - **Gradle & manifest**: `android/build.gradle`, `android/settings.gradle`, `android/gradle.properties`, `android/proguard-rules.pro`, `android/gradlew`, `android/gradlew.bat`, `android/gradle/wrapper/`, `android/src/main/AndroidManifest.xml`, `android/src/main/res/` (icons, strings, Vulkan shortcut).
-- **Kotlin entry points (`android/src/main/java/de/shareui/renet/`)**: `ClientActivity.kt`, `ServerService.kt`.
+- **Kotlin entry points (`android/src/main/java/de/shareui/renet_e/`)**: `ClientActivity.kt`, `ServerService.kt`.
 - **Editable SDL2 Java wrapper (`android/src/main/java/org/libsdl/app/`)**: copied from `ddnet-libs/sdl/java/org/libsdl/app/` directly into the repository so it can be modified independently of `build/ddnet-resources/`.
 - **Staged APK payload (`build/android/stage/`)**: populated by `scripts/androidBuild.py` with `jniLibs/arm64-v8a/{librenet.so,libDDNet-Server.so}` and `assets/asset_integrity_files/{integrity.txt,data/}`.

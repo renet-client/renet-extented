@@ -66,6 +66,7 @@ pub struct InfoMessages {
     quad_offset_race_flag: i32,
     info_msgs: Vec<InfoMsg>,
     info_msg_current: usize,
+    ext_notify_shift_x: f32,
 }
 
 impl Default for InfoMessages {
@@ -92,6 +93,7 @@ impl InfoMessages {
                 MAX_INFOMSGS
             ],
             info_msg_current: 0,
+            ext_notify_shift_x: 0.0,
         }
     }
 
@@ -199,11 +201,12 @@ impl InfoMessages {
             let mut cursor = TextCursor::default();
             cursor.font_size = FONT_SIZE;
             text.set_text_color(name_color(m.victim_ids[0]));
+            let masked_victim = crate::gameclient::mask_identity_str(ctx, &m.victim_name);
             text.create_text_container(
                 gfx,
                 &mut m.victim_text_container_index,
                 &mut cursor,
-                &m.victim_name,
+                &masked_victim,
                 None,
             );
         }
@@ -212,11 +215,12 @@ impl InfoMessages {
             let mut cursor = TextCursor::default();
             cursor.font_size = FONT_SIZE;
             text.set_text_color(name_color(m.killer_id));
+            let masked_killer = crate::gameclient::mask_identity_str(ctx, &m.killer_name);
             text.create_text_container(
                 gfx,
                 &mut m.killer_text_container_index,
                 &mut cursor,
-                &m.killer_name,
+                &masked_killer,
                 None,
             );
         }
@@ -258,6 +262,21 @@ impl InfoMessages {
         text.set_text_color(DEFAULT_TEXT_COLOR);
     }
 
+    fn is_client_in_loaded_area(ctx: &Ctx<'_>, client_id: i32) -> bool {
+        let Ok(idx) = usize::try_from(client_id) else {
+            return false;
+        };
+        ctx.gs.snap.characters.get(idx).is_some_and(|c| c.active)
+            || ctx
+                .client
+                .snap_find_item(renet_client::SNAP_CURRENT, NETOBJTYPE_CHARACTER, client_id)
+                .is_some()
+            || ctx
+                .client
+                .snap_find_item(renet_client::SNAP_PREV, NETOBJTYPE_CHARACTER, client_id)
+                .is_some()
+    }
+
     /// `OnTeamKillMessage`.
     fn on_team_kill_message(&mut self, ctx: &mut Ctx<'_>, msg: &NetMsgSvKillMsgTeam) {
         let mut strong_weak_sorted: Vec<(i32, i32)> = Vec::with_capacity(MAX_CLIENTS as usize);
@@ -278,6 +297,91 @@ impl InfoMessages {
         // std::stable_sort with Left.second > Right.second
         strong_weak_sorted.sort_by(|l, r| r.1.cmp(&l.1));
 
+        let team_name = crate::util::str_copy(
+            &localize("Team %d").replacen("%d", &msg.team.to_string(), 1),
+            64,
+        );
+        let any_friend = strong_weak_sorted
+            .iter()
+            .any(|&(cid, _)| ctx.gs.clients[cid as usize].friend);
+        let in_loaded_area = if any_friend && ctx.gs.extented.notify_friend_death != 0 {
+            strong_weak_sorted
+                .iter()
+                .any(|&(cid, _)| {
+                    ctx.gs.clients[cid as usize].friend && Self::is_client_in_loaded_area(ctx, cid)
+                })
+        } else {
+            strong_weak_sorted
+                .iter()
+                .any(|&(cid, _)| Self::is_client_in_loaded_area(ctx, cid))
+        };
+        let route = if ctx.client.state() == ClientState::Online {
+            renet_extented::route_kill_notification(&ctx.gs.extented, any_friend, in_loaded_area)
+        } else {
+            renet_extented::KillNotificationRoute::DefaultFeed
+        };
+        if route != renet_extented::KillNotificationRoute::DefaultFeed {
+            let is_friend_route =
+                route == renet_extented::KillNotificationRoute::FriendNotification;
+            let picked_cid = if is_friend_route {
+                strong_weak_sorted
+                    .iter()
+                    .find(|&&(cid, _)| ctx.gs.clients[cid as usize].friend)
+                    .or_else(|| strong_weak_sorted.first())
+            } else {
+                strong_weak_sorted.first()
+            };
+            let visual = picked_cid
+                .map(|&(cid, _)| renet_extented::NotificationVisual::Tee {
+                    tee: renet_extented::NotificationTee {
+                        payload: ctx.gs.clients[cid as usize].render_info,
+                        emote: EMOTE_PAIN,
+                        facing_x: -1.0,
+                    },
+                    badge: Some(renet_extented::NotificationIcon::Font(
+                        renet_ui::font_icon::XMARK,
+                    )),
+                })
+                .unwrap_or(renet_extented::NotificationVisual::Icon(
+                    renet_extented::NotificationIcon::Font(renet_ui::font_icon::XMARK),
+                ));
+            let ext = ctx.gs.extented.clone();
+            let req = renet_extented::NotificationRequest {
+                category: if is_friend_route {
+                    renet_extented::NotificationCategory::FriendDeath
+                } else {
+                    renet_extented::NotificationCategory::KillDeath
+                },
+                title: if is_friend_route {
+                    localize("Friend's team died")
+                } else {
+                    localize("Team died")
+                },
+                body: team_name,
+                visual,
+                accent_override: None,
+                dedup_key: None,
+                duration_ms_override: None,
+            };
+            if is_friend_route {
+                let friend_names: Vec<String> = strong_weak_sorted
+                    .iter()
+                    .filter(|&&(cid, _)| ctx.gs.clients[cid as usize].friend)
+                    .map(|&(cid, _)| ctx.gs.clients[cid as usize].name.clone())
+                    .collect();
+                ctx.gs.notifications.queue_friend_death(
+                    &ext,
+                    picked_cid.map(|&(cid, _)| cid),
+                    friend_names,
+                    false,
+                    req,
+                );
+            } else {
+                ctx.gs.notifications.push(&ext, req);
+            }
+            return;
+        }
+
         let mut kill = Self::create_info_msg(ctx, Type::Kill);
         kill.team_size = strong_weak_sorted.len().min(MAX_KILLMSG_TEAM_MEMBERS);
 
@@ -287,16 +391,152 @@ impl InfoMessages {
             kill.victim_ids[i] = victim_id;
             kill.victim_managed_tee_render_infos[i] = Some(Self::managed_info(ctx, victim_id));
         }
-        kill.victim_name = crate::util::str_copy(
-            &localize("Team %d").replacen("%d", &msg.team.to_string(), 1),
-            64,
-        );
+        kill.victim_name = team_name;
 
         self.add_info_msg(ctx, kill);
     }
 
     /// `OnKillMessage`.
     fn on_kill_message(&mut self, ctx: &mut Ctx<'_>, msg: &NetMsgSvKillMsg) {
+        let victim_active = ctx.gs.clients.get(msg.victim as usize).is_some_and(|c| c.active);
+        let killer_active = ctx.gs.clients.get(msg.killer as usize).is_some_and(|c| c.active);
+        let victim_is_friend = victim_active && ctx.gs.clients[msg.victim as usize].friend;
+        let in_loaded_area = if victim_active {
+            Self::is_client_in_loaded_area(ctx, msg.victim)
+        } else if killer_active {
+            Self::is_client_in_loaded_area(ctx, msg.killer)
+        } else {
+            false
+        };
+        let route = if ctx.client.state() == ClientState::Online {
+            renet_extented::route_kill_notification(
+                &ctx.gs.extented,
+                victim_is_friend,
+                in_loaded_area,
+            )
+        } else {
+            renet_extented::KillNotificationRoute::DefaultFeed
+        };
+        if route != renet_extented::KillNotificationRoute::DefaultFeed {
+            let is_friend_route =
+                route == renet_extented::KillNotificationRoute::FriendNotification;
+            if !victim_active && !killer_active && msg.weapon < 0 {
+                return;
+            }
+            let weapon_icon = (msg.weapon >= 0).then_some(renet_extented::NotificationIcon::Weapon(
+                msg.weapon,
+            ));
+            let (title, body, visual) = if victim_active && killer_active && msg.killer != msg.victim {
+                let killer_name = crate::gameclient::mask_identity_str(
+                    ctx,
+                    &ctx.gs.clients[msg.killer as usize].name,
+                );
+                let victim_name = crate::gameclient::mask_identity_str(
+                    ctx,
+                    &ctx.gs.clients[msg.victim as usize].name,
+                );
+                let mut killer_ri = ctx.gs.clients[msg.killer as usize].render_info;
+                let mut victim_ri = ctx.gs.clients[msg.victim as usize].render_info;
+                crate::gameclient::apply_identity_hide_tee(ctx, msg.killer, &mut killer_ri);
+                crate::gameclient::apply_identity_hide_tee(ctx, msg.victim, &mut victim_ri);
+                let visual = renet_extented::NotificationVisual::TeePair {
+                    left: renet_extented::NotificationTee {
+                        payload: killer_ri,
+                        emote: EMOTE_ANGRY,
+                        facing_x: 1.0,
+                    },
+                    right: renet_extented::NotificationTee {
+                        payload: victim_ri,
+                        emote: EMOTE_PAIN,
+                        facing_x: -1.0,
+                    },
+                    icon: weapon_icon,
+                };
+                (
+                    if is_friend_route {
+                        localize("Friend killed")
+                    } else {
+                        localize("Player killed")
+                    },
+                    format!("{killer_name} -> {victim_name}"),
+                    visual,
+                )
+            } else if victim_active {
+                let victim_name = crate::gameclient::mask_identity_str(
+                    ctx,
+                    &ctx.gs.clients[msg.victim as usize].name,
+                );
+                let mut victim_ri = ctx.gs.clients[msg.victim as usize].render_info;
+                crate::gameclient::apply_identity_hide_tee(ctx, msg.victim, &mut victim_ri);
+                let visual = renet_extented::NotificationVisual::Tee {
+                    tee: renet_extented::NotificationTee {
+                        payload: victim_ri,
+                        emote: EMOTE_PAIN,
+                        facing_x: -1.0,
+                    },
+                    badge: weapon_icon.or(Some(renet_extented::NotificationIcon::Font(
+                        renet_ui::font_icon::XMARK,
+                    ))),
+                };
+                (
+                    if is_friend_route {
+                        localize("Friend died")
+                    } else {
+                        localize("Player died")
+                    },
+                    victim_name,
+                    visual,
+                )
+            } else {
+                let killer_name = crate::gameclient::mask_identity_str(
+                    ctx,
+                    &ctx.gs.clients[msg.killer as usize].name,
+                );
+                let mut killer_ri = ctx.gs.clients[msg.killer as usize].render_info;
+                crate::gameclient::apply_identity_hide_tee(ctx, msg.killer, &mut killer_ri);
+                let visual = renet_extented::NotificationVisual::Tee {
+                    tee: renet_extented::NotificationTee {
+                        payload: killer_ri,
+                        emote: EMOTE_ANGRY,
+                        facing_x: 1.0,
+                    },
+                    badge: weapon_icon,
+                };
+                (localize("Player killed"), killer_name, visual)
+            };
+            let ext = ctx.gs.extented.clone();
+            let req = renet_extented::NotificationRequest {
+                category: if is_friend_route {
+                    renet_extented::NotificationCategory::FriendDeath
+                } else {
+                    renet_extented::NotificationCategory::KillDeath
+                },
+                title,
+                body,
+                visual,
+                accent_override: None,
+                dedup_key: None,
+                duration_ms_override: None,
+            };
+            if is_friend_route {
+                let friend_names = if victim_active {
+                    vec![ctx.gs.clients[msg.victim as usize].name.clone()]
+                } else {
+                    Vec::new()
+                };
+                ctx.gs.notifications.queue_friend_death(
+                    &ext,
+                    victim_active.then_some(msg.victim),
+                    friend_names,
+                    msg.weapon == WEAPON_GAME,
+                    req,
+                );
+            } else {
+                ctx.gs.notifications.push(&ext, req);
+            }
+            return;
+        }
+
         let mut kill = Self::create_info_msg(ctx, Type::Kill);
 
         if ctx.gs.clients[msg.victim as usize].active {
@@ -334,6 +574,67 @@ impl InfoMessages {
             return;
         }
 
+        if ctx.client.state() == ClientState::Online
+            && ctx.gs.extented.desktop_notify != 0
+            && ctx.gs.extented.desktop_notify_finish != 0
+            && msg.client_id >= 0
+            && (msg.client_id == ctx.gs.snap.local_client_id
+                || ctx.gs.local_ids.contains(&msg.client_id))
+        {
+            let name = crate::gameclient::mask_identity_str(
+                ctx,
+                &ctx.gs.clients[msg.client_id as usize].name,
+            );
+            let time_text = str_time_float(msg.time as f32 / 1000.0, TimeFormat::HoursCentisecs);
+            ctx.client
+                .notify_desktop_event(&localize("Finished"), &format!("{name} - {time_text}"));
+        }
+
+        if ctx.client.state() == ClientState::Online
+            && renet_extented::notifications_override_finish(&ctx.gs.extented)
+        {
+            let name = crate::util::str_copy(&ctx.gs.clients[msg.client_id as usize].name, 64);
+            let time_text = str_time_float(msg.time as f32 / 1000.0, TimeFormat::HoursCentisecs);
+            let diff_text = if msg.diff != 0 {
+                let buf =
+                    str_time_float(msg.diff.abs() as f32 / 1000.0, TimeFormat::HoursCentisecs);
+                format!(" ({}{})", if msg.diff < 0 { '-' } else { '+' }, buf)
+            } else {
+                String::new()
+            };
+            let is_record = msg.record_personal != 0 || msg.record_server != 0;
+            let title = if is_record {
+                localize("New personal record!")
+            } else {
+                localize("Finished")
+            };
+            let body = format!("{name} - {time_text}{diff_text}");
+            let accent = is_record.then_some(ColorRgba::new(0.24, 0.56, 0.98, 1.0));
+            let mut finish_ri = ctx.gs.clients[msg.client_id as usize].render_info;
+            crate::gameclient::apply_identity_hide_tee(ctx, msg.client_id, &mut finish_ri);
+            let ext = ctx.gs.extented.clone();
+            ctx.gs.notifications.push(
+                &ext,
+                renet_extented::NotificationRequest {
+                    category: renet_extented::NotificationCategory::Finish,
+                    title,
+                    body,
+                    visual: renet_extented::NotificationVisual::Tee {
+                        tee: renet_extented::NotificationTee {
+                            payload: finish_ri,
+                            emote: if is_record { EMOTE_HAPPY } else { EMOTE_NORMAL },
+                            facing_x: -1.0,
+                        },
+                        badge: Some(renet_extented::NotificationIcon::RaceFlag),
+                    },
+                    accent_override: accent,
+                    dedup_key: None,
+                    duration_ms_override: None,
+                },
+            );
+            return;
+        }
+
         let mut finish = Self::create_info_msg(ctx, Type::Finish);
 
         finish.team_size = 1;
@@ -366,6 +667,7 @@ impl InfoMessages {
     fn render_tee(
         ctx: &Ctx<'_>,
         gfx: &mut Graphics,
+        client_id: i32,
         info: &Option<SharedTeeRenderInfo>,
         pos: GVec2,
         emote: i32,
@@ -374,8 +676,17 @@ impl InfoMessages {
         let rt = ctx.media.render_tools.borrow();
         if let (Some(rt), Some(info)) = (rt.as_ref(), info) {
             let config = crate::components::map_layers::render_config(ctx);
-            let tee = info.borrow().tee_render_info.clone();
-            rt.render_idle_tee_at_center(gfx, &config, &tee, pos, emote, dir, 1.0);
+            let mut tee = info.borrow().tee_render_info.clone();
+            crate::gameclient::apply_identity_hide_tee(ctx, client_id, &mut tee);
+            let eff_emote = if ctx.gs.extented.identity_hide != 0
+                && ctx.gs.extented.identity_hide_extras != 0
+                && crate::gameclient::is_identity_hidden_client(ctx, client_id)
+            {
+                EMOTE_NORMAL
+            } else {
+                emote
+            };
+            rt.render_idle_tee_at_center(gfx, &config, &tee, pos, eff_emote, dir, 1.0);
         }
     }
 
@@ -440,6 +751,7 @@ impl InfoMessages {
             Self::render_tee(
                 ctx,
                 gfx,
+                m.victim_ids[j],
                 &m.victim_managed_tee_render_infos[j],
                 GVec2::new(x, y + ROW_HEIGHT / 2.0),
                 EMOTE_PAIN,
@@ -491,6 +803,7 @@ impl InfoMessages {
                 Self::render_tee(
                     ctx,
                     gfx,
+                    m.killer_id,
                     &m.killer_managed_tee_render_info,
                     GVec2::new(x, y + ROW_HEIGHT / 2.0),
                     EMOTE_ANGRY,
@@ -605,6 +918,7 @@ impl InfoMessages {
         Self::render_tee(
             ctx,
             gfx,
+            m.victim_ids[0],
             &m.victim_managed_tee_render_infos[0],
             GVec2::new(x, y + ROW_HEIGHT / 2.0),
             emote,
@@ -627,6 +941,7 @@ impl Component for InfoMessages {
 
     fn on_reset(&mut self, ctx: &mut Ctx<'_>) {
         self.info_msg_current = 0;
+        self.ext_notify_shift_x = 0.0;
         let mut gfx = ctx.media.graphics.borrow_mut();
         let text_rc = ctx.media.text.clone();
         let mut text = text_rc.as_ref().map(|t| t.borrow_mut());
@@ -711,7 +1026,14 @@ impl Component for InfoMessages {
 
         let tick = ctx.client.game_tick(ctx.dummy());
         let tick_speed = ctx.client.game_tick_speed();
-        let mut y = start_y;
+        let override_kill = st == ClientState::Online
+            && renet_extented::notifications_override_kill(&ctx.gs.extented);
+        let override_friend_death = st == ClientState::Online
+            && renet_extented::notifications_override_friend_death(&ctx.gs.extented);
+        let override_finish = st == ClientState::Online
+            && renet_extented::notifications_override_finish(&ctx.gs.extented);
+
+        let mut visible_msgs = Vec::with_capacity(MAX_INFOMSGS);
         for i in 1..=MAX_INFOMSGS {
             let idx = (self.info_msg_current + i) % MAX_INFOMSGS;
             if self.info_msgs[idx].tick == -1 {
@@ -725,13 +1047,60 @@ impl Component for InfoMessages {
             Self::create_text_containers_if_not_created(ctx, text, gfx, &mut self.info_msgs[idx]);
 
             let m = self.info_msgs[idx].clone();
-            if m.ty == Type::Kill && cfg.cl_showkillmessages != 0 {
-                self.render_kill_msg(ctx, gfx, text, &m, start_x, y);
-                y += ROW_HEIGHT;
-            } else if m.ty == Type::Finish && cfg.cl_show_finish_messages != 0 {
-                self.render_finish_msg(ctx, gfx, text, &m, start_x, y);
-                y += ROW_HEIGHT;
+            let is_friend_kill = m.ty == Type::Kill
+                && m.victim_ids[..m.team_size.min(MAX_KILLMSG_TEAM_MEMBERS)]
+                    .iter()
+                    .any(|&vid| {
+                        ctx.gs
+                            .clients
+                            .get(vid as usize)
+                            .is_some_and(|c| c.friend)
+                    });
+            let hide_kill = override_kill
+                && !(is_friend_kill
+                    && ctx.gs.extented.notify_friend_death != 0
+                    && ctx.gs.extented.notify_friend_death_loaded_only != 0);
+            let hide_friend = override_friend_death && is_friend_kill;
+            if (m.ty == Type::Kill && cfg.cl_showkillmessages != 0 && !hide_kill && !hide_friend)
+                || (m.ty == Type::Finish && cfg.cl_show_finish_messages != 0 && !override_finish)
+            {
+                visible_msgs.push(m);
             }
+        }
+
+        let target_shift = if st == ClientState::Online
+            && ctx.gs.extented.notify_center != 0
+            && !visible_msgs.is_empty()
+        {
+            let hud_scale = 6.0;
+            let band_top = start_y / hud_scale;
+            let band_bottom = (start_y + visible_msgs.len() as f32 * ROW_HEIGHT) / hud_scale;
+            ctx.gs
+                .notifications
+                .occupied_left_edge_for_band(band_top, band_bottom)
+                .map_or(0.0, |left_edge_hud| {
+                    let clear_x = ((left_edge_hud - 6.0).max(20.0)) * hud_scale;
+                    (start_x - clear_x).max(0.0)
+                })
+        } else {
+            0.0
+        };
+        let dt_s = ctx.client.render_frame_time().clamp(0.0, 0.05);
+        let smooth = 1.0 - (-20.0 * dt_s).exp();
+        self.ext_notify_shift_x += (target_shift - self.ext_notify_shift_x) * smooth;
+        if (target_shift - self.ext_notify_shift_x).abs() < 0.25 {
+            self.ext_notify_shift_x = target_shift;
+        }
+
+        let shifted_x = start_x - self.ext_notify_shift_x;
+        let mut y = start_y;
+        for m in &visible_msgs {
+            if m.ty == Type::Kill {
+                self.render_kill_msg(ctx, gfx, text, m, shifted_x, y);
+            } else if m.ty == Type::Finish {
+                self.render_finish_msg(ctx, gfx, text, m, shifted_x, y);
+            }
+            y += ROW_HEIGHT;
         }
     }
 }

@@ -131,8 +131,8 @@ public class SDLSurface extends SurfaceView implements SurfaceHolder.Callback,
         }
 
         float refreshRate = mDisplay.getRefreshRate();
-        if (SDLActivity.mSingleton instanceof de.shareui.renet.ClientActivity) {
-            refreshRate = ((de.shareui.renet.ClientActivity) SDLActivity.mSingleton)
+        if (SDLActivity.mSingleton instanceof de.shareui.renet_e.ClientActivity) {
+            refreshRate = ((de.shareui.renet_e.ClientActivity) SDLActivity.mSingleton)
                     .onSurfaceChanged(width, height, refreshRate);
         }
 

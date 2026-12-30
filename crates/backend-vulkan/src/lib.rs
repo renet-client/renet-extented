@@ -3,6 +3,7 @@ mod ffi;
 use std::ffi::{CStr, CString};
 use std::os::raw::{c_char, c_void};
 use std::ptr;
+use std::sync::OnceLock;
 
 use renet_graphics::backend::{BackendCaps, GpuInfo, GpuList, GpuType};
 use renet_graphics::command::{
@@ -170,6 +171,7 @@ fn estimate_render_calls(cmd: &Command) -> usize {
         Command::Clear { .. }
         | Command::Render { .. }
         | Command::RenderTex3D { .. }
+        | Command::RenderFxQuad { .. }
         | Command::RenderBorderTile { .. }
         | Command::RenderQuadLayer { .. }
         | Command::RenderText { .. }
@@ -239,6 +241,8 @@ impl VulkanBackend {
             quad_container_buffering: caps_pod.quad_container_buffering != 0,
             uses_2d_texture_arrays: caps_pod.uses_2d_texture_arrays != 0,
             texture_arrays_support: caps_pod.texture_arrays_support != 0,
+            vulkan_fx_shaders: caps_pod.vulkan_fx_shaders != 0,
+            vulkan_supported: true,
         };
         self.initialized = true;
         Ok(self.caps)
@@ -378,6 +382,16 @@ impl VulkanBackend {
                         &s,
                         prim_code(*prim_type),
                         *prim_count,
+                        vertices.as_ptr().cast(),
+                    );
+                }
+                Command::RenderFxQuad { state, shader_id, params, vertices } => {
+                    let s = state_pod(state);
+                    ffi::renet_vk_cmd_render_fx_quad(
+                        self.ctx,
+                        &s,
+                        shader_id.as_u32(),
+                        params.as_ptr(),
                         vertices.as_ptr().cast(),
                     );
                 }
@@ -812,6 +826,20 @@ impl VulkanBackend {
         cstr_to_string(unsafe { ffi::renet_vk_fatal_error(self.ctx) })
     }
 
+    pub fn set_motion_blur(&mut self, enabled: bool, strength: i32) {
+        unsafe { ffi::renet_vk_set_motion_blur(u8::from(enabled), strength) };
+    }
+
+    pub fn set_color_lut(&mut self, enabled: bool, version: u64, lut_rgba: &[u8]) {
+        unsafe {
+            ffi::renet_vk_set_color_lut(u8::from(enabled), version, lut_rgba.as_ptr(), lut_rgba.len())
+        };
+    }
+
+    pub fn set_shockwaves(&mut self, aspect: f32, waves: &[[f32; 4]]) {
+        unsafe { ffi::renet_vk_set_shockwaves(aspect, waves.as_ptr(), waves.len()) };
+    }
+
     pub fn take_warnings(&mut self) -> Option<Vec<String>> {
         if self.warnings_taken {
             return None;
@@ -852,6 +880,12 @@ impl VulkanBackend {
     }
 }
 
+/// Probes whether the current system exposes a Vulkan 1.1+ capable physical device.
+pub fn probe_vulkan_supported() -> bool {
+    static SUPPORTED: OnceLock<bool> = OnceLock::new();
+    *SUPPORTED.get_or_init(|| unsafe { ffi::renet_vk_probe_supported() != 0 })
+}
+
 #[cfg(test)]
 mod tests {
     use super::shaders_embed::lookup_shader;
@@ -861,6 +895,7 @@ mod tests {
         let required = [
             "shader/vulkan/prim.vert.spv",
             "shader/vulkan/prim.frag.spv",
+            "shader/vulkan/color_lut.frag.spv",
             "shader/vulkan/prim_textured.vert.spv",
             "shader/vulkan/prim_textured.frag.spv",
             "shader/vulkan/prim3d.vert.spv",
@@ -897,6 +932,23 @@ mod tests {
             "shader/vulkan/quad_textured.frag.spv",
             "shader/vulkan/quad_grouped_textured.vert.spv",
             "shader/vulkan/quad_grouped_textured.frag.spv",
+            "shader/vulkan/fx/fx_base_glow.frag.spv",
+            "shader/vulkan/fx/fx_hook_magic_tip.frag.spv",
+            "shader/vulkan/fx/fx_hook_magic_rope.frag.spv",
+            "shader/vulkan/fx/fx_hook_wind.frag.spv",
+            "shader/vulkan/fx/fx_hook_rainbow.frag.spv",
+            "shader/vulkan/fx/fx_hook_lightning.frag.spv",
+            "shader/vulkan/fx/fx_hook_tether.frag.spv",
+            "shader/vulkan/fx/fx_hook_burst.frag.spv",
+            "shader/vulkan/fx/fx_hook_glow.frag.spv",
+            "shader/vulkan/fx/fx_spawn_fx.frag.spv",
+            "shader/vulkan/fx/fx_hammer_hit.frag.spv",
+            "shader/vulkan/fx/fx_tee_tail.frag.spv",
+            "shader/vulkan/fx/fx_weapon_laser.frag.spv",
+            "shader/vulkan/fx/fx_cursor_trail.frag.spv",
+            "shader/vulkan/fx/fx_cursor_click.frag.spv",
+            "shader/vulkan/fx/fx_frost_overlay.frag.spv",
+            "shader/vulkan/fx/fx_ice_block.frag.spv",
         ];
         for path in required {
             let bytes = lookup_shader(path).unwrap_or_else(|| panic!("missing {path}"));

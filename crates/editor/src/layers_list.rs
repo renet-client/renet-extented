@@ -401,7 +401,25 @@ impl Editor {
                 (slot, _) = slot.h_split_top(row_height);
 
                 (_, slot) = slot.v_split_left(12.0);
-                let (visible_toggle, button) = slot.v_split_left(15.0);
+                let (visible_toggle, slot) = slot.v_split_left(15.0);
+                let (lock_toggle, button) = slot.v_split_left(13.0);
+
+                let locked = self.ext.is_layer_locked(&layer);
+                let lock_tip = (self.localize)("Lock layer to prevent accidental edits.");
+                if self.do_button_font_icon(
+                    ui,
+                    UiId::of(&layer.borrow().readonly),
+                    font_icon::LOCK,
+                    i32::from(locked),
+                    &lock_toggle,
+                    BUTTONFLAG_LEFT,
+                    Some(lock_tip.as_str()),
+                    Corners::NONE,
+                    7.0,
+                ) != 0
+                {
+                    self.ext.toggle_layer_lock(&layer);
+                }
 
                 let visible = layer.borrow().visible;
                 let mouse_click = self.do_button_font_icon(

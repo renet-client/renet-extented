@@ -301,6 +301,8 @@ pub trait ChatApi: Component {
     fn is_active(&self) -> bool {
         false
     }
+    /// Closes open chat input on external coordinate shift.
+    fn close_from_move(&mut self, _ctx: &mut Ctx<'_>) {}
 }
 
 /// What other code calls on `CMenus`.
@@ -379,6 +381,8 @@ pub trait GameConsoleApi: Component {
     fn print_remote_line(&mut self, _ctx: &mut Ctx<'_>, _line: &str) {}
     /// `Toggle(Type)`.
     fn toggle_console(&mut self, _ctx: &mut Ctx<'_>, _ty: i32) {}
+    /// Closes the console if currently open or opening.
+    fn close_console(&mut self, _ctx: &mut Ctx<'_>) {}
     fn is_active(&self) -> bool {
         false
     }
@@ -511,6 +515,7 @@ components! {
         Censor => censor: censor::Censor,
         Ghost => ghost: ghost::Ghost,
         Emoticon => emoticon: emoticon::Emoticon,
+        BindWheel => bind_wheel: bindwheel::BindWheel,
         Scoreboard => scoreboard: scoreboard::Scoreboard,
         Statboard => statboard: statboard::Statboard,
         MenuBackground => menu_background: background::MenuBackground,
@@ -553,7 +558,7 @@ impl Default for Components {
 }
 
 /// `m_vpAll`: the order of every hook (render order).
-pub const RENDER_ORDER: [ComponentId; 46] = {
+pub const RENDER_ORDER: [ComponentId; 47] = {
     use ComponentId::*;
     [
         Skins,
@@ -589,6 +594,7 @@ pub const RENDER_ORDER: [ComponentId; 46] = {
         Hud,
         Spectator,
         Emoticon,
+        BindWheel,
         InfoMessages,
         Chat,
         Broadcast,
@@ -606,7 +612,7 @@ pub const RENDER_ORDER: [ComponentId; 46] = {
 };
 
 /// `m_vpInput`: the input stack.
-pub const INPUT_ORDER: [ComponentId; 13] = {
+pub const INPUT_ORDER: [ComponentId; 14] = {
     use ComponentId::*;
     [
         KeyBinder, // this will take over all input when we want to bind a key
@@ -617,6 +623,7 @@ pub const INPUT_ORDER: [ComponentId; 13] = {
         Motd, // for pressing esc to remove it
         Spectator,
         Emoticon,
+        BindWheel,
         ImportantAlert,
         Menus,
         Controls,
@@ -689,6 +696,7 @@ impl Components {
             Censor => s!(censor),
             Ghost => s!(ghost),
             Emoticon => s!(emoticon),
+            BindWheel => s!(bind_wheel),
             ImportantAlert => s!(important_alert),
             Effects => s!(effects),
             Particles => s!(particles),
@@ -751,6 +759,17 @@ impl Ctx<'_> {
     pub fn for_all(&mut self, mut f: impl FnMut(&mut dyn Component, &mut Ctx<'_>)) {
         for id in RENDER_ORDER {
             self.with_component(id, &mut f);
+            self.run_pending();
+        }
+    }
+
+    /// Calls a hook with each component's identifier in [`RENDER_ORDER`].
+    pub fn for_all_with_id(
+        &mut self,
+        mut f: impl FnMut(ComponentId, &mut dyn Component, &mut Ctx<'_>),
+    ) {
+        for id in RENDER_ORDER {
+            self.with_component(id, |c, cx| f(id, c, cx));
             self.run_pending();
         }
     }

@@ -57,7 +57,7 @@
 		android:theme="@android:style/Theme.NoTitleBar.Fullscreen"
 		android:hardwareAccelerated="true">
 		<activity
-			android:name="de.shareui.renet.ClientActivity"
+			android:name="de.shareui.renet_e.ClientActivity"
 			android:alwaysRetainTaskState="true"
 			android:exported="true"
 			android:process=":client_process"
@@ -82,7 +82,7 @@
 		</activity>
 		<!-- Server service must run in a different process because it needs to be terminated to restart the server -->
 		<service
-			android:name="de.shareui.renet.ServerService"
+			android:name="de.shareui.renet_e.ServerService"
 			android:exported="false"
 			android:process=":server_process"
 			android:foregroundServiceType="specialUse">

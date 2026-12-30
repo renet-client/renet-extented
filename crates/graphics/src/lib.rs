@@ -18,8 +18,9 @@ pub mod screen;
 
 pub use backend::{Backend, BackendCaps, BackendInit, GpuInfo, GpuList, GpuType};
 pub use command::{
-    BlendMode, BufferAttribute, Color8, Command, CommandBuffer, PrimitiveType, QuadRenderInfo,
-    RenderSpriteInfo, State, TexCoord3, Vertex, VertexTex3D, VertexTex3DStream, WrapMode,
+    BlendMode, BufferAttribute, Color8, Command, CommandBuffer, FxShaderId, PrimitiveType,
+    QuadRenderInfo, RenderSpriteInfo, State, TexCoord3, Vertex, VertexTex3D, VertexTex3DStream,
+    WrapMode,
 };
 pub use config::GfxConfig;
 pub use graphics::{

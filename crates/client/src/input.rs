@@ -91,6 +91,14 @@ pub trait EngineInput {
     /// Takes the `g_Config` values the input reads (the original reads them
     /// live; this is called before `Init` and every `Update`).
     fn sync_config(&mut self, _config: &renet_console::Config) {}
+    /// Returns the active keyboard layout short code (e.g. `"EN"`, `"RU"`, `"DE"`).
+    fn keyboard_layout_code(&self) -> String {
+        String::new()
+    }
+    /// Returns `(layout_char, qwerty_char)` pairs learned from the active keymap.
+    fn keyboard_layout_reverse_map(&self) -> &[(char, char)] {
+        &[]
+    }
     /// `NumJoysticks`.
     fn num_joysticks(&self) -> usize {
         0
