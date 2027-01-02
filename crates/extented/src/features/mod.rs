@@ -88,7 +88,9 @@ pub use camera::{
     smooth_log_zoom_step, transition_progress, zoom_derivative_on_retarget,
     zoom_target_base_on_retarget,
 };
-pub use desktop_notify::{FreezeAloneTracker, HookedByPlayerTracker, PositionChangeTracker, ScreenTeeFreezeState};
+pub use desktop_notify::{
+    FreezeAloneTracker, HookedByPlayerTracker, LoadedTeeFreezeState, PositionChangeTracker,
+};
 pub use chat_filter::{
     CHAT_FILTER_CHAR_ASTERISK, CHAT_FILTER_CHAR_HASH, CHAT_FILTER_FILENAME, ChatFilterState,
     chat_filter_replacement_char, filter_banned_words, parse_banned_words,

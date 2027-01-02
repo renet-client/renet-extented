@@ -284,7 +284,7 @@ pub(super) fn render_desktop_notify_box(
         ),
         (
             state.dn_freeze_alone_id,
-            "Tee froze alone on screen",
+            "Last alive when tee freezes",
             &mut cfg.desktop_notify_freeze_alone,
             &CMD_DESKTOP_NOTIFY_FREEZE_ALONE,
         ),

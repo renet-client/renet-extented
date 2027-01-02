@@ -4,15 +4,15 @@ use renet_protocol::system::MAX_CLIENTS;
 
 const MOVE_DISTANCE_SQ_THRESHOLD: f32 = 1.5 * 1.5;
 
-/// Per-player screen visibility and freeze snapshot for `FreezeAloneTracker`.
+/// Per-player loaded-area and freeze snapshot for `FreezeAloneTracker`.
 #[derive(Clone, Copy, Debug)]
-pub struct ScreenTeeFreezeState {
+pub struct LoadedTeeFreezeState {
     pub client_id: usize,
-    pub on_screen: bool,
+    pub is_local: bool,
     pub frozen: bool,
 }
 
-/// Detects when a visible tee freezes and no other unfrozen tees remain on screen.
+/// Detects when a tee in the local team's loaded area freezes and the local player is the last unfrozen tee.
 #[derive(Clone, Debug)]
 pub struct FreezeAloneTracker {
     prev_frozen: Vec<Option<bool>>,
@@ -34,12 +34,12 @@ impl FreezeAloneTracker {
         self.cooldown_s = 0.0;
     }
 
-    /// Returns `Some(client_id)` when a visible tee enters freeze with no other alive tee on screen.
+    /// Returns `Some(client_id)` when a teammate in the loaded area freezes and the local tee is the sole unfrozen tee left.
     pub fn update(
         &mut self,
         dt_s: f32,
         active: bool,
-        players: &[ScreenTeeFreezeState],
+        players: &[LoadedTeeFreezeState],
     ) -> Option<usize> {
         let dt = dt_s.clamp(0.0, 0.25);
         self.cooldown_s = (self.cooldown_s - dt).max(0.0);
@@ -49,20 +49,30 @@ impl FreezeAloneTracker {
         }
 
         let mut present = [false; MAX_CLIENTS as usize];
-        let mut newly_frozen_on_screen: Option<usize> = None;
+        let mut newly_frozen_other: Option<usize> = None;
+        let mut local_unfrozen = false;
+        let mut other_unfrozen = false;
 
         for p in players {
             if p.client_id >= self.prev_frozen.len() {
                 continue;
             }
             present[p.client_id] = true;
-            if let Some(was_frozen) = self.prev_frozen[p.client_id]
-                && !was_frozen
-                && p.frozen
-                && p.on_screen
-                && newly_frozen_on_screen.is_none()
-            {
-                newly_frozen_on_screen = Some(p.client_id);
+            if p.is_local {
+                if !p.frozen {
+                    local_unfrozen = true;
+                }
+            } else {
+                if !p.frozen {
+                    other_unfrozen = true;
+                }
+                if let Some(was_frozen) = self.prev_frozen[p.client_id]
+                    && !was_frozen
+                    && p.frozen
+                    && newly_frozen_other.is_none()
+                {
+                    newly_frozen_other = Some(p.client_id);
+                }
             }
             self.prev_frozen[p.client_id] = Some(p.frozen);
         }
@@ -73,11 +83,8 @@ impl FreezeAloneTracker {
             }
         }
 
-        let frozen_cid = newly_frozen_on_screen?;
-        let other_alive_on_screen = players
-            .iter()
-            .any(|p| p.client_id != frozen_cid && p.on_screen && !p.frozen);
-        if other_alive_on_screen || self.cooldown_s > 0.0 {
+        let frozen_cid = newly_frozen_other?;
+        if !local_unfrozen || other_unfrozen || self.cooldown_s > 0.0 {
             return None;
         }
         self.cooldown_s = 2.0;
@@ -201,42 +208,81 @@ mod tests {
         assert_eq!(t.update(0.1, Some(5)), Some(5));
     }
 
-    fn tee(client_id: usize, on_screen: bool, frozen: bool) -> ScreenTeeFreezeState {
-        ScreenTeeFreezeState {
+    fn tee(client_id: usize, is_local: bool, frozen: bool) -> LoadedTeeFreezeState {
+        LoadedTeeFreezeState {
             client_id,
-            on_screen,
+            is_local,
             frozen,
         }
     }
 
     #[test]
-    fn freeze_alone_tracker_triggers_only_when_no_other_alive_on_screen() {
+    fn freeze_alone_tracker_triggers_only_when_local_is_last_unfrozen_in_loaded_area() {
         let mut t = FreezeAloneTracker::default();
         // Initial observation never triggers even if already frozen.
-        assert_eq!(t.update(0.1, true, &[tee(1, true, true)]), None);
-        assert_eq!(t.update(0.1, true, &[tee(1, true, false)]), None);
-        // Another alive tee on screen suppresses notification.
         assert_eq!(
-            t.update(0.1, true, &[tee(1, true, true), tee(2, true, false)]),
+            t.update(0.1, true, &[tee(0, true, false), tee(1, false, true)]),
             None
         );
-        // Alive tee off screen does not suppress notification.
+        // Entering loaded area already frozen does not trigger.
         assert_eq!(
-            t.update(0.1, true, &[tee(1, true, false), tee(2, false, false)]),
+            t.update(
+                0.1,
+                true,
+                &[tee(0, true, false), tee(1, false, true), tee(2, false, true)]
+            ),
             None
         );
+        // Seed two alive teammates alongside local player.
         assert_eq!(
-            t.update(0.1, true, &[tee(1, true, true), tee(2, false, false)]),
-            Some(1)
+            t.update(
+                0.1,
+                true,
+                &[tee(0, true, false), tee(1, false, false), tee(2, false, false)]
+            ),
+            None
+        );
+        // One teammate freezes while another teammate is still unfrozen -> no notification.
+        assert_eq!(
+            t.update(
+                0.1,
+                true,
+                &[tee(0, true, false), tee(1, false, true), tee(2, false, false)]
+            ),
+            None
+        );
+        // Second teammate freezes -> local player is now last unfrozen -> triggers for tee 2.
+        assert_eq!(
+            t.update(
+                0.1,
+                true,
+                &[tee(0, true, false), tee(1, false, true), tee(2, false, true)]
+            ),
+            Some(2)
         );
         // Cooldown prevents immediate re-trigger.
-        assert_eq!(t.update(0.1, true, &[tee(1, true, false)]), None);
-        assert_eq!(t.update(0.1, true, &[tee(1, true, true)]), None);
+        assert_eq!(
+            t.update(0.1, true, &[tee(0, true, false), tee(1, false, false)]),
+            None
+        );
+        assert_eq!(
+            t.update(0.1, true, &[tee(0, true, false), tee(1, false, true)]),
+            None
+        );
         for _ in 0..8 {
-            t.update(0.25, true, &[tee(1, true, false)]);
+            t.update(0.25, true, &[tee(0, true, false), tee(1, false, false)]);
         }
-        // Freezing off screen does not trigger.
+        // Does not trigger when local player is frozen too.
+        assert_eq!(
+            t.update(0.1, true, &[tee(0, true, true), tee(1, false, false)]),
+            None
+        );
+        assert_eq!(
+            t.update(0.1, true, &[tee(0, true, true), tee(1, false, true)]),
+            None
+        );
+        // Does not trigger when local player is not present in loaded area.
+        assert_eq!(t.update(0.1, true, &[tee(1, false, false)]), None);
         assert_eq!(t.update(0.1, true, &[tee(1, false, true)]), None);
-        assert_eq!(t.update(0.1, true, &[tee(1, true, true)]), None);
     }
 }

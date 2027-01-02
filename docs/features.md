@@ -352,7 +352,7 @@ Stretches the viewport aspect ratio while keeping your native display resolution
 Displays operating-system notifications (on desktop and Android) when the game window is inactive or in the background:
 
 - Separate toggles for the standard triggers (all enabled by default): **Chat mention / highlight**, **Vote started (RCON)**, and **Server & mod alerts**.
-- Optional event triggers (off by default): **Tee hooked** (another player hooks your tee), **Position changed** (your server coordinates change in any state while the window is inactive), **Local finish** (your tee finishes a run), **Friend joined** (works independently of the in-game notification center), and **Tee froze alone on screen** (a tee visible on screen falls into freeze and no other unfrozen tees remain on screen).
+- Optional event triggers (off by default): **Tee hooked** (another player hooks your tee), **Position changed** (your server coordinates change in any state while the window is inactive), **Local finish** (your tee finishes a run), **Friend joined** (works independently of the in-game notification center), and **Last alive when tee freezes** (a player in your team within the loaded area falls into freeze while you are the last unfrozen player nearby).
 
 ### Auto replies
 

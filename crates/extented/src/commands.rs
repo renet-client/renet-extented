@@ -3432,7 +3432,7 @@ pub const CMD_DESKTOP_NOTIFY_FREEZE_ALONE: ExtCommandSpec = ExtCommandSpec {
     name: "re_desktop_notify_freeze_alone",
     legacy_name: "re_desktop_notify_freeze_alone",
     kind: CommandValueKind::Bool,
-    help: "Desktop notify when a visible tee freezes and no other unfrozen tees remain on screen",
+    help: "Desktop notify when a teammate in the loaded area freezes and you are the last unfrozen tee there",
 };
 pub const CMD_AUTO_REPLY_TABBED: ExtCommandSpec = ExtCommandSpec {
     name: "re_auto_reply_tabbed",

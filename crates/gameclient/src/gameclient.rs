@@ -2031,37 +2031,29 @@ fn update_freeze_alone_desktop_notify(ctx: &mut Ctx<'_>, dt_s: f32) {
     } else {
         ctx.gs.snap.local_client_id
     };
-    if local_id < 0 {
+    let Ok(local_idx) = usize::try_from(local_id) else {
+        ctx.gs.freeze_alone_tracker.reset();
+        return;
+    };
+    if !ctx.gs.snap.characters.get(local_idx).is_some_and(|c| c.active)
+        || ctx.gs.snap.player_infos.get(local_idx).is_none_or(|p| p.is_none())
+        || ctx.gs.clients[local_idx].spec
+    {
         ctx.gs.freeze_alone_tracker.reset();
         return;
     }
 
-    let (cam_center, cam_zoom) = {
-        let cam = ctx.comps.camera();
-        (cam.center, cam.zoom)
-    };
-    let aspect = ctx.media.graphics.borrow().screen_aspect();
-    let world_screen = renet_graphics::screen::map_screen_to_world(
-        cam_center.x,
-        cam_center.y,
-        100.0,
-        100.0,
-        100.0,
-        0.0,
-        0.0,
-        aspect,
-        cam_zoom,
-    );
-
+    let local_team = ctx.gs.teams.team(local_id);
     let mut players = Vec::new();
     for cid in 0..MAX_CLIENTS as i32 {
-        if cid == local_id {
-            continue;
-        }
         let idx = cid as usize;
         let c = &ctx.gs.clients[idx];
         let ch = &ctx.gs.snap.characters[idx];
-        if !ch.active || ctx.gs.snap.player_infos[idx].is_none() || c.spec {
+        if !ch.active
+            || ctx.gs.snap.player_infos[idx].is_none()
+            || c.spec
+            || ctx.gs.teams.team(cid) != local_team
+        {
             continue;
         }
         let frozen = if cid == ctx.gs.local_ids[0] || cid == ctx.gs.local_ids[1] {
@@ -2069,11 +2061,9 @@ fn update_freeze_alone_desktop_notify(ctx: &mut Ctx<'_>, dt_s: f32) {
         } else {
             c.freeze_end != 0 || (ch.has_extended_data && ch.extended_data.freeze_end != 0)
         };
-        let on_screen =
-            world_screen.inside(renet_graphics::Vec2::new(c.render_pos.x, c.render_pos.y));
-        players.push(renet_extented::ScreenTeeFreezeState {
+        players.push(renet_extented::LoadedTeeFreezeState {
             client_id: idx,
-            on_screen,
+            is_local: cid == local_id,
             frozen,
         });
     }
@@ -2081,9 +2071,9 @@ fn update_freeze_alone_desktop_notify(ctx: &mut Ctx<'_>, dt_s: f32) {
     if let Some(fid) = ctx.gs.freeze_alone_tracker.update(dt_s, true, &players) {
         let name = ctx.gs.clients[fid].name.clone();
         let body = if name.is_empty() {
-            localize("A tee froze with no other alive tees on screen")
+            localize("Help!")
         } else {
-            localize("%s froze with no other alive tees on screen").replacen("%s", &name, 1)
+            localize("Help %s!").replacen("%s", &name, 1)
         };
         ctx.client.notify_desktop_event(&localize("Tee froze"), &body);
     }
