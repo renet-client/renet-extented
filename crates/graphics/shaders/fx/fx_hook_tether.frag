@@ -1,16 +1,29 @@
-#version 450
-#extension GL_ARB_separate_shader_objects : enable
-
+#ifdef RENET_OPENGL
+noperspective in vec2 texCoord;
+noperspective in vec4 vertColor;
+#else
 layout(location = 0) noperspective in vec2 texCoord;
 layout(location = 1) noperspective in vec4 vertColor;
+#endif
 
 // Mode 0 (Elliptical tether rings): gParams[0]=(rx, ry, tilt, 0.0),         gParams[1]=(core.rgb, stroke_scale), gParams[2]=(fade_release_0_to_1, 0, 0, 0)
 // Mode 1 (Lock-on brackets):        gParams[0]=(dist_px, rot_rad, size_px, 1.0), gParams[1]=(core.rgb, stroke_px)
+#ifdef RENET_OPENGL
+struct SFxFragPush {
+	vec4 gParams[4];
+};
+uniform SFxFragPush gFx;
+#else
 layout(push_constant) uniform SFxFragPush {
 	layout(offset = 32) vec4 gParams[4];
 } gFx;
+#endif
 
+#ifdef RENET_OPENGL
+out vec4 FragClr;
+#else
 layout(location = 0) out vec4 FragClr;
+#endif
 
 mat2 rot2(float a)
 {

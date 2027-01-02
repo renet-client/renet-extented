@@ -695,6 +695,7 @@ impl RenderTools {
         let sixup = &info.sixup[config.cl_dummy as usize];
         let is_bot = sixup.bot_texture.is_valid();
         let body_rotation = anim.body.angle * PI * 2.0;
+        let stretched = info.stretch != Vec2::new(1.0, 1.0);
         let sx = info.stretch.x;
         let sy = info.stretch.y;
 
@@ -705,18 +706,34 @@ impl RenderTools {
                 let anim_scale = info.size * 1.0 / 64.0;
                 let base_size = info.size;
                 if filling == 1 {
-                    let body_pos =
-                        position + Vec2::new(anim.body.x * sx, anim.body.y * sy) * anim_scale;
-                    let body_item = QuadItem::new(body_pos.x, body_pos.y, base_size * sx, base_size * sy);
+                    let body_pos = if stretched {
+                        position + Vec2::new(anim.body.x * sx, anim.body.y * sy) * anim_scale
+                    } else {
+                        position + Vec2::new(anim.body.x, anim.body.y) * anim_scale
+                    };
+                    let body_item = if stretched {
+                        QuadItem::new(body_pos.x, body_pos.y, base_size * sx, base_size * sy)
+                    } else {
+                        QuadItem::new(body_pos.x, body_pos.y, base_size, base_size)
+                    };
 
                     if is_bot && !outline {
                         // x+0.66, y+0.66 to correct a rendering bug
-                        let bot_item = QuadItem::new(
-                            body_pos.x + (2.0 / 3.0) * anim_scale * sx,
-                            body_pos.y + (-16.0 + 2.0 / 3.0) * anim_scale * sy,
-                            base_size * sx,
-                            base_size * sy,
-                        );
+                        let bot_item = if stretched {
+                            QuadItem::new(
+                                body_pos.x + (2.0 / 3.0) * anim_scale * sx,
+                                body_pos.y + (-16.0 + 2.0 / 3.0) * anim_scale * sy,
+                                base_size * sx,
+                                base_size * sy,
+                            )
+                        } else {
+                            QuadItem::new(
+                                body_pos.x + (2.0 / 3.0) * anim_scale,
+                                body_pos.y + (-16.0 + 2.0 / 3.0) * anim_scale,
+                                base_size,
+                                base_size,
+                            )
+                        };
                         // bot background
                         gfx.texture_set(sixup.bot_texture);
                         gfx.quads_begin();
@@ -835,12 +852,22 @@ impl RenderTools {
                         };
                         let offset =
                             Vec2::new(direction.x * 0.125, -0.05 + direction.y * 0.10) * base_size;
-                        gfx.quads_draw(&mut [QuadItem::new(
-                            body_pos.x + offset.x * sx,
-                            body_pos.y + offset.y * sy,
-                            eye_scale * sx,
-                            h * sy,
-                        )]);
+                        let eye_item = if stretched {
+                            QuadItem::new(
+                                body_pos.x + offset.x * sx,
+                                body_pos.y + offset.y * sy,
+                                eye_scale * sx,
+                                h * sy,
+                            )
+                        } else {
+                            QuadItem::new(
+                                body_pos.x + offset.x,
+                                body_pos.y + offset.y,
+                                eye_scale,
+                                h,
+                            )
+                        };
+                        gfx.quads_draw(&mut [eye_item]);
                     }
                     gfx.quads_end();
 
@@ -898,12 +925,22 @@ impl RenderTools {
                     gfx.select_sprite7(data7::SPRITE_TEE_FOOT, 0);
                 }
 
-                gfx.quads_draw(&mut [QuadItem::new(
-                    position.x + foot.x * anim_scale * sx,
-                    position.y + foot.y * anim_scale * sy,
-                    w * sx,
-                    h * sy,
-                )]);
+                let foot_item = if stretched {
+                    QuadItem::new(
+                        position.x + foot.x * anim_scale * sx,
+                        position.y + foot.y * anim_scale * sy,
+                        w * sx,
+                        h * sy,
+                    )
+                } else {
+                    QuadItem::new(
+                        position.x + foot.x * anim_scale,
+                        position.y + foot.y * anim_scale,
+                        w,
+                        h,
+                    )
+                };
+                gfx.quads_draw(&mut [foot_item]);
                 gfx.quads_end();
             }
         }
@@ -929,6 +966,7 @@ impl RenderTools {
         };
         let container = self.tee_quad_container_index;
 
+        let stretched = info.stretch != Vec2::new(1.0, 1.0);
         let sx = info.stretch.x;
         let sy = info.stretch.y;
 
@@ -947,8 +985,11 @@ impl RenderTools {
                         info.color_body.b,
                         alpha,
                     );
-                    let body_pos =
-                        position + Vec2::new(anim.body.x * sx, anim.body.y * sy) * anim_scale;
+                    let body_pos = if stretched {
+                        position + Vec2::new(anim.body.x * sx, anim.body.y * sy) * anim_scale
+                    } else {
+                        position + Vec2::new(anim.body.x, anim.body.y) * anim_scale
+                    };
                     let body_scale = Self::render_tee_body_scale(config, base_size);
                     gfx.texture_set(if outline {
                         skin.body_outline
@@ -960,8 +1001,8 @@ impl RenderTools {
                         outline as i32,
                         body_pos.x,
                         body_pos.y,
-                        body_scale * sx,
-                        body_scale * sy,
+                        if stretched { body_scale * sx } else { body_scale },
+                        if stretched { body_scale * sy } else { body_scale },
                     );
 
                     // eyes
@@ -995,22 +1036,41 @@ impl RenderTools {
                             Vec2::new(direction.x * 0.125, -0.05 + direction.y * 0.10) * base_size;
 
                         gfx.texture_set(skin.eyes[tee_eye as usize]);
-                        gfx.render_quad_container_as_sprite(
-                            container,
-                            quad_offset + eye_quad_offset,
-                            body_pos.x + (-eye_separation + offset.x) * sx,
-                            body_pos.y + offset.y * sy,
-                            (eye_scale / (64.0 * 0.4)) * sx,
-                            (h / (64.0 * 0.4)) * sy,
-                        );
-                        gfx.render_quad_container_as_sprite(
-                            container,
-                            quad_offset + eye_quad_offset,
-                            body_pos.x + (eye_separation + offset.x) * sx,
-                            body_pos.y + offset.y * sy,
-                            (-eye_scale / (64.0 * 0.4)) * sx,
-                            (h / (64.0 * 0.4)) * sy,
-                        );
+                        if stretched {
+                            gfx.render_quad_container_as_sprite(
+                                container,
+                                quad_offset + eye_quad_offset,
+                                body_pos.x + (-eye_separation + offset.x) * sx,
+                                body_pos.y + offset.y * sy,
+                                (eye_scale / (64.0 * 0.4)) * sx,
+                                (h / (64.0 * 0.4)) * sy,
+                            );
+                            gfx.render_quad_container_as_sprite(
+                                container,
+                                quad_offset + eye_quad_offset,
+                                body_pos.x + (eye_separation + offset.x) * sx,
+                                body_pos.y + offset.y * sy,
+                                (-eye_scale / (64.0 * 0.4)) * sx,
+                                (h / (64.0 * 0.4)) * sy,
+                            );
+                        } else {
+                            gfx.render_quad_container_as_sprite(
+                                container,
+                                quad_offset + eye_quad_offset,
+                                body_pos.x - eye_separation + offset.x,
+                                body_pos.y + offset.y,
+                                eye_scale / (64.0 * 0.4),
+                                h / (64.0 * 0.4),
+                            );
+                            gfx.render_quad_container_as_sprite(
+                                container,
+                                quad_offset + eye_quad_offset,
+                                body_pos.x + eye_separation + offset.x,
+                                body_pos.y + offset.y,
+                                -eye_scale / (64.0 * 0.4),
+                                h / (64.0 * 0.4),
+                            );
+                        }
                     }
                 }
 
@@ -1050,14 +1110,25 @@ impl RenderTools {
                 } else {
                     skin.feet
                 });
-                gfx.render_quad_container_as_sprite(
-                    container,
-                    quad_offset,
-                    position.x + foot.x * anim_scale * sx,
-                    position.y + foot.y * anim_scale * sy,
-                    (w / 64.0) * sx,
-                    (h / 32.0) * sy,
-                );
+                if stretched {
+                    gfx.render_quad_container_as_sprite(
+                        container,
+                        quad_offset,
+                        position.x + foot.x * anim_scale * sx,
+                        position.y + foot.y * anim_scale * sy,
+                        (w / 64.0) * sx,
+                        (h / 32.0) * sy,
+                    );
+                } else {
+                    gfx.render_quad_container_as_sprite(
+                        container,
+                        quad_offset,
+                        position.x + foot.x * anim_scale,
+                        position.y + foot.y * anim_scale,
+                        w / 64.0,
+                        h / 32.0,
+                    );
+                }
             }
         }
     }

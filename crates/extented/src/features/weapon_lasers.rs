@@ -103,7 +103,7 @@ pub fn render_custom_weapon_laser(
     let ms = ticks_body * 1000.0 / tick_speed.max(1.0);
     let fade = 1.0 - (ms / bounce_delay.max(0.001)).clamp(0.0, 1.0);
 
-    if cfg.weapon_laser_legacy_fx == 0 && gfx.supports_vulkan_fx() {
+    if cfg.weapon_laser_legacy_fx == 0 && gfx.supports_fx_shaders() {
         render_vulkan_weapon_laser(
             gfx,
             from,
@@ -543,7 +543,7 @@ mod tests {
     use std::rc::Rc;
 
     struct LaserTestBackend {
-        vulkan_fx: bool,
+        fx_shaders: bool,
         fx_calls: Rc<RefCell<Vec<FxShaderId>>>,
     }
 
@@ -588,7 +588,7 @@ mod tests {
         fn is_idle(&self) -> bool { true }
         fn wait_for_idle(&mut self) {}
         fn caps(&self) -> BackendCaps {
-            BackendCaps { vulkan_fx_shaders: self.vulkan_fx, ..BackendCaps::default() }
+            BackendCaps { fx_shaders: self.fx_shaders, ..BackendCaps::default() }
         }
         fn vendor_string(&self) -> String { String::new() }
         fn version_string(&self) -> String { String::new() }
@@ -598,17 +598,17 @@ mod tests {
     }
 
     #[test]
-    fn vulkan_laser_emits_shader_quads_while_opengl_uses_fallback() {
+    fn laser_uses_shaders_when_supported_and_falls_back_otherwise() {
         let splat = [TextureHandle::default(); 3];
         let mut cfg = ExtentedConfig::default();
         cfg.laser_glow = 1;
         cfg.laser_glow_power = 80;
 
-        for vulkan_fx in [false, true] {
+        for fx_shaders in [false, true] {
             let fx = Rc::new(RefCell::new(Vec::new()));
             let mut gfx = Graphics::new(
                 GfxConfig::default(),
-                Box::new(LaserTestBackend { vulkan_fx, fx_calls: Rc::clone(&fx) }),
+                Box::new(LaserTestBackend { fx_shaders, fx_calls: Rc::clone(&fx) }),
                 None,
             );
             assert_eq!(gfx.init(), 0);
@@ -632,7 +632,7 @@ mod tests {
             );
             gfx.swap();
             assert!(handled);
-            assert_eq!(!fx.borrow().is_empty(), vulkan_fx);
+            assert_eq!(!fx.borrow().is_empty(), fx_shaders);
         }
     }
 }

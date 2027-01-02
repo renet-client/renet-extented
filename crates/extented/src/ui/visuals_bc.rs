@@ -2,12 +2,12 @@
 // THX best client
 
 use renet_graphics::ColorRgba;
-use renet_ui::{ButtonContainer, ScrollRegion, UiCtx, UiId, UiRect};
+use renet_ui::{ScrollRegion, UiCtx, UiId, UiRect};
 
 use super::ExtentedUiHost;
 use super::widgets::{
     ExtColorPickerState, ExtDropDownState, ExtSliderState, ExtToggleSelectorState, ROW_HEIGHT,
-    SectionBoxOptions, ToggleSelectorLayout, begin_opengl_warn_section_box, begin_section_box,
+    SectionBoxOptions, ToggleSelectorLayout, begin_section_box,
     ext_checkbox, ext_color_picker, ext_dropdown, ext_slider, ext_toggle_selector, next_row,
     next_rows,
 };
@@ -59,7 +59,6 @@ pub(super) struct VisualsBcUiState {
     pub p3d_color: ExtColorPickerState,
     pub p3d_glow_id: UiId,
     pub wl_weapon_idx: i32,
-    pub wl_help_button: ButtonContainer,
     pub wl_weapon_toggle: ExtToggleSelectorState,
     pub wl_enable_id: UiId,
     pub wl_legacy_id: UiId,
@@ -98,7 +97,6 @@ impl Default for VisualsBcUiState {
             p3d_color: ExtColorPickerState::default(),
             p3d_glow_id: UiId::new_unique(),
             wl_weapon_idx: 0,
-            wl_help_button: ButtonContainer::new(),
             wl_weapon_toggle: ExtToggleSelectorState::default(),
             wl_enable_id: UiId::new_unique(),
             wl_legacy_id: UiId::new_unique(),
@@ -582,15 +580,15 @@ pub(super) fn render_weapon_lasers_box(
     cfg: &mut ExtentedConfig,
     host: &mut dyn ExtentedUiHost,
 ) -> bool {
-    let show_legacy = ui.gfx.supports_vulkan_fx();
+    let show_legacy = ui.gfx.supports_fx_shaders();
     let rows = 9 + usize::from(show_legacy);
-    let (mut area, clipped) = begin_opengl_warn_section_box(
+    let (mut area, clipped) = begin_section_box(
         ui,
         scroll,
         col,
         &host.localize("Weapon Lasers"),
         rows,
-        &state.wl_help_button,
+        SectionBoxOptions::default(),
         host,
     );
     if clipped {
@@ -663,7 +661,7 @@ pub(super) fn render_weapon_lasers_box(
             ui,
             host,
             state.wl_legacy_id,
-            &host.localize("Legacy effects"),
+            &host.localize("Simple effects"),
             &mut cfg.weapon_laser_legacy_fx,
             &r_leg,
             ROW_HEIGHT,

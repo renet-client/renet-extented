@@ -1,16 +1,29 @@
-#version 450
-#extension GL_ARB_separate_shader_objects : enable
-
+#ifdef RENET_OPENGL
+noperspective in vec2 texCoord;
+noperspective in vec4 vertColor;
+#else
 layout(location = 0) noperspective in vec2 texCoord;
 layout(location = 1) noperspective in vec4 vertColor;
+#endif
 
 // Mode 0 (Tip vortex):  gParams[0]=(time, charge, fade*opacity, eye_enabled), gParams[1]=(spin_speed, density, thickness, 0.0), gParams[2]=(angle, spin_dir, quad_ratio, 0)
 // Mode 1 (Rope stream): gParams[0]=(u_hook, u_tee, dist_px, half_w_px),       gParams[1]=(time, spin_speed, flow_dir, 1.0),    gParams[2]=(density, thickness, scale, opacity)
+#ifdef RENET_OPENGL
+struct SFxFragPush {
+	vec4 gParams[4];
+};
+uniform SFxFragPush gFx;
+#else
 layout(push_constant) uniform SFxFragPush {
 	layout(offset = 32) vec4 gParams[4];
 } gFx;
+#endif
 
+#ifdef RENET_OPENGL
+out vec4 FragClr;
+#else
 layout(location = 0) out vec4 FragClr;
+#endif
 
 const float PI = 3.14159265359;
 const float TAU = 6.28318530718;

@@ -6,7 +6,7 @@ use renet_ui::{ScrollRegion, UiCtx, UiId, UiRect};
 use super::ExtentedUiHost;
 use super::widgets::{
     ExtColorPickerState, ExtDropDownState, ExtSliderState, ExtToggleSelectorState, ROW_HEIGHT,
-    SectionBoxOptions, ToggleSelectorLayout, begin_section_box, begin_vulkan_only_section_box,
+    SectionBoxOptions, ToggleSelectorLayout, begin_section_box,
     ext_checkbox, ext_color_picker, ext_dropdown, ext_slider, ext_toggle_selector, next_row,
 };
 use crate::commands::*;
@@ -133,7 +133,7 @@ pub(super) fn render_death_spawn_box(
 ) -> bool {
     let death_on = cfg.death_anim != DEATH_ANIM_OFF;
     let spawn_on = cfg.spawn_anim != SPAWN_ANIM_OFF;
-    let show_legacy = ui.gfx.supports_vulkan_fx() && (death_on || spawn_on);
+    let show_legacy = ui.gfx.supports_fx_shaders() && (death_on || spawn_on);
     let rows = 2 + if death_on { 3 } else { 0 } + if spawn_on { 3 } else { 0 } + usize::from(show_legacy);
     let (mut area, clipped) = begin_section_box(
         ui,
@@ -278,7 +278,7 @@ pub(super) fn render_death_spawn_box(
             ui,
             host,
             state.death_spawn_legacy_id,
-            &host.localize("Legacy effects"),
+            &host.localize("Simple effects"),
             &mut cfg.death_spawn_legacy_fx,
             &r,
             ROW_HEIGHT,
@@ -305,7 +305,7 @@ pub(super) fn render_custom_hook_box(
         _ => 0,
     };
     let rows = 1 + if style_on { 7 + style_rows } else { 0 };
-    let Some(mut area) = begin_vulkan_only_section_box(
+    let (mut area, clipped) = begin_section_box(
         ui,
         scroll,
         col,
@@ -313,9 +313,10 @@ pub(super) fn render_custom_hook_box(
         rows,
         SectionBoxOptions::default(),
         host,
-    ) else {
+    );
+    if clipped {
         return false;
-    };
+    }
 
     let mut changed = false;
 

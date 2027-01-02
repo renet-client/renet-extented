@@ -244,7 +244,7 @@ impl GlowSparkPool {
     }
 
     pub fn draw(&self, gfx: &mut Graphics) {
-        if !gfx.supports_vulkan_fx() || !self.has_any() {
+        if !gfx.supports_fx_shaders() || !self.has_any() {
             return;
         }
         gfx.blend_additive();
@@ -366,7 +366,7 @@ impl HookFxTracker {
         passed: f32,
         time_s: f32,
     ) {
-        if !gfx.supports_vulkan_fx() || cfg.hook_style == HOOK_STYLE_OFF {
+        if !gfx.supports_fx_shaders() || cfg.hook_style == HOOK_STYLE_OFF {
             if self.grips.iter().any(|g| g.fade > 0.0) || self.tether.has_active() {
                 self.reset();
             }
@@ -517,7 +517,7 @@ impl HookFxTracker {
         passed: f32,
         time_s: f32,
     ) -> bool {
-        if !gfx.supports_vulkan_fx()
+        if !gfx.supports_fx_shaders()
             || cfg.hook_style == HOOK_STYLE_OFF
             || cfg.hook_rope == 0
             || !should_apply_hook_fx(cfg.hook_target, is_own)
@@ -666,7 +666,7 @@ mod tests {
     use super::*;
 
     struct HookFxTestBackend {
-        vulkan_fx: bool,
+        fx_shaders: bool,
         emitted: Rc<RefCell<Vec<FxShaderId>>>,
     }
 
@@ -750,7 +750,7 @@ mod tests {
         fn wait_for_idle(&mut self) {}
         fn caps(&self) -> BackendCaps {
             BackendCaps {
-                vulkan_fx_shaders: self.vulkan_fx,
+                fx_shaders: self.fx_shaders,
                 ..BackendCaps::default()
             }
         }
@@ -771,12 +771,12 @@ mod tests {
         }
     }
 
-    fn make_gfx(vulkan_fx: bool) -> (Graphics, Rc<RefCell<Vec<FxShaderId>>>) {
+    fn make_gfx(fx_shaders: bool) -> (Graphics, Rc<RefCell<Vec<FxShaderId>>>) {
         let emitted = Rc::new(RefCell::new(Vec::new()));
         let mut gfx = Graphics::new(
             GfxConfig::default(),
             Box::new(HookFxTestBackend {
-                vulkan_fx,
+                fx_shaders,
                 emitted: Rc::clone(&emitted),
             }),
             None,
@@ -804,7 +804,7 @@ mod tests {
     }
 
     #[test]
-    fn opengl_backend_skips_custom_hook_fx_and_falls_back_to_vanilla_rope() {
+    fn unsupported_backend_keeps_vanilla_hook_rope() {
         let (mut gfx, emitted) = make_gfx(false);
         let mut tracker = HookFxTracker::default();
         let mut cfg = ExtentedConfig::default();
@@ -842,7 +842,7 @@ mod tests {
     }
 
     #[test]
-    fn vulkan_backend_emits_dedicated_fx_shaders_for_all_hook_styles() {
+    fn supported_backend_emits_fx_shaders_for_all_hook_styles() {
         let (mut gfx, emitted) = make_gfx(true);
         let mut tracker = HookFxTracker::default();
         let mut cfg = ExtentedConfig::default();
@@ -886,7 +886,7 @@ mod tests {
                 1.5,
             );
             gfx.swap();
-            assert!(ok, "style {style} should render on Vulkan");
+            assert!(ok, "style {style} should render with shader support");
             let shaders = emitted.borrow();
             assert!(
                 shaders.contains(&expected_rope),

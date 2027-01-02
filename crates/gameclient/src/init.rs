@@ -49,23 +49,6 @@ pub fn on_init(gc: &mut GameClient, client: &mut Client) {
         ctx.gs
             .chat_filter
             .reload_for_platform(&ctx.client.storage, &ctx.gs.extented.chat_filter_words);
-        if ctx.gs.extented.vulkan_notice_shown == 0 {
-            ctx.gs.extented.vulkan_notice_shown = 1;
-            ctx.gs.extented.save(&ctx.client.storage);
-            let (supports_vk_fx, supports_vk_device) = {
-                let g = ctx.media.graphics.borrow();
-                (g.supports_vulkan_fx(), g.supports_vulkan_device())
-            };
-            if !supports_vk_fx && supports_vk_device {
-                ctx.client.add_warning(Warning::new(
-                    &localize("Vulkan renderer recommended"),
-                    &localize(
-                        "Most visual effects in ReNet Extented are not supported or are simplified on OpenGL. Your device supports Vulkan - it is recommended to switch to Vulkan in Graphics settings.",
-                    ),
-                ));
-            }
-        }
-
         if let Some(text) = ctx.media.text.clone() {
             let storage = crate::text_storage::TextStorage(ctx.client.storage.clone());
             if !text.borrow_mut().load_fonts(&storage) {

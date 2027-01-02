@@ -455,7 +455,7 @@ pub fn render_frozen_ice_block(
     let col = unpack_hsla_color(cfg.frozen_ice_block_color, ice_alpha);
     let cracks_on = cfg.frozen_ice_block_cracks != 0;
 
-    if gfx.supports_vulkan_fx() {
+    if gfx.supports_fx_shaders() {
         gfx.blend_normal();
         let params = [
             time_s,

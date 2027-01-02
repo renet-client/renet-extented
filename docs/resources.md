@@ -3,7 +3,7 @@
 ReNet splits its assets, native sources, and prebuilt dependencies between two places:
 
 1. **Fetched upstream checkout (`build/ddnet-resources/`)**: managed automatically by `crates/ddnet-resources/build.rs`.
-2. **Checked-in repository files**: YAML localizations, Vulkan shaders/backend C++ files, generated protocol/console tables, FFmpeg C wrapper, parity shims, and build scripts.
+2. **Checked-in repository files**: YAML localizations, shared FX shaders, Vulkan shaders/backend C++ files, generated protocol/console tables, FFmpeg C wrapper, parity shims, and build scripts.
 
 ---
 
@@ -122,10 +122,12 @@ In addition to `ddnet-resources`, Cargo builds static C/C++ dependencies directl
 - Bundled keystrokes sprite sheets (`wasd.png`, `mouse.png`) in `data/assets/extented/keystrokes/`.
 - **Merge staging:** `crates/gameclient/build.rs`, `scripts/release.py`, and `scripts/androidBuild.py` merge `data/fonts/`, `data/skins/`, `data/audio/`, and `data/assets/` on top of `build/ddnet-resources/data/` (keeping `index.json` and the default DDNet assets) into `target/<profile>/data/`, release archives, and Android APK `asset_integrity_files/data/`.
 
-### 3.3 Vulkan Backend Shaders & C++ Fragment (`crates/backend-vulkan/`)
-- **`crates/backend-vulkan/shaders/`** (30 GLSL shader files):
-  - `color_lut.frag`, `prim.vert`, `prim.frag`, `prim3d.vert`, `prim3d.frag`, `primex.vert`, `primex.frag`, `quad.vert`, `quad.frag`, `spritemulti.vert`, `spritemulti.frag`, `text.vert`, `text.frag`, `tile.vert`, `tile.frag`, `tile_border.vert`, `tile_border.frag`, and custom FX shaders under `shaders/fx/` (`fx_base_glow.frag`, `fx_hook_magic_tip.frag`, `fx_hook_magic_rope.frag`, `fx_hook_wind.frag`, `fx_hook_rainbow.frag`, `fx_hook_lightning.frag`, `fx_hook_tether.frag`, `fx_hook_burst.frag`, `fx_hook_glow.frag`, `fx_spawn_fx.frag`, `fx_hammer_hit.frag`, `fx_tee_tail.frag`, `fx_weapon_laser.frag`, `fx_cursor_trail.frag`, `fx_cursor_click.frag`)
-  - Compiled at build time into 52 `.spv` SPIR-V variants (`glslangValidator` / `glslang`, plus `spirv-opt` when present) and embedded into the crate via `$OUT_DIR/shaders_embed.rs`.
+### 3.3 Shared FX Shaders & Graphics Backends
+- **`crates/graphics/shaders/fx/`** contains all 17 custom FX fragment shaders used by OpenGL and Vulkan, including hook styles/glow, spawn, hammer hits, tee/cursor trails, cursor clicks, weapon lasers, frost overlays, and ice blocks. `RENET_OPENGL` selects the API-specific declarations around shared effect equations.
+- **`crates/backend-gl/src/fx.rs`** embeds these shared fragment sources with `include_bytes!`, compiles them through the existing GLSL compiler, and owns the FX program table and uniforms. Custom FX sources do not require runtime data staging.
+- **`crates/backend-vulkan/shaders/`** contains the base Vulkan shaders:
+  - `color_lut.frag`, `prim.vert`, `prim.frag`, `prim3d.vert`, `prim3d.frag`, `primex.vert`, `primex.frag`, `quad.vert`, `quad.frag`, `spritemulti.vert`, `spritemulti.frag`, `text.vert`, `text.frag`, `tile.vert`, `tile.frag`, `tile_border.vert`, and `tile_border.frag`.
+  - `build.rs` compiles these shaders and the shared FX fragment sources at build time into `.spv` SPIR-V variants (`glslangValidator` / `glslang`, plus `spirv-opt` when present) and embeds them into the crate via `$OUT_DIR/shaders_embed.rs`.
 - **`crates/backend-vulkan/cpp/`**:
   - `engine/client/backend/backend_base.h`, `engine/client/backend/backend_base.cpp`
   - `engine/client/backend/vulkan/backend_vulkan.h`, `engine/client/backend/vulkan/backend_vulkan.cpp`

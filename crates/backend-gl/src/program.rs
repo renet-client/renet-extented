@@ -130,6 +130,14 @@ impl GlslProgram {
         }
     }
 
+    pub(crate) fn delete_unlinked(&mut self, gl: &Gl) {
+        assert!(!self.linked);
+        if let Some(id) = self.id.take() {
+            unsafe { gl.delete_program(id) };
+        }
+        self.attached.clear();
+    }
+
     /// `AddShader`.
     pub(crate) fn add_shader(&mut self, gl: &Gl, shader: &Shader<'_>) -> bool {
         match (self.id, shader.id) {

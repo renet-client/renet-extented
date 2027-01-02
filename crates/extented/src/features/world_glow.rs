@@ -98,7 +98,7 @@ pub fn render_hook_glow_chain_with_mode(
     if dist_sq <= 1.0 {
         return;
     }
-    if gfx.supports_vulkan_fx() && !legacy_fx {
+    if gfx.supports_fx_shaders() && !legacy_fx {
         gfx.blend_additive();
         let half_w = (thickness * 2.6).max(8.0);
         let pad = (thickness * 1.8).max(8.0);
@@ -172,7 +172,7 @@ mod tests {
     use std::rc::Rc;
 
     struct GlowTestBackend {
-        vulkan_fx: bool,
+        fx_shaders: bool,
         fx_calls: Rc<RefCell<Vec<FxShaderId>>>,
     }
 
@@ -217,7 +217,7 @@ mod tests {
         fn is_idle(&self) -> bool { true }
         fn wait_for_idle(&mut self) {}
         fn caps(&self) -> BackendCaps {
-            BackendCaps { vulkan_fx_shaders: self.vulkan_fx, ..BackendCaps::default() }
+            BackendCaps { fx_shaders: self.fx_shaders, ..BackendCaps::default() }
         }
         fn vendor_string(&self) -> String { String::new() }
         fn version_string(&self) -> String { String::new() }
@@ -252,12 +252,12 @@ mod tests {
     }
 
     #[test]
-    fn hook_glow_uses_vulkan_fx_shader_and_falls_back_on_opengl() {
-        for vulkan_fx in [false, true] {
+    fn hook_glow_respects_shader_capability() {
+        for fx_shaders in [false, true] {
             let fx = Rc::new(RefCell::new(Vec::new()));
             let mut gfx = Graphics::new(
                 GfxConfig::default(),
-                Box::new(GlowTestBackend { vulkan_fx, fx_calls: Rc::clone(&fx) }),
+                Box::new(GlowTestBackend { fx_shaders, fx_calls: Rc::clone(&fx) }),
                 None,
             );
             assert_eq!(gfx.init(), 0);
@@ -274,7 +274,7 @@ mod tests {
                 1.0,
             );
             gfx.swap();
-            if vulkan_fx {
+            if fx_shaders {
                 assert_eq!(*fx.borrow(), vec![FxShaderId::HookGlow]);
             } else {
                 assert!(fx.borrow().is_empty());

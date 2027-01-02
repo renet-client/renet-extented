@@ -1204,6 +1204,7 @@ fn run_rust(cfg: Config, ops: &[Op]) -> Vec<u8> {
         gfx_screen_refresh_rate: 0,
         gfx_display_all_video_modes: 0,
         debug: 0,
+        ..GfxConfig::default()
     };
     let backend = Recorder {
         log: log.clone(),
@@ -2280,7 +2281,8 @@ fn caps(quad_container: bool, text_buffering: bool, triangles: bool) -> BackendC
         quad_container_buffering: quad_container,
         uses_2d_texture_arrays: false,
         texture_arrays_support: true,
-        vulkan_fx_shaders: false,
+        fx_shaders: false,
+        vulkan_supported: false,
     }
 }
 
@@ -2312,6 +2314,21 @@ fn scripted_frames_match_cpp() {
     }
     eprintln!("scripted: {frames} frames compared, {diffs} differing runs");
     assert_eq!(diffs, 0);
+}
+
+#[test]
+fn mouse_selection_caret_matches_cpp() {
+    let mut s = Script::new();
+    s.frames(2);
+    s.click(EDIT1.0, EDIT1.1, 0);
+    s.tap(KEY_END);
+    s.frame();
+    s.drag((60.0, EDIT1.1), (150.0, EDIT1.1), 4);
+    s.drag((150.0, EDIT1.1), (20.0, EDIT1.1), 3);
+    for (i, cfg) in configs().into_iter().enumerate() {
+        let (diffs, _, _) = compare(&format!("mouse_selection/config{i}"), cfg, &s.ops);
+        assert_eq!(diffs, 0);
+    }
 }
 
 #[test]

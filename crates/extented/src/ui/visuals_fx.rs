@@ -5,9 +5,8 @@ use renet_ui::{ButtonContainer, ScrollRegion, UiCtx, UiId, UiRect};
 
 use super::widgets::{
     ExtColorPickerState, ExtDropDownState, ExtSliderState, ExtToggleSelectorState, ROW_HEIGHT,
-    SectionBoxHelp, SectionBoxOptions, ToggleSelectorLayout, begin_opengl_warn_section_box,
-    begin_section_box, ext_checkbox, ext_color_picker, ext_dropdown, ext_slider,
-    ext_toggle_selector, next_row,
+    SectionBoxHelp, SectionBoxOptions, ToggleSelectorLayout, begin_section_box, ext_checkbox,
+    ext_color_picker, ext_dropdown, ext_slider, ext_toggle_selector, next_row,
 };
 use super::ExtentedUiHost;
 use crate::commands::{
@@ -35,7 +34,6 @@ pub(super) struct VisualsFxUiState {
     pub jump_shockwave_strength: ExtSliderState,
     pub hook_glow_id: UiId,
     pub hook_glow_legacy_id: UiId,
-    pub hook_glow_help_button: ButtonContainer,
     pub hook_glow_target: ExtToggleSelectorState,
     pub hook_glow_color_mode: ExtDropDownState,
     pub hook_glow_color: ExtColorPickerState,
@@ -65,7 +63,6 @@ impl Default for VisualsFxUiState {
             jump_shockwave_strength: ExtSliderState::default(),
             hook_glow_id: UiId::new_unique(),
             hook_glow_legacy_id: UiId::new_unique(),
-            hook_glow_help_button: ButtonContainer::new(),
             hook_glow_target: ExtToggleSelectorState::default(),
             hook_glow_color_mode: ExtDropDownState::default(),
             hook_glow_color: ExtColorPickerState::default(),
@@ -301,7 +298,7 @@ pub(super) fn render_hook_glow_box(
     host: &mut dyn ExtentedUiHost,
 ) -> bool {
     let enabled = cfg.hook_glow != 0;
-    let show_legacy = enabled && ui.gfx.supports_vulkan_fx();
+    let show_legacy = enabled && ui.gfx.supports_fx_shaders();
     let show_solid = enabled && cfg.hook_glow_color_mode == TEE_TAIL_COLOR_SOLID;
     let show_rgb = enabled && cfg.hook_glow_color_mode == TEE_TAIL_COLOR_RGB;
     let rows = if !enabled {
@@ -309,13 +306,13 @@ pub(super) fn render_hook_glow_box(
     } else {
         5 + usize::from(show_solid || show_rgb) + usize::from(show_legacy)
     };
-    let (mut area, clipped) = begin_opengl_warn_section_box(
+    let (mut area, clipped) = begin_section_box(
         ui,
         scroll,
         col,
         &host.localize("Hook glow"),
         rows,
-        &state.hook_glow_help_button,
+        SectionBoxOptions::default(),
         host,
     );
     if clipped {
@@ -343,7 +340,7 @@ pub(super) fn render_hook_glow_box(
             ui,
             host,
             state.hook_glow_legacy_id,
-            &host.localize("Legacy effects"),
+            &host.localize("Simple effects"),
             &mut cfg.hook_glow_legacy_fx,
             &r_leg,
             ROW_HEIGHT,

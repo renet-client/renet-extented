@@ -133,7 +133,7 @@ impl GameCursorTrailTracker {
         }
 
         let time_ticks = self.elapsed_s * 50.0;
-        if cfg.cursor_fx_legacy_fx == 0 && gfx.supports_vulkan_fx() {
+        if cfg.cursor_fx_legacy_fx == 0 && gfx.supports_fx_shaders() {
             render_vulkan_cursor_trail(gfx, cfg, time_ticks, &mut nodes);
             return;
         }
@@ -378,7 +378,7 @@ impl CursorClickFxTracker {
         let custom_col = unpack_hsla_color(rc.custom_color, 1.0);
         let scale = rc.base_radius * (rc.size_pct.clamp(40, 220) as f32 / 100.0);
         let alpha_base = rc.alpha_pct.clamp(10, 100) as f32 / 100.0;
-        let use_vk_fx = !rc.legacy_fx && gfx.supports_vulkan_fx();
+        let use_vk_fx = !rc.legacy_fx && gfx.supports_fx_shaders();
 
         for burst in &self.bursts {
             let t = (burst.age_s / burst.duration_s).clamp(0.0, 1.0);

@@ -92,7 +92,11 @@ fn compile_shaders(manifest: &Path, res_dir: &Path, out_dir: &Path) {
 
     let mut table = String::from("pub fn lookup_shader(path: &str) -> Option<&'static [u8]> {\n    match path {\n");
     for spec in SHADERS {
-        let input = shader_dir.join(spec.input);
+        let input = if let Some(file) = spec.input.strip_prefix("fx/") {
+            manifest.join("../graphics/shaders/fx").join(file)
+        } else {
+            shader_dir.join(spec.input)
+        };
         let output = spv_dir.join(spec.output);
         if let Some(parent) = output.parent() {
             fs::create_dir_all(parent).unwrap();
@@ -105,6 +109,9 @@ fn compile_shaders(manifest: &Path, res_dir: &Path, out_dir: &Path) {
 
         let mut cmd = Command::new(&glslang);
         cmd.arg("--quiet").arg("--client").arg("vulkan100");
+        if spec.input.starts_with("fx/") {
+            cmd.arg("--glsl-version").arg("450");
+        }
         for arg in spec.args {
             cmd.arg(arg);
         }

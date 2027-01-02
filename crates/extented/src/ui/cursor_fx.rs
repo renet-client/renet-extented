@@ -3,15 +3,13 @@
 use renet_graphics::{ColorRgba, Corners, LineItem};
 use renet_text::{TEXTALIGN_MC, TEXTALIGN_ML};
 use renet_ui::{
-    BUTTONFLAG_LEFT, BUTTONFLAG_NONE, ButtonContainer, LabelProperties, ScrollRegion, UiCtx, UiId,
-    UiRect,
+    BUTTONFLAG_LEFT, BUTTONFLAG_NONE, LabelProperties, ScrollRegion, UiCtx, UiId, UiRect,
 };
 
 use super::ExtentedUiHost;
 use super::widgets::{
-    ExtColorPickerState, ExtDropDownState, ExtSliderState, OPENGL_CURSOR_LEGACY_WARNING,
-    ROW_HEIGHT, begin_opengl_warn_section_box_with, ext_checkbox, ext_color_picker, ext_dropdown,
-    ext_slider, next_row, next_rows,
+    ExtColorPickerState, ExtDropDownState, ExtSliderState, ROW_HEIGHT, SectionBoxOptions,
+    begin_section_box, ext_checkbox, ext_color_picker, ext_dropdown, ext_slider, next_row, next_rows,
 };
 use crate::commands::{
     CMD_CURSOR_CENTER_X, CMD_CURSOR_CENTER_Y, CMD_CURSOR_CLICK_ALPHA, CMD_CURSOR_CLICK_COLOR,
@@ -76,8 +74,6 @@ impl Default for CenterCalibrationUiState {
 
 /// Persistent widget IDs and control states for game and menu cursor effects.
 pub(super) struct CursorFxUiState {
-    game_help_button: ButtonContainer,
-    menu_help_button: ButtonContainer,
     game_legacy_id: UiId,
     menu_legacy_id: UiId,
     trail_id: UiId,
@@ -103,8 +99,6 @@ pub(super) struct CursorFxUiState {
 impl Default for CursorFxUiState {
     fn default() -> Self {
         Self {
-            game_help_button: ButtonContainer::default(),
-            menu_help_button: ButtonContainer::default(),
             game_legacy_id: UiId::new_unique(),
             menu_legacy_id: UiId::new_unique(),
             trail_id: UiId::new_unique(),
@@ -167,8 +161,8 @@ fn click_group_rows(enabled: bool, color_mode: i32) -> usize {
     }
 }
 
-fn trail_style_extra_rows(style: i32, vulkan_fx: bool) -> usize {
-    if !vulkan_fx {
+fn trail_style_extra_rows(style: i32, shader_fx: bool) -> usize {
+    if !shader_fx {
         return match style {
             TEE_TAIL_STYLE_SPARKLE_PIXELS
             | TEE_TAIL_STYLE_NEW_YEAR
@@ -194,12 +188,12 @@ pub(super) fn render_game_cursor_fx_box(
     cfg: &mut ExtentedConfig,
     host: &mut dyn ExtentedUiHost,
 ) -> bool {
-    let supports_vk = ui.gfx.supports_vulkan_fx();
-    let use_new_vk = supports_vk && cfg.cursor_fx_legacy_fx == 0;
+    let supports_fx = ui.gfx.supports_fx_shaders();
+    let use_shader_fx = supports_fx && cfg.cursor_fx_legacy_fx == 0;
     let trail_on = cfg.cursor_trail != 0;
     let show_trail_color = trail_on && cfg.cursor_trail_color_mode == TEE_TAIL_COLOR_SOLID;
     let trail_style_rows = if trail_on {
-        trail_style_extra_rows(cfg.cursor_trail_style, use_new_vk)
+        trail_style_extra_rows(cfg.cursor_trail_style, use_shader_fx)
     } else {
         0
     };
@@ -210,17 +204,16 @@ pub(super) fn render_game_cursor_fx_box(
     };
     let click_rows = click_group_rows(cfg.cursor_click_fx != 0, cfg.cursor_click_color_mode);
     let show_calibration = trail_on || cfg.cursor_click_fx != 0;
-    let show_legacy = supports_vk && show_calibration;
+    let show_legacy = supports_fx && show_calibration;
     let cal_rows = if show_calibration { 3 } else { 0 };
 
-    let (mut area, clipped) = begin_opengl_warn_section_box_with(
+    let (mut area, clipped) = begin_section_box(
         ui,
         scroll,
         col,
         &host.localize("Game cursor FX"),
         trail_rows + click_rows + cal_rows + usize::from(show_legacy),
-        &state.game_help_button,
-        OPENGL_CURSOR_LEGACY_WARNING,
+        SectionBoxOptions::default(),
         host,
     );
     if clipped {
@@ -234,7 +227,7 @@ pub(super) fn render_game_cursor_fx_box(
             ui,
             host,
             state.game_legacy_id,
-            &host.localize("Legacy effects"),
+            &host.localize("Simple effects"),
             &mut cfg.cursor_fx_legacy_fx,
             &leg_row,
             ROW_HEIGHT,
@@ -259,7 +252,7 @@ pub(super) fn render_game_cursor_fx_box(
             state,
             cfg,
             show_trail_color,
-            use_new_vk,
+            use_shader_fx,
             host,
         );
     }
@@ -277,7 +270,7 @@ pub(super) fn render_game_cursor_fx_box(
         &mut cfg.cursor_click_alpha,
         &mut cfg.cursor_click_duration_ms,
         &GAME_CLICK_CMDS,
-        use_new_vk,
+        use_shader_fx,
         host,
     );
     if show_calibration {
@@ -311,23 +304,22 @@ pub(super) fn render_menu_cursor_fx_box(
     cfg: &mut ExtentedConfig,
     host: &mut dyn ExtentedUiHost,
 ) -> bool {
-    let supports_vk = ui.gfx.supports_vulkan_fx();
-    let use_new_vk = supports_vk && cfg.menu_cursor_fx_legacy_fx == 0;
+    let supports_fx = ui.gfx.supports_fx_shaders();
+    let use_shader_fx = supports_fx && cfg.menu_cursor_fx_legacy_fx == 0;
     let show_calibration = cfg.menu_cursor_click_fx != 0;
-    let show_legacy = supports_vk && show_calibration;
+    let show_legacy = supports_fx && show_calibration;
     let rows = click_group_rows(
         cfg.menu_cursor_click_fx != 0,
         cfg.menu_cursor_click_color_mode,
     ) + if show_calibration { 3 } else { 0 }
         + usize::from(show_legacy);
-    let (mut area, clipped) = begin_opengl_warn_section_box_with(
+    let (mut area, clipped) = begin_section_box(
         ui,
         scroll,
         col,
         &host.localize("Menu cursor FX"),
         rows,
-        &state.menu_help_button,
-        OPENGL_CURSOR_LEGACY_WARNING,
+        SectionBoxOptions::default(),
         host,
     );
     if clipped {
@@ -341,7 +333,7 @@ pub(super) fn render_menu_cursor_fx_box(
             ui,
             host,
             state.menu_legacy_id,
-            &host.localize("Legacy effects"),
+            &host.localize("Simple effects"),
             &mut cfg.menu_cursor_fx_legacy_fx,
             &leg_row,
             ROW_HEIGHT,
@@ -361,7 +353,7 @@ pub(super) fn render_menu_cursor_fx_box(
         &mut cfg.menu_cursor_click_alpha,
         &mut cfg.menu_cursor_click_duration_ms,
         &MENU_CLICK_CMDS,
-        use_new_vk,
+        use_shader_fx,
         host,
     );
     if show_calibration {
@@ -393,7 +385,7 @@ fn render_cursor_trail_options(
     state: &mut CursorFxUiState,
     cfg: &mut ExtentedConfig,
     show_color: bool,
-    vulkan_fx: bool,
+    shader_fx: bool,
     host: &mut dyn ExtentedUiHost,
 ) -> bool {
     let mut changed = false;
@@ -421,7 +413,7 @@ fn render_cursor_trail_options(
         &CMD_CURSOR_TRAIL_TAPER,
     );
 
-    let style_options = if vulkan_fx {
+    let style_options = if shader_fx {
         [
             host.localize("Laser Trace"),
             host.localize("Pixel Dust"),
@@ -465,8 +457,8 @@ fn render_cursor_trail_options(
         style,
         TEE_TAIL_STYLE_SPARKLE_PIXELS | TEE_TAIL_STYLE_NEW_YEAR | TEE_TAIL_STYLE_CONSTELLATION
     );
-    let show_size = show_density || (vulkan_fx && style == TEE_TAIL_STYLE_PLASMA_ORBS);
-    let show_spread = if vulkan_fx {
+    let show_size = show_density || (shader_fx && style == TEE_TAIL_STYLE_PLASMA_ORBS);
+    let show_spread = if shader_fx {
         matches!(
             style,
             TEE_TAIL_STYLE_SPARKLE_PIXELS | TEE_TAIL_STYLE_CONSTELLATION
@@ -539,7 +531,7 @@ fn render_cursor_trail_options(
     if style == TEE_TAIL_STYLE_HELIX {
         let row = next_row(area);
         let cur = cfg.cursor_trail_helix_count.clamp(2, 4) - 2;
-        let label = if vulkan_fx {
+        let label = if shader_fx {
             "Orbital strands"
         } else {
             "Helix strands"
@@ -661,7 +653,7 @@ fn render_cursor_click_group(
     alpha: &mut i32,
     duration_ms: &mut i32,
     cmds: &ClickGroupCmds,
-    vulkan_fx: bool,
+    shader_fx: bool,
     host: &mut dyn ExtentedUiHost,
 ) -> bool {
     let mut changed = false;
@@ -680,7 +672,7 @@ fn render_cursor_click_group(
         return changed;
     }
 
-    let style_options = if vulkan_fx {
+    let style_options = if shader_fx {
         [
             host.localize("Sonar Ping"),
             host.localize("Target Lock"),

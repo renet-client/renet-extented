@@ -88,7 +88,7 @@ pub struct BackendCaps {
     pub quad_container_buffering: bool,
     pub uses_2d_texture_arrays: bool,
     pub texture_arrays_support: bool,
-    pub vulkan_fx_shaders: bool,
+    pub fx_shaders: bool,
     pub vulkan_supported: bool,
 }
 

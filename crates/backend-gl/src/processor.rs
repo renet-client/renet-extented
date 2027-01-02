@@ -9,13 +9,14 @@ use std::time::Instant;
 
 use glow::{HasContext, PixelPackData, PixelUnpackData};
 use renet_graphics::command::{
-    BlendMode, BufferAttribute, Color8, ColorF, Command, MAX_TEXTURES, MAX_VERTICES, PrimitiveType,
+    BlendMode, BufferAttribute, Color8, ColorF, Command, FxShaderId, MAX_TEXTURES, MAX_VERTICES, PrimitiveType,
     State as CmdState, WrapMode, texture_flag,
 };
 use renet_graphics::{Storage, Vec2, Vertex, VertexTex3DStream};
 use renet_image::manipulation::{highest_bit, resize_image_data};
 use renet_image::{ColorRgba, ImageFormat, ImageInfo};
 
+use crate::fx::FxPrograms;
 use crate::glsl::GlslCompiler;
 use crate::program::{
     GlslProgram, PrimExProgram, Programs, QuadProgram, Shader, TwProgram, color_floats,
@@ -541,11 +542,98 @@ fn gpu_info_string(s: String) -> String {
 /// It owns the [`glow::Context`] and issues GL calls for the commands it is
 /// given; the window system part (swapping, swap interval, making the
 /// context current) is the caller's, see [`crate::GlBackend`].
+const COLOR_LUT_FRAG_SRC: &[u8] = b"\
+uniform sampler2D gTextureSampler;\n\
+uniform sampler2D gColorLutSampler;\n\
+uniform int gLutEnabled;\n\
+uniform int gWaveCount;\n\
+uniform float gWaveAspect;\n\
+uniform vec4 gWaves0;\n\
+uniform vec4 gWaves1;\n\
+uniform vec4 gWaves2;\n\
+uniform vec4 gWaves3;\n\
+\n\
+noperspective in vec2 texCoord;\n\
+noperspective in vec4 vertColor;\n\
+\n\
+out vec4 FragClr;\n\
+void main()\n\
+{\n\
+\tvec2 uv = texCoord;\n\
+\tfloat blurAmt = 0.0;\n\
+\tvec2 blurDir = vec2(0.0);\n\
+\tfloat aspect = max(gWaveAspect, 0.1);\n\
+\tfor(int i = 0; i < 4; ++i)\n\
+\t{\n\
+\t\tif(i >= gWaveCount) break;\n\
+\t\tvec4 w = i == 0 ? gWaves0 : (i == 1 ? gWaves1 : (i == 2 ? gWaves2 : gWaves3));\n\
+\t\tvec2 diff = uv - w.xy;\n\
+\t\tvec2 scaled = vec2(diff.x * aspect, diff.y);\n\
+\t\tfloat dist = length(scaled);\n\
+\t\tfloat ringW = max(w.z * 0.34, 0.014);\n\
+\t\tfloat delta = dist - w.z;\n\
+\t\tfloat band = exp(-(delta * delta) / (ringW * ringW));\n\
+\t\tfloat ripple = cos(clamp(delta / ringW, -1.5, 1.5) * 1.5707963);\n\
+\t\tfloat effect = band * max(ripple, 0.0);\n\
+\t\tif(dist > 0.0005 && effect > 0.001)\n\
+\t\t{\n\
+\t\t\tvec2 n = scaled / dist;\n\
+\t\t\tvec2 uvDir = vec2(n.x / aspect, n.y);\n\
+\t\t\tuv -= uvDir * (effect * w.w);\n\
+\t\t\tblurAmt += effect * (w.w * 0.35);\n\
+\t\t\tblurDir += uvDir * effect;\n\
+\t\t}\n\
+\t}\n\
+\tuv = clamp(uv, vec2(0.001), vec2(0.999));\n\
+\tvec4 src = texture(gTextureSampler, uv);\n\
+\tif(blurAmt > 0.0005)\n\
+\t{\n\
+\t\tvec2 bStep = normalize(blurDir + vec2(0.0001)) * blurAmt;\n\
+\t\tvec2 pStep = vec2(-bStep.y, bStep.x) * 0.65;\n\
+\t\tsrc.rgb = src.rgb * 0.32\n\
+\t\t\t+ texture(gTextureSampler, clamp(uv + bStep, vec2(0.001), vec2(0.999))).rgb * 0.22\n\
+\t\t\t+ texture(gTextureSampler, clamp(uv - bStep, vec2(0.001), vec2(0.999))).rgb * 0.22\n\
+\t\t\t+ texture(gTextureSampler, clamp(uv + pStep, vec2(0.001), vec2(0.999))).rgb * 0.12\n\
+\t\t\t+ texture(gTextureSampler, clamp(uv - pStep, vec2(0.001), vec2(0.999))).rgb * 0.12;\n\
+\t}\n\
+\tif(gLutEnabled != 0)\n\
+\t{\n\
+\t\tvec3 c = clamp(src.rgb, 0.0, 1.0);\n\
+\t\tfloat rCoord = c.r * 31.0;\n\
+\t\tfloat gCoord = c.g * 31.0;\n\
+\t\tfloat bCoord = c.b * 31.0;\n\
+\t\tfloat b0 = floor(bCoord);\n\
+\t\tfloat b1 = min(b0 + 1.0, 31.0);\n\
+\t\tfloat bFrac = bCoord - b0;\n\
+\t\tfloat v = (gCoord + 0.5) / 32.0;\n\
+\t\tfloat u0 = (b0 * 32.0 + rCoord + 0.5) / 1024.0;\n\
+\t\tfloat u1 = (b1 * 32.0 + rCoord + 0.5) / 1024.0;\n\
+\t\tvec3 s0 = texture(gColorLutSampler, vec2(u0, v)).rgb;\n\
+\t\tvec3 s1 = texture(gColorLutSampler, vec2(u1, v)).rgb;\n\
+\t\tsrc.rgb = mix(s0, s1, bFrac);\n\
+\t}\n\
+\tFragClr = src * vertColor;\n\
+}\n";
+
+fn read_storage_bytes(storage: &dyn Storage, file: &str) -> Option<Vec<u8>> {
+    let mut reader = storage.open_read(file, -1)?;
+    let mut data = Vec::new();
+    reader.read_to_end(&mut data).ok()?;
+    Some(data)
+}
+
 pub struct Gl3Processor {
     gl: Gl,
     debug_output_set: bool,
     st: FragmentState,
     programs: Programs,
+    fx: FxPrograms,
+    prim_vert_src: Option<Vec<u8>>,
+    fx_compiler: Option<GlslCompiler>,
+    fx_supported: bool,
+    fx_failed: bool,
+    color_lut_initialized: bool,
+    color_lut_failed: bool,
 }
 
 impl Gl3Processor {
@@ -561,6 +649,13 @@ impl Gl3Processor {
             debug_output_set: false,
             st: FragmentState::new(),
             programs: Programs::default(),
+            fx: FxPrograms::default(),
+            prim_vert_src: None,
+            fx_compiler: None,
+            fx_supported: false,
+            fx_failed: false,
+            color_lut_initialized: false,
+            color_lut_failed: false,
         }
     }
 
@@ -569,6 +664,17 @@ impl Gl3Processor {
     pub fn reset(&mut self) {
         self.st = FragmentState::new();
         self.programs = Programs::default();
+        self.fx = FxPrograms::default();
+        self.prim_vert_src = None;
+        self.fx_compiler = None;
+        self.fx_supported = false;
+        self.fx_failed = false;
+        self.color_lut_initialized = false;
+        self.color_lut_failed = false;
+    }
+
+    pub(crate) fn supports_fx_shaders(&self) -> bool {
+        self.fx_supported && !self.fx_failed && self.prim_vert_src.is_some()
     }
 
     /// The GL context.
@@ -889,110 +995,6 @@ impl Gl3Processor {
             prog.loc_texture_sampler = prog.program.uniform_loc(gl, "gTextureSampler");
         }
         {
-            const COLOR_LUT_FRAG_SRC: &[u8] = b"\
-uniform sampler2D gTextureSampler;\n\
-uniform sampler2D gColorLutSampler;\n\
-uniform int gLutEnabled;\n\
-uniform int gWaveCount;\n\
-uniform float gWaveAspect;\n\
-uniform vec4 gWaves0;\n\
-uniform vec4 gWaves1;\n\
-uniform vec4 gWaves2;\n\
-uniform vec4 gWaves3;\n\
-\n\
-noperspective in vec2 texCoord;\n\
-noperspective in vec4 vertColor;\n\
-\n\
-out vec4 FragClr;\n\
-void main()\n\
-{\n\
-\tvec2 uv = texCoord;\n\
-\tfloat blurAmt = 0.0;\n\
-\tvec2 blurDir = vec2(0.0);\n\
-\tfloat aspect = max(gWaveAspect, 0.1);\n\
-\tfor(int i = 0; i < 4; ++i)\n\
-\t{\n\
-\t\tif(i >= gWaveCount) break;\n\
-\t\tvec4 w = i == 0 ? gWaves0 : (i == 1 ? gWaves1 : (i == 2 ? gWaves2 : gWaves3));\n\
-\t\tvec2 diff = uv - w.xy;\n\
-\t\tvec2 scaled = vec2(diff.x * aspect, diff.y);\n\
-\t\tfloat dist = length(scaled);\n\
-\t\tfloat ringW = max(w.z * 0.34, 0.014);\n\
-\t\tfloat delta = dist - w.z;\n\
-\t\tfloat band = exp(-(delta * delta) / (ringW * ringW));\n\
-\t\tfloat ripple = cos(clamp(delta / ringW, -1.5, 1.5) * 1.5707963);\n\
-\t\tfloat effect = band * max(ripple, 0.0);\n\
-\t\tif(dist > 0.0005 && effect > 0.001)\n\
-\t\t{\n\
-\t\t\tvec2 n = scaled / dist;\n\
-\t\t\tvec2 uvDir = vec2(n.x / aspect, n.y);\n\
-\t\t\tuv -= uvDir * (effect * w.w);\n\
-\t\t\tblurAmt += effect * (w.w * 0.35);\n\
-\t\t\tblurDir += uvDir * effect;\n\
-\t\t}\n\
-\t}\n\
-\tuv = clamp(uv, vec2(0.001), vec2(0.999));\n\
-\tvec4 src = texture(gTextureSampler, uv);\n\
-\tif(blurAmt > 0.0005)\n\
-\t{\n\
-\t\tvec2 bStep = normalize(blurDir + vec2(0.0001)) * blurAmt;\n\
-\t\tvec2 pStep = vec2(-bStep.y, bStep.x) * 0.65;\n\
-\t\tsrc.rgb = src.rgb * 0.32\n\
-\t\t\t+ texture(gTextureSampler, clamp(uv + bStep, vec2(0.001), vec2(0.999))).rgb * 0.22\n\
-\t\t\t+ texture(gTextureSampler, clamp(uv - bStep, vec2(0.001), vec2(0.999))).rgb * 0.22\n\
-\t\t\t+ texture(gTextureSampler, clamp(uv + pStep, vec2(0.001), vec2(0.999))).rgb * 0.12\n\
-\t\t\t+ texture(gTextureSampler, clamp(uv - pStep, vec2(0.001), vec2(0.999))).rgb * 0.12;\n\
-\t}\n\
-\tif(gLutEnabled != 0)\n\
-\t{\n\
-\t\tvec3 c = clamp(src.rgb, 0.0, 1.0);\n\
-\t\tfloat rCoord = c.r * 31.0;\n\
-\t\tfloat gCoord = c.g * 31.0;\n\
-\t\tfloat bCoord = c.b * 31.0;\n\
-\t\tfloat b0 = floor(bCoord);\n\
-\t\tfloat b1 = min(b0 + 1.0, 31.0);\n\
-\t\tfloat bFrac = bCoord - b0;\n\
-\t\tfloat v = (gCoord + 0.5) / 32.0;\n\
-\t\tfloat u0 = (b0 * 32.0 + rCoord + 0.5) / 1024.0;\n\
-\t\tfloat u1 = (b1 * 32.0 + rCoord + 0.5) / 1024.0;\n\
-\t\tvec3 s0 = texture(gColorLutSampler, vec2(u0, v)).rgb;\n\
-\t\tvec3 s1 = texture(gColorLutSampler, vec2(u1, v)).rgb;\n\
-\t\tsrc.rgb = mix(s0, s1, bFrac);\n\
-\t}\n\
-\tFragClr = src * vertColor;\n\
-}\n";
-            compiler.clear_defines();
-            let vs = Shader::load(
-                gl,
-                &compiler,
-                storage,
-                "shader/prim.vert",
-                glow::VERTEX_SHADER,
-            );
-            let fs = Shader::from_bytes(
-                gl,
-                &compiler,
-                "color_lut.frag",
-                COLOR_LUT_FRAG_SRC,
-                glow::FRAGMENT_SHADER,
-            );
-            let prog = &mut p.color_lut;
-            link_pair(gl, &mut prog.tw.program, &vs, &fs);
-            st.use_program(gl, &prog.tw.program);
-            prog.tw.loc_pos = prog.tw.program.uniform_loc(gl, "gPos");
-            prog.tw.loc_texture_sampler = prog.tw.program.uniform_loc(gl, "gTextureSampler");
-            prog.loc_lut_sampler = prog.tw.program.uniform_loc(gl, "gColorLutSampler");
-            prog.loc_lut_enabled = prog.tw.program.uniform_loc(gl, "gLutEnabled");
-            prog.loc_wave_count = prog.tw.program.uniform_loc(gl, "gWaveCount");
-            prog.loc_wave_aspect = prog.tw.program.uniform_loc(gl, "gWaveAspect");
-            prog.loc_waves = [
-                prog.tw.program.uniform_loc(gl, "gWaves0"),
-                prog.tw.program.uniform_loc(gl, "gWaves1"),
-                prog.tw.program.uniform_loc(gl, "gWaves2"),
-                prog.tw.program.uniform_loc(gl, "gWaves3"),
-            ];
-        }
-        {
             compiler.add_define("TW_MODERN_GL", "");
             let vs = Shader::load(
                 gl,
@@ -1208,6 +1210,14 @@ void main()\n\
             set_uniform_vec2(gl, &prog.loc_center, &[0.0, 0.0]);
         }
 
+        compiler.clear_defines();
+        self.prim_vert_src = read_storage_bytes(storage, "shader/prim.vert");
+        self.fx_compiler = Some(compiler);
+        self.fx_supported = caps.shader_support;
+        self.fx_failed = false;
+        self.color_lut_initialized = false;
+        self.color_lut_failed = false;
+
         st.last_stream_buffer = 0;
         // SAFETY: the context is current; all data passed is in slices.
         unsafe {
@@ -1276,6 +1286,11 @@ void main()\n\
         // SAFETY: the context is current.
         unsafe { gl.use_program(None) };
         self.programs.delete_all(gl);
+        self.fx.delete_all(gl);
+        self.prim_vert_src = None;
+        self.fx_compiler = None;
+        self.fx_supported = false;
+        self.color_lut_initialized = false;
         // SAFETY: the context is current.
         unsafe {
             gl.bind_vertex_array(None);
@@ -1355,9 +1370,81 @@ void main()\n\
         }
         let lut_active =
             self.st.color_lut.enabled && self.st.color_lut.pending_lut.len() == COLOR_LUT_BYTE_LEN;
-        if lut_active || self.st.color_lut.wave_count > 0 {
+        if (lut_active || self.st.color_lut.wave_count > 0) && self.ensure_color_lut_program() {
             self.ensure_color_lut_textures();
             self.render_color_lut_gl();
+        }
+    }
+
+    fn ensure_color_lut_program(&mut self) -> bool {
+        if self.color_lut_initialized {
+            return true;
+        }
+        if self.color_lut_failed || !self.fx_supported {
+            return false;
+        }
+        let (Some(compiler), Some(prim_vert)) = (&self.fx_compiler, &self.prim_vert_src) else {
+            self.color_lut_failed = true;
+            return false;
+        };
+        let mut compiler = compiler.clone();
+        compiler.clear_defines();
+        let vs = Shader::from_bytes(
+            &self.gl,
+            &compiler,
+            "shader/prim.vert",
+            prim_vert,
+            glow::VERTEX_SHADER,
+        );
+        let fs = Shader::from_bytes(
+            &self.gl,
+            &compiler,
+            "color_lut.frag",
+            COLOR_LUT_FRAG_SRC,
+            glow::FRAGMENT_SHADER,
+        );
+        let prog = &mut self.programs.color_lut;
+        link_pair(&self.gl, &mut prog.tw.program, &vs, &fs);
+        self.st.use_program(&self.gl, &prog.tw.program);
+        prog.tw.loc_pos = prog.tw.program.uniform_loc(&self.gl, "gPos");
+        prog.tw.loc_texture_sampler = prog.tw.program.uniform_loc(&self.gl, "gTextureSampler");
+        prog.loc_lut_sampler = prog.tw.program.uniform_loc(&self.gl, "gColorLutSampler");
+        prog.loc_lut_enabled = prog.tw.program.uniform_loc(&self.gl, "gLutEnabled");
+        prog.loc_wave_count = prog.tw.program.uniform_loc(&self.gl, "gWaveCount");
+        prog.loc_wave_aspect = prog.tw.program.uniform_loc(&self.gl, "gWaveAspect");
+        prog.loc_waves = [
+            prog.tw.program.uniform_loc(&self.gl, "gWaves0"),
+            prog.tw.program.uniform_loc(&self.gl, "gWaves1"),
+            prog.tw.program.uniform_loc(&self.gl, "gWaves2"),
+            prog.tw.program.uniform_loc(&self.gl, "gWaves3"),
+        ];
+        self.color_lut_initialized = true;
+        true
+    }
+
+    fn ensure_fx_programs(&mut self) -> bool {
+        if self.fx.is_initialized() {
+            return true;
+        }
+        if self.fx_failed || !self.fx_supported {
+            return false;
+        }
+        let (Some(compiler), Some(prim_vert)) = (&self.fx_compiler, &self.prim_vert_src) else {
+            self.fx_failed = true;
+            self.fx_supported = false;
+            return false;
+        };
+        match FxPrograms::init(&self.gl, compiler, prim_vert) {
+            Ok(programs) => {
+                self.fx = programs;
+                true
+            }
+            Err(name) => {
+                log::error!(target: "gfx/opengl/shader", "Unable to initialize OpenGL effect '{name}'.");
+                self.fx_failed = true;
+                self.fx_supported = false;
+                false
+            }
         }
     }
 
@@ -1820,7 +1907,9 @@ void main()\n\
                 prim_count,
                 vertices,
             } => self.cmd_render_tex3d(state, *prim_type, *prim_count as u32, vertices),
-            Command::RenderFxQuad { .. } => {}
+            Command::RenderFxQuad { state, shader_id, params, vertices } => {
+                self.cmd_render_fx_quad(state, *shader_id, params, vertices);
+            }
             Command::TrySwapAndReadPixel {
                 position, color, ..
             } => {
@@ -2445,7 +2534,35 @@ void main()\n\
         self.st.set_state(&self.gl, state, program, false);
         let bytes: &[u8] = bytemuck_slice(vertices);
         self.upload_stream_buffer_data(prim_type, bytes, size_of::<Vertex>(), prim_count, false);
+        self.draw_stream_buffer(prim_type, prim_count);
+    }
 
+    fn cmd_render_fx_quad(
+        &mut self,
+        state: &CmdState,
+        shader_id: FxShaderId,
+        params: &[f32; 16],
+        vertices: &[Vertex; 4],
+    ) {
+        if !self.ensure_fx_programs() {
+            return;
+        }
+        let state = CmdState { texture: -1, ..*state };
+        let program = self.fx.program(shader_id);
+        self.st.use_program(&self.gl, &program.tw.program);
+        self.st.set_state(&self.gl, &state, &mut program.tw, false);
+        set_uniform_vec4(&self.gl, &program.loc_params, params);
+        self.upload_stream_buffer_data(
+            PrimitiveType::Quads,
+            bytemuck_slice(vertices),
+            size_of::<Vertex>(),
+            1,
+            false,
+        );
+        self.draw_stream_buffer(PrimitiveType::Quads, 1);
+    }
+
+    fn draw_stream_buffer(&mut self, prim_type: PrimitiveType, prim_count: u32) {
         let gl = &self.gl;
         let st = &mut self.st;
         let stream = st.last_stream_buffer;

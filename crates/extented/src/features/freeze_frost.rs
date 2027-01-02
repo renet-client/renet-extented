@@ -193,7 +193,7 @@ pub fn render_freeze_frost_overlay(
     let intensity = cfg.freeze_frost_intensity.clamp(20, 100) as f32 / 100.0;
     let show_flakes = cfg.freeze_frost_snowflakes != 0;
 
-    if gfx.supports_vulkan_fx() {
+    if gfx.supports_fx_shaders() {
         gfx.blend_normal();
         let params = [
             state.frost_level,

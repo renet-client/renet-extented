@@ -3,7 +3,7 @@
 use renet_graphics::{ColorRgba, Corners, Vec2};
 use renet_text::{TEXTALIGN_MC, TEXTALIGN_ML};
 use renet_ui::{
-    BUTTONFLAG_LEFT, BUTTONFLAG_NONE, ButtonContainer, DropDownState, LINEAR_SCROLLBAR_SCALE,
+    BUTTONFLAG_LEFT, BUTTONFLAG_NONE, DropDownState, LINEAR_SCROLLBAR_SCALE,
     LabelProperties, LineInput, ScrollRegion, UiCtx, UiId, UiRect, font_icon,
 };
 
@@ -19,12 +19,6 @@ pub(super) const BOX_PAD_X: f32 = 10.0;
 pub(super) const BOX_PAD_Y: f32 = 8.0;
 pub(super) const SECTION_GAP: f32 = 14.0;
 pub(super) const COLUMN_GAP: f32 = 22.0;
-pub const VULKAN_ONLY_OPENGL_NOTICE: &str =
-    "Unavailable on OpenGL, select Vulkan in graphics settings.";
-pub const OPENGL_QUALITY_WARNING: &str =
-    "With OpenGL enabled, this effect has reduced visual quality compared to Vulkan. Select Vulkan in graphics settings for full shader effects.";
-pub const OPENGL_CURSOR_LEGACY_WARNING: &str =
-    "OpenGL uses the legacy cursor effects. Select Vulkan in graphics settings for the new shader cursor effects.";
 
 #[derive(Default)]
 pub(super) struct SectionBoxOptions<'a> {
@@ -170,90 +164,6 @@ pub(super) fn begin_section_box(
         .draw(ui.gfx, options.background_color(), Corners::ALL, 10.0);
     render_section_heading(ui, title, &layout, options.help, options.help_link, host);
     (layout.content, false)
-}
-
-#[allow(dead_code)]
-pub(super) fn vulkan_only_section_rows(supports_vulkan_fx: bool, vulkan_rows: usize) -> usize {
-    if supports_vulkan_fx {
-        vulkan_rows
-    } else {
-        2
-    }
-}
-
-/// Renders a Vulkan-only section block, or replaces its contents on OpenGL
-/// with a localized notice asking the user to select Vulkan.
-#[allow(dead_code)]
-pub(super) fn begin_vulkan_only_section_box(
-    ui: &mut UiCtx<'_>,
-    scroll: &mut ScrollRegion,
-    col: &mut UiRect,
-    title: &str,
-    vulkan_rows: usize,
-    options: SectionBoxOptions<'_>,
-    host: &mut dyn ExtentedUiHost,
-) -> Option<UiRect> {
-    let supports_vulkan_fx = ui.gfx.supports_vulkan_fx();
-    let rows = vulkan_only_section_rows(supports_vulkan_fx, vulkan_rows);
-    let (content, clipped) = begin_section_box(ui, scroll, col, title, rows, options, host);
-    if clipped {
-        return None;
-    }
-    if supports_vulkan_fx {
-        return Some(content);
-    }
-    let notice = host.localize(VULKAN_ONLY_OPENGL_NOTICE);
-    let props = LabelProperties {
-        max_width: content.w,
-        ..LabelProperties::default()
-    };
-    ui.do_label(&content, &notice, 12.0, TEXTALIGN_ML, &props);
-    None
-}
-
-/// Renders a standard section block that shows an OpenGL visual quality warning
-/// behind the `?` help button whenever OpenGL is active.
-#[allow(dead_code)]
-pub(super) fn begin_opengl_warn_section_box(
-    ui: &mut UiCtx<'_>,
-    scroll: &mut ScrollRegion,
-    col: &mut UiRect,
-    title: &str,
-    num_rows: usize,
-    help_button: &ButtonContainer,
-    host: &mut dyn ExtentedUiHost,
-) -> (UiRect, bool) {
-    begin_opengl_warn_section_box_with(
-        ui,
-        scroll,
-        col,
-        title,
-        num_rows,
-        help_button,
-        OPENGL_QUALITY_WARNING,
-        host,
-    )
-}
-
-pub(super) fn begin_opengl_warn_section_box_with(
-    ui: &mut UiCtx<'_>,
-    scroll: &mut ScrollRegion,
-    col: &mut UiRect,
-    title: &str,
-    num_rows: usize,
-    help_button: &ButtonContainer,
-    warning_key: &str,
-    host: &mut dyn ExtentedUiHost,
-) -> (UiRect, bool) {
-    let warn = (!ui.gfx.supports_vulkan_fx()).then(|| host.localize(warning_key));
-    let options = SectionBoxOptions {
-        help: warn.as_deref().map(|text| SectionBoxHelp {
-            button: help_button,
-            text,
-        }),
-        ..SectionBoxOptions::default()
-    };
-    begin_section_box(ui, scroll, col, title, num_rows, options, host)
 }
 
 fn section_box_layout(
@@ -775,17 +685,5 @@ mod tests {
                 assert_eq!(layout.help.is_some(), has_help);
             }
         }
-    }
-
-    #[test]
-    fn vulkan_only_section_uses_two_row_notice_when_unavailable() {
-        assert_eq!(
-            VULKAN_ONLY_OPENGL_NOTICE,
-            "Unavailable on OpenGL, select Vulkan in graphics settings."
-        );
-        assert!(OPENGL_QUALITY_WARNING.contains("OpenGL"));
-        assert!(OPENGL_QUALITY_WARNING.contains("Vulkan"));
-        assert_eq!(vulkan_only_section_rows(true, 6), 6);
-        assert_eq!(vulkan_only_section_rows(false, 6), 2);
     }
 }

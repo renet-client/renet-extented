@@ -534,7 +534,7 @@ impl DeathSpawnFxTracker {
             return;
         }
         let span = size * 0.62;
-        if gfx.supports_vulkan_fx() && !legacy_fx {
+        if gfx.supports_fx_shaders() && !legacy_fx {
             gfx.blend_additive();
             let half_h = 10.0;
             let params = [
@@ -607,7 +607,7 @@ impl DeathSpawnFxTracker {
         if self.active_count() == 0 {
             return;
         }
-        let use_vulkan_fx = gfx.supports_vulkan_fx() && !legacy_fx;
+        let use_vulkan_fx = gfx.supports_fx_shaders() && !legacy_fx;
         if !use_vulkan_fx {
             self.masks.ensure(gfx);
         }

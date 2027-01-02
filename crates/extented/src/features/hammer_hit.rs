@@ -118,7 +118,7 @@ impl HammerHitFxTracker {
                 rgb_override.unwrap_or(hit.color)
             };
             let col = ColorRgba::new(base.r, base.g, base.b, hit.alpha);
-            if gfx.supports_vulkan_fx() && cfg.hammer_hit_legacy_fx == 0 {
+            if gfx.supports_fx_shaders() && cfg.hammer_hit_legacy_fx == 0 {
                 let glow_mul = cfg.hammer_hit_glow.clamp(25, 250) as f32 / 100.0;
                 render_hammer_hit_vulkan(gfx, hit, t, scale, col, glow_mul);
             } else {

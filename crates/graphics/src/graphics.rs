@@ -648,8 +648,8 @@ impl Graphics {
         self.caps
     }
 
-    pub fn supports_vulkan_fx(&self) -> bool {
-        self.caps.vulkan_fx_shaders
+    pub fn supports_fx_shaders(&self) -> bool {
+        self.caps.fx_shaders
     }
     pub fn supports_vulkan_device(&self) -> bool {
         self.caps.vulkan_supported
@@ -1736,7 +1736,7 @@ impl Graphics {
         color: ColorRgba,
         params: [f32; 16],
     ) {
-        if !self.supports_vulkan_fx() {
+        if !self.supports_fx_shaders() {
             return;
         }
         let color8 = normalize_color(color);
@@ -1794,7 +1794,7 @@ impl Graphics {
         colors: [ColorRgba; 4],
         params: [f32; 16],
     ) {
-        if !self.supports_vulkan_fx() {
+        if !self.supports_fx_shaders() {
             return;
         }
         let vertices = [
@@ -3715,7 +3715,7 @@ mod tests {
     use crate::graphics::VideoMode;
 
     struct FxTestBackend {
-        vulkan_fx: bool,
+        fx_shaders: bool,
         commands: Vec<String>,
     }
 
@@ -3798,7 +3798,7 @@ mod tests {
         fn wait_for_idle(&mut self) {}
         fn caps(&self) -> BackendCaps {
             BackendCaps {
-                vulkan_fx_shaders: self.vulkan_fx,
+                fx_shaders: self.fx_shaders,
                 ..BackendCaps::default()
             }
         }
@@ -3820,51 +3820,51 @@ mod tests {
     }
 
     #[test]
-    fn draw_fx_quad_respects_vulkan_fx_capability() {
-        let mut gl_gfx = Graphics::new(
+    fn draw_fx_quad_respects_shader_capability() {
+        let mut unsupported_gfx = Graphics::new(
             GfxConfig::default(),
             Box::new(FxTestBackend {
-                vulkan_fx: false,
+                fx_shaders: false,
                 commands: Vec::new(),
             }),
             None,
         );
-        assert_eq!(gl_gfx.init(), 0);
-        gl_gfx.swap();
-        assert!(!gl_gfx.supports_vulkan_fx());
-        let before_gl = gl_gfx.command_buffer.as_ref().unwrap().commands.len();
-        gl_gfx.draw_fx_quad(
+        assert_eq!(unsupported_gfx.init(), 0);
+        unsupported_gfx.swap();
+        assert!(!unsupported_gfx.supports_fx_shaders());
+        let before_unsupported = unsupported_gfx.command_buffer.as_ref().unwrap().commands.len();
+        unsupported_gfx.draw_fx_quad(
             FxShaderId::BaseGlow,
             QuadItem::new(100.0, 100.0, 64.0, 64.0),
             0.0,
             ColorRgba::new(1.0, 1.0, 1.0, 1.0),
             [0.0; 16],
         );
-        let after_gl = gl_gfx.command_buffer.as_ref().unwrap().commands.len();
-        assert_eq!(before_gl, after_gl);
-        assert!(!gl_gfx.backend().caps().vulkan_fx_shaders);
+        let after_unsupported = unsupported_gfx.command_buffer.as_ref().unwrap().commands.len();
+        assert_eq!(before_unsupported, after_unsupported);
+        assert!(!unsupported_gfx.backend().caps().fx_shaders);
 
-        let mut vk_gfx = Graphics::new(
+        let mut supported_gfx = Graphics::new(
             GfxConfig::default(),
             Box::new(FxTestBackend {
-                vulkan_fx: true,
+                fx_shaders: true,
                 commands: Vec::new(),
             }),
             None,
         );
-        assert_eq!(vk_gfx.init(), 0);
-        vk_gfx.swap();
-        assert!(vk_gfx.supports_vulkan_fx());
-        let before_vk = vk_gfx.command_buffer.as_ref().unwrap().commands.len();
-        vk_gfx.draw_fx_quad(
+        assert_eq!(supported_gfx.init(), 0);
+        supported_gfx.swap();
+        assert!(supported_gfx.supports_fx_shaders());
+        let before_supported = supported_gfx.command_buffer.as_ref().unwrap().commands.len();
+        supported_gfx.draw_fx_quad(
             FxShaderId::BaseGlow,
             QuadItem::new(100.0, 100.0, 64.0, 64.0),
             0.0,
             ColorRgba::new(0.2, 0.8, 1.0, 1.0),
             [1.0; 16],
         );
-        let cmds = &vk_gfx.command_buffer.as_ref().unwrap().commands;
-        assert_eq!(cmds.len(), before_vk + 1);
+        let cmds = &supported_gfx.command_buffer.as_ref().unwrap().commands;
+        assert_eq!(cmds.len(), before_supported + 1);
         assert!(matches!(
             cmds.last(),
             Some(Command::RenderFxQuad {
@@ -3879,7 +3879,7 @@ mod tests {
         let mut gfx = Graphics::new(
             GfxConfig::default(),
             Box::new(FxTestBackend {
-                vulkan_fx: false,
+                fx_shaders: false,
                 commands: Vec::new(),
             }),
             None,

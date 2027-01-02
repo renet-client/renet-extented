@@ -241,7 +241,7 @@ impl VulkanBackend {
             quad_container_buffering: caps_pod.quad_container_buffering != 0,
             uses_2d_texture_arrays: caps_pod.uses_2d_texture_arrays != 0,
             texture_arrays_support: caps_pod.texture_arrays_support != 0,
-            vulkan_fx_shaders: caps_pod.vulkan_fx_shaders != 0,
+            fx_shaders: caps_pod.vulkan_fx_shaders != 0,
             vulkan_supported: true,
         };
         self.initialized = true;

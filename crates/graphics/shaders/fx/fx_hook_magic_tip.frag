@@ -1,18 +1,31 @@
-#version 450
-#extension GL_ARB_separate_shader_objects : enable
-
+#ifdef RENET_OPENGL
+noperspective in vec2 texCoord;
+noperspective in vec4 vertColor;
+#else
 layout(location = 0) noperspective in vec2 texCoord;
 layout(location = 1) noperspective in vec4 vertColor;
+#endif
 
 // gParams[0]: (time_s, charge, appear, empower_pulse)
 // gParams[1]: (angle_rad, spin_dir, inten, runes_enabled)
 // gParams[2]: (accent.rgb, quad_ratio)
 // gParams[3]: (core.rgb, seed_or_mode) // negative => single released rune glyph
+#ifdef RENET_OPENGL
+struct SFxFragPush {
+	vec4 gParams[4];
+};
+uniform SFxFragPush gFx;
+#else
 layout(push_constant) uniform SFxFragPush {
 	layout(offset = 32) vec4 gParams[4];
 } gFx;
+#endif
 
+#ifdef RENET_OPENGL
+out vec4 FragClr;
+#else
 layout(location = 0) out vec4 FragClr;
+#endif
 
 const float PI = 3.14159265359;
 const float TAU = 6.28318530718;

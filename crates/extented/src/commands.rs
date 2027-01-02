@@ -1845,7 +1845,7 @@ pub const CMD_HAMMER_HIT_GLOW: ExtCommandSpec = ExtCommandSpec {
         max: 250,
         unit: "%",
     },
-    help: "Glow brightness percentage of Vulkan hammer hit shader effects",
+    help: "Glow brightness percentage of hammer hit shader effects",
 };
 pub const CMD_DETAILED_VOTES_COUNTS: ExtCommandSpec = ExtCommandSpec {
     name: "re_detailed_votes_counts",
@@ -2473,7 +2473,7 @@ pub const CMD_MENU_CURSOR_CLICK_STYLE: ExtCommandSpec = ExtCommandSpec {
             "Chromatic Wave",
         ],
     },
-    help: "Menu cursor click effect style (OpenGL uses legacy styles)",
+    help: "Menu cursor click effect style",
 };
 pub const CMD_MENU_CURSOR_CLICK_COLOR_MODE: ExtCommandSpec = ExtCommandSpec {
     name: "re_menu_cursor_click_color_mode",
@@ -2559,7 +2559,7 @@ pub const CMD_CURSOR_TRAIL_STYLE: ExtCommandSpec = ExtCommandSpec {
             "Constellation",
         ],
     },
-    help: "Visual rendering style of the in-game cursor trail (OpenGL uses legacy styles)",
+    help: "Visual rendering style of the in-game cursor trail",
 };
 pub const CMD_CURSOR_TRAIL_COLOR_MODE: ExtCommandSpec = ExtCommandSpec {
     name: "re_cursor_trail_color_mode",
@@ -2686,7 +2686,7 @@ pub const CMD_CURSOR_CLICK_STYLE: ExtCommandSpec = ExtCommandSpec {
             "Chromatic Wave",
         ],
     },
-    help: "In-game cursor click effect style (OpenGL uses legacy styles)",
+    help: "In-game cursor click effect style",
 };
 pub const CMD_CURSOR_CLICK_COLOR_MODE: ExtCommandSpec = ExtCommandSpec {
     name: "re_cursor_click_color_mode",
@@ -4320,49 +4320,49 @@ pub const CMD_VULKAN_NOTICE_SHOWN: ExtCommandSpec = ExtCommandSpec {
     name: "re_vulkan_notice_shown",
     legacy_name: "re_vulkan_notice_shown",
     kind: CommandValueKind::Bool,
-    help: "Tracks whether the first-launch Vulkan recommendation notice has been processed",
+    help: "Compatibility flag for earlier graphics notices",
 };
 pub const CMD_DEATH_SPAWN_LEGACY_FX: ExtCommandSpec = ExtCommandSpec {
     name: "re_death_spawn_legacy_fx",
     legacy_name: "re_death_spawn_legacy_fx",
     kind: CommandValueKind::Bool,
-    help: "Use legacy non-shader death and respawn effects on Vulkan",
+    help: "Use simple non-shader death and respawn effects",
 };
 pub const CMD_HOOK_GLOW_LEGACY_FX: ExtCommandSpec = ExtCommandSpec {
     name: "re_hook_glow_legacy_fx",
     legacy_name: "re_hook_glow_legacy_fx",
     kind: CommandValueKind::Bool,
-    help: "Use legacy non-shader hook glow effect on Vulkan",
+    help: "Use simple non-shader hook glow effect",
 };
 pub const CMD_TEE_TAIL_LEGACY_FX: ExtCommandSpec = ExtCommandSpec {
     name: "re_tee_tail_legacy_fx",
     legacy_name: "re_tee_tail_legacy_fx",
     kind: CommandValueKind::Bool,
-    help: "Use legacy non-shader tee tail effects on Vulkan",
+    help: "Use simple non-shader tee tail effects",
 };
 pub const CMD_HAMMER_HIT_LEGACY_FX: ExtCommandSpec = ExtCommandSpec {
     name: "re_hammer_hit_legacy_fx",
     legacy_name: "re_hammer_hit_legacy_fx",
     kind: CommandValueKind::Bool,
-    help: "Use legacy non-shader hammer hit effects on Vulkan",
+    help: "Use simple non-shader hammer hit effects",
 };
 pub const CMD_WEAPON_LASER_LEGACY_FX: ExtCommandSpec = ExtCommandSpec {
     name: "re_weapon_laser_legacy_fx",
     legacy_name: "re_weapon_laser_legacy_fx",
     kind: CommandValueKind::Bool,
-    help: "Use legacy non-shader weapon laser effects on Vulkan",
+    help: "Use simple non-shader weapon laser effects",
 };
 pub const CMD_CURSOR_FX_LEGACY_FX: ExtCommandSpec = ExtCommandSpec {
     name: "re_cursor_fx_legacy_fx",
     legacy_name: "re_cursor_fx_legacy_fx",
     kind: CommandValueKind::Bool,
-    help: "Use legacy game cursor trail and click effects on Vulkan",
+    help: "Use simple game cursor trail and click effects",
 };
 pub const CMD_MENU_CURSOR_FX_LEGACY_FX: ExtCommandSpec = ExtCommandSpec {
     name: "re_menu_cursor_fx_legacy_fx",
     legacy_name: "re_menu_cursor_fx_legacy_fx",
     kind: CommandValueKind::Bool,
-    help: "Use legacy menu cursor click effects on Vulkan",
+    help: "Use simple menu cursor click effects",
 };
 pub const CMD_TEE_HITBOXES: ExtCommandSpec = ExtCommandSpec {
     name: "re_tee_hitboxes",

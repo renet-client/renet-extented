@@ -1,18 +1,31 @@
-#version 450
-#extension GL_ARB_separate_shader_objects : enable
-
+#ifdef RENET_OPENGL
+noperspective in vec2 texCoord;
+noperspective in vec4 vertColor;
+#else
 layout(location = 0) noperspective in vec2 texCoord;
 layout(location = 1) noperspective in vec4 vertColor;
+#endif
 
 // gParams[0]: (u_hook, u_tee, dist_px, half_width_px)
 // gParams[1]: (time_s, spin, flow_dir, inten)
 // gParams[2]: (accent.rgb, scale)
 // gParams[3]: (core.rgb, runes_and_cid)
+#ifdef RENET_OPENGL
+struct SFxFragPush {
+	vec4 gParams[4];
+};
+uniform SFxFragPush gFx;
+#else
 layout(push_constant) uniform SFxFragPush {
 	layout(offset = 32) vec4 gParams[4];
 } gFx;
+#endif
 
+#ifdef RENET_OPENGL
+out vec4 FragClr;
+#else
 layout(location = 0) out vec4 FragClr;
+#endif
 
 const float PI = 3.14159265359;
 const float TAU = 6.28318530718;

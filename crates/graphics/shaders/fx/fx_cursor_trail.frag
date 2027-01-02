@@ -1,18 +1,31 @@
-#version 450
-#extension GL_ARB_separate_shader_objects : enable
-
+#ifdef RENET_OPENGL
+noperspective in vec2 texCoord;
+noperspective in vec4 vertColor;
+#else
 layout(location = 0) noperspective in vec2 texCoord;
 layout(location = 1) noperspective in vec4 vertColor;
+#endif
 
 // Mode 0 (Sleek curved optical ribbon segment): gParams[0] = (core_sharp, aura_falloff, white_mix, 0.0)
 // Mode 1 (Photon pulse / comet head orb):       gParams[0] = (core_pow, aura_falloff, white_mix, 1.0)
 // Mode 2 (Pixel dust 4-point glint flare):      gParams[0] = (flare_sharp, core_pow, white_mix, 2.0)
 // Mode 3 (Cyber trace forward chevron):         gParams[0] = (thickness, chev_scale, white_mix, 3.0)
+#ifdef RENET_OPENGL
+struct SFxFragPush {
+	vec4 gParams[4];
+};
+uniform SFxFragPush gFx;
+#else
 layout(push_constant) uniform SFxFragPush {
 	layout(offset = 32) vec4 gParams[4];
 } gFx;
+#endif
 
+#ifdef RENET_OPENGL
+out vec4 FragClr;
+#else
 layout(location = 0) out vec4 FragClr;
+#endif
 
 void main()
 {

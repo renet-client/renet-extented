@@ -1500,6 +1500,7 @@ fn random_world_config(rng: &mut Rng) -> WorldConfig {
         no_weak_hook_and_bounce: chance(rng, 50),
         predict_events: chance(rng, 70),
         old_laser: chance(rng, 20),
+        ..WorldConfig::default()
     }
 }
 

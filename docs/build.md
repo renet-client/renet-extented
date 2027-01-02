@@ -12,6 +12,8 @@ The `crates/ddnet-resources` build script automatically fetches the pinned commi
 - **C++20 compiler** and **CMake** (for `renet-backend-vulkan`, `renet-server`, bundled FreeType/OpenSSL/zlib)
 - **Shader tools:** `glslangValidator` (or `glslang`) and optionally `spirv-opt`
 
+Custom FX fragment sources are shared by OpenGL and Vulkan in `crates/graphics/shaders/fx/`. Vulkan compiles them to SPIR-V at build time; OpenGL embeds the same sources and compiles them when initializing the renderer. Custom FX do not require additional runtime shader files.
+
 ### Linux (`x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu`)
 - System development headers for dev builds (`sdl2`, `vulkan-headers`, `ffmpeg`, `opusfile`, `wavpack`), or set `RENET_PREFER_BUNDLED_LIBS=1` on `x86_64` to use static libraries from `build/ddnet-resources/ddnet-libs` (`aarch64` always uses system development libraries).
 - `tar` and `zstd` for creating `.tzst` release archives.

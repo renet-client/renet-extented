@@ -1,11 +1,11 @@
 //! `Visuals` settings section for Freeze Frost screen overlay, Tee Freeze animations, and Ice Block.
 
-use renet_ui::{ButtonContainer, ScrollRegion, UiCtx, UiId, UiRect};
+use renet_ui::{ScrollRegion, UiCtx, UiId, UiRect};
 
 use super::ExtentedUiHost;
 use super::widgets::{
     ExtColorPickerState, ExtDropDownState, ExtSliderState, ExtToggleSelectorState, ROW_HEIGHT,
-    ToggleSelectorLayout, begin_opengl_warn_section_box, ext_checkbox, ext_color_picker,
+    SectionBoxOptions, ToggleSelectorLayout, begin_section_box, ext_checkbox, ext_color_picker,
     ext_dropdown, ext_slider, ext_toggle_selector, next_row,
 };
 use crate::commands::*;
@@ -13,7 +13,6 @@ use crate::config::ExtentedConfig;
 use crate::features::{DEFAULT_ICE_BLOCK_COLOR, FREEZE_ANIM_OFF, unpack_hsla_color};
 
 pub(super) struct VisualsFreezeUiState {
-    help_btn: ButtonContainer,
     freeze_frost_id: UiId,
     freeze_frost_intensity: ExtSliderState,
     freeze_frost_speed: ExtSliderState,
@@ -37,7 +36,6 @@ pub(super) struct VisualsFreezeUiState {
 impl Default for VisualsFreezeUiState {
     fn default() -> Self {
         Self {
-            help_btn: ButtonContainer::new(),
             freeze_frost_id: UiId::new_unique(),
             freeze_frost_intensity: ExtSliderState::default(),
             freeze_frost_speed: ExtSliderState::default(),
@@ -75,13 +73,13 @@ pub(super) fn render_freeze_frost_box(
         + (if anim_on { 4 } else { 1 })
         + (if ice_on { 7 } else { 1 });
 
-    let (mut area, clipped) = begin_opengl_warn_section_box(
+    let (mut area, clipped) = begin_section_box(
         ui,
         scroll,
         col,
         &host.localize("Freeze & Frost FX"),
         rows,
-        &state.help_btn,
+        SectionBoxOptions::default(),
         host,
     );
     if clipped {

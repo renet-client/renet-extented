@@ -15,6 +15,7 @@
 //! See `docs/porting/backend-gl.md`.
 
 mod backend;
+mod fx;
 pub mod glsl;
 mod processor;
 mod program;

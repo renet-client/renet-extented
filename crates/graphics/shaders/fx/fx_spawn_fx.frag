@@ -1,16 +1,29 @@
-#version 450
-#extension GL_ARB_separate_shader_objects : enable
-
+#ifdef RENET_OPENGL
+noperspective in vec2 texCoord;
+noperspective in vec4 vertColor;
+#else
 layout(location = 0) noperspective in vec2 texCoord;
 layout(location = 1) noperspective in vec4 vertColor;
+#endif
 
 // Mode 0 (Divine beam + ground portal): gParams[0]=(progress 0..1, width_scale, pillar_h_px, half_w_px), gParams[1]=(time_s, env, 0, 0.0)
 // Mode 1 (White flash cyber scanline):   gParams[0]=(progress 0..1, span_px, half_h_px, 0.0),          gParams[1]=(time_s, env, 0, 1.0)
+#ifdef RENET_OPENGL
+struct SFxFragPush {
+	vec4 gParams[4];
+};
+uniform SFxFragPush gFx;
+#else
 layout(push_constant) uniform SFxFragPush {
 	layout(offset = 32) vec4 gParams[4];
 } gFx;
+#endif
 
+#ifdef RENET_OPENGL
+out vec4 FragClr;
+#else
 layout(location = 0) out vec4 FragClr;
+#endif
 
 const float TAU = 6.28318530718;
 

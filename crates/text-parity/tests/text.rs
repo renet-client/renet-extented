@@ -114,9 +114,11 @@ struct Recorder {
 
 impl Backend for Recorder {
     fn init(&mut self, init: &mut BackendInit) -> i32 {
+        assert_eq!(init.name, "ReNet Extented");
         let mut l = self.log.lock().unwrap();
         l.u32(0xA100_0000);
-        l.str(&init.name);
+        // keep the reference trace independent of client branding
+        l.str("DDNet Client");
         l.i32(init.screen);
         l.i32(init.width);
         l.i32(init.height);
@@ -275,6 +277,7 @@ fn serialize(l: &mut Log, cmd: Command) {
         C::UpdateViewport { .. } => 31,
         C::WindowCreateNtf { .. } => 32,
         C::WindowDestroyNtf { .. } => 33,
+        C::RenderFxQuad { .. } => panic!("unexpected FX command in base parity test"),
     };
     COVERAGE[id as usize].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     l.u32(id);
@@ -590,7 +593,31 @@ fn serialize(l: &mut Log, cmd: Command) {
             l.u8(by_resize as u8);
         }
         C::WindowCreateNtf { window_id } | C::WindowDestroyNtf { window_id } => l.u32(window_id),
+        C::RenderFxQuad { .. } => panic!("unexpected FX command in base parity test"),
     }
+}
+
+#[test]
+#[should_panic(expected = "unexpected FX command in base parity test")]
+fn recorder_rejects_fx_commands() {
+    let command = Command::RenderFxQuad {
+        state: State {
+            blend_mode: renet_graphics::command::BlendMode::Alpha,
+            wrap_mode: renet_graphics::command::WrapMode::Clamp,
+            texture: -1,
+            screen_tl: renet_graphics::Vec2::default(),
+            screen_br: renet_graphics::Vec2 { x: 1.0, y: 1.0 },
+            clip_enable: false,
+            clip_x: 0,
+            clip_y: 0,
+            clip_w: 0,
+            clip_h: 0,
+        },
+        shader_id: renet_graphics::command::FxShaderId::BaseGlow,
+        params: [0.0; 16],
+        vertices: [renet_graphics::Vertex::default(); 4],
+    };
+    serialize(&mut Log::default(), command);
 }
 
 // ---------------------------------------------------------------------------
@@ -831,6 +858,7 @@ fn run_rust(cfg: Config, clock: i64, ops: &[Op]) -> Vec<u8> {
         gfx_screen_refresh_rate: 0,
         gfx_display_all_video_modes: 0,
         debug: 0,
+        ..GfxConfig::default()
     };
     let fake = Fake {
         caps: cfg.caps,
@@ -1512,7 +1540,8 @@ fn configs() -> Vec<Config> {
         quad_container_buffering: true,
         uses_2d_texture_arrays: true,
         texture_arrays_support: true,
-        vulkan_fx_shaders: false,
+        fx_shaders: false,
+        vulkan_supported: false,
     };
     let none = BackendCaps::default();
     let mixed = BackendCaps {

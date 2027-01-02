@@ -8,7 +8,7 @@ use renet_ui::{
 
 use super::widgets::{
     ExtColorPickerState, ExtDropDownState, ExtEditBoxState, ExtSliderState, ROW_HEIGHT,
-    SectionBoxHelp, SectionBoxOptions, begin_opengl_warn_section_box, begin_section_box,
+    SectionBoxHelp, SectionBoxOptions, begin_section_box,
     ext_checkbox, ext_color_picker, ext_color_picker_alpha, ext_dropdown, ext_edit_box, ext_slider,
     next_row,
 };
@@ -89,7 +89,6 @@ pub(super) struct VisualsExtraUiState {
     pub rgb_speed: ExtSliderState,
     pub tee_tail_id: UiId,
     pub tee_tail_legacy_id: UiId,
-    pub tee_tail_help_button: ButtonContainer,
     pub tee_tail_others_id: UiId,
     pub tee_tail_fade_id: UiId,
     pub tee_tail_taper_id: UiId,
@@ -129,7 +128,6 @@ pub(super) struct VisualsExtraUiState {
     pub player_indicator_saved_color: ExtColorPickerState,
     pub hammer_hit_id: UiId,
     pub hammer_hit_legacy_id: UiId,
-    pub hammer_hit_help_button: ButtonContainer,
     pub hammer_hit_style: ExtDropDownState,
     pub hammer_hit_color_mode: ExtDropDownState,
     pub hammer_hit_color: ExtColorPickerState,
@@ -171,7 +169,6 @@ impl Default for VisualsExtraUiState {
             rgb_speed: ExtSliderState::default(),
             tee_tail_id: UiId::new_unique(),
             tee_tail_legacy_id: UiId::new_unique(),
-            tee_tail_help_button: ButtonContainer::new(),
             tee_tail_others_id: UiId::new_unique(),
             tee_tail_fade_id: UiId::new_unique(),
             tee_tail_taper_id: UiId::new_unique(),
@@ -211,7 +208,6 @@ impl Default for VisualsExtraUiState {
             player_indicator_saved_color: ExtColorPickerState::default(),
             hammer_hit_id: UiId::new_unique(),
             hammer_hit_legacy_id: UiId::new_unique(),
-            hammer_hit_help_button: ButtonContainer::new(),
             hammer_hit_style: ExtDropDownState::default(),
             hammer_hit_color_mode: ExtDropDownState::default(),
             hammer_hit_color: ExtColorPickerState::default(),
@@ -710,7 +706,7 @@ pub(super) fn render_tee_tail_box(
     host: &mut dyn ExtentedUiHost,
 ) -> bool {
     let enabled = cfg.tee_tail != 0;
-    let show_legacy = enabled && ui.gfx.supports_vulkan_fx();
+    let show_legacy = enabled && ui.gfx.supports_fx_shaders();
     let show_color = enabled && cfg.tee_tail_color_mode == TEE_TAIL_COLOR_SOLID;
     let style_rows = if !enabled {
         0
@@ -729,13 +725,13 @@ pub(super) fn render_tee_tail_box(
     } else {
         9 + usize::from(show_color) + style_rows + usize::from(show_legacy)
     };
-    let (mut area, clipped) = begin_opengl_warn_section_box(
+    let (mut area, clipped) = begin_section_box(
         ui,
         scroll,
         col,
         &host.localize("Tee tail"),
         num_rows,
-        &state.visuals_extra.tee_tail_help_button,
+        SectionBoxOptions::default(),
         host,
     );
     if clipped {
@@ -763,7 +759,7 @@ pub(super) fn render_tee_tail_box(
             ui,
             host,
             state.visuals_extra.tee_tail_legacy_id,
-            &host.localize("Legacy effects"),
+            &host.localize("Simple effects"),
             &mut cfg.tee_tail_legacy_fx,
             &r_leg,
             ROW_HEIGHT,
@@ -1409,21 +1405,21 @@ pub(super) fn render_hammer_hit_box(
     host: &mut dyn ExtentedUiHost,
 ) -> bool {
     let enabled = cfg.hammer_hit != 0;
-    let show_legacy = enabled && ui.gfx.supports_vulkan_fx();
-    let show_glow = enabled && ui.gfx.supports_vulkan_fx() && cfg.hammer_hit_legacy_fx == 0;
+    let show_legacy = enabled && ui.gfx.supports_fx_shaders();
+    let show_glow = enabled && ui.gfx.supports_fx_shaders() && cfg.hammer_hit_legacy_fx == 0;
     let show_custom_color = enabled && cfg.hammer_hit_color_mode == HAMMER_HIT_COLOR_CUSTOM;
     let rows = if !enabled {
         1
     } else {
         4 + usize::from(show_custom_color) + usize::from(show_legacy) + usize::from(show_glow)
     };
-    let (mut area, clipped) = begin_opengl_warn_section_box(
+    let (mut area, clipped) = begin_section_box(
         ui,
         scroll,
         col,
         &host.localize("Hammer hit"),
         rows,
-        &state.visuals_extra.hammer_hit_help_button,
+        SectionBoxOptions::default(),
         host,
     );
     if clipped {
@@ -1451,7 +1447,7 @@ pub(super) fn render_hammer_hit_box(
             ui,
             host,
             state.visuals_extra.hammer_hit_legacy_id,
-            &host.localize("Legacy effects"),
+            &host.localize("Simple effects"),
             &mut cfg.hammer_hit_legacy_fx,
             &r_leg,
             ROW_HEIGHT,

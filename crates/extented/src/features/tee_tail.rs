@@ -170,7 +170,7 @@ impl TeeTailTracker {
         }
 
         let time_ticks = start_tick as f32 + intra;
-        let use_vk = gfx.supports_vulkan_fx() && cfg.tee_tail_legacy_fx == 0;
+        let use_vk = gfx.supports_fx_shaders() && cfg.tee_tail_legacy_fx == 0;
         let params = TrailRenderParams::from_tee_tail(cfg, use_vk);
         render_trail_nodes_with_style(gfx, &params, input.client_id, time_ticks, &mut nodes);
     }

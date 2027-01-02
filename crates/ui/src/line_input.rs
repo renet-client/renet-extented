@@ -1065,8 +1065,10 @@ impl LineInput {
             caret_cursor.line_width = line_width;
             caret_cursor.line_spacing = line_spacing;
             caret_cursor.cursor_mode = CursorMode::Set;
+            // mouse selection can move the cursor during the first text pass
+            let display_caret_offset = d.offset_from_actual_to_display(d.cursor_pos);
             caret_cursor.cursor_character =
-                utf8_offset_bytes_to_chars(display_bytes, display_cursor_offset) as i32;
+                utf8_offset_bytes_to_chars(display_bytes, display_caret_offset) as i32;
             text.text_ex(gfx, &mut caret_cursor, &display, None);
             d.caret_position = caret_cursor.cursor_rendered_position;
             d.caret_line_height = caret_cursor.aligned_font_size;
